@@ -1,0 +1,32 @@
+# أسرار وبناء — لا تُرفع أبداً
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+build/
+coverage/
+*.iml
+.idea/
+
+# كود drift المولد — يُبنى في CI محلياً قبل التحليل والاختبار
+**/*.g.dart
+
+# ملفات l10n المولدة (synthetic=false → مجلد حقيقي مولّد)
+lib/l10n/gen/
+
+# خطوط وأيقونات ثنائية — تُجهَّز في CI قبل البناء (انظر scripts/)
+apps/mobile/assets/fonts/*.ttf
+apps/mobile/android/app/src/main/res/mipmap-*/ic_launcher.png
+
+# Android / Gradle
+android/.gradle/
+android/local.properties
+android/key.properties
+android/app/.cxx/
+
+# قفل الحزم — القيود مدى، والحسم يتم في CI
+pubspec.lock
+
+# نظام
+.DS_Store
+*.log
