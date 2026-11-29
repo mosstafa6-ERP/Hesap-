@@ -84,5 +84,4 @@ class PendingApproval {
   String toString() =>
       'PendingApproval($id $documentType amount=$amountMinor $currencyCode '
       'status=${approvalStatusAr(status)} maker=#$makerId)';
-  }
 }
