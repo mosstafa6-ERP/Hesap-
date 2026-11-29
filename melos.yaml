@@ -5,6 +5,7 @@ packages:
   - packages/api_client
   - packages/design_system
   - packages/governance
+  - packages/hisab_core
 
 # ملاحظة: CI يشغّل الأوامر مباشرة لكل حزمة (أكثر متانة بلا bootstrap).
 # melos هنا لراحة المطوّر فقط: dart run melos bootstrap / melos run test
