@@ -83,6 +83,12 @@
 في pubspec.yaml وممنوع باتاً أي أسرار في الكود
 (`--dart-define` أو `flutter_secure_storage`).
 
+> **التنفيذ المرجعي (v3.2.1+26):** `DependencyPolicyGuard.validatePubspec` في
+> `packages/governance/` — يفحص كل pubspec ضدّ قائمة [TrustedPackages] (17
+> حزمة في 5 فئات) ويرفض الحزم غير الموثوقة وغير المُثبَّتة.
+> `SecretScanner.scanAndAssert` يفحص الكود ويرفض أنماط الأسرار (API/Bearer/
+> JWT/PEM/AWS/Google) قبل قبول الـ PR.
+
 ## اختبار هجومي
 
 لكل ميزة مالية اختبار يحاول اختراقها (مبالغ سالبة، مبلغ أكبر من الفاتورة،
@@ -94,6 +100,11 @@
 
 SQLite مشفرة SQLCipher (مستمدة من PIN المستخدم أو Keystore)، والمزامنة
 السحابية اختيارية Opt-in، ولا إرسال بيانات حساسة دون موافقة.
+
+> **التنفيذ المرجعي (v3.2.1+26):** `CloudSyncGuard` + `ConsentRegistry` +
+> `DataClass` في `packages/governance/` — تصنيف البيانات (public/internal/
+> sensitive/restricted)، موافقة Opt-in قابلة للإبطال، ورفض تصدير المقيد
+> مهما كانت الموافقة. `assertEncryptedAtRest` ترفض المفتاح الثابت في الكود.
 
 ## حدود المدخلات
 

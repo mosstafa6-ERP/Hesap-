@@ -1,4 +1,4 @@
-/// طبقة الحوكمة والأمان والامتثال التجاري لحساب+ — v3.2.0
+/// طبقة الحوكمة والأمان والامتثال التجاري لحساب+ — v3.2.1
 ///
 /// تصدّر هذه المكتبة الواجهات العامة لطبقة الحوكمة:
 ///  - [RbacGuard]: التحقق المركزي من الصلاحيات في طبقة الخدمات (لا في الواجهة).
@@ -7,6 +7,10 @@
 ///  - [PeriodLockingService]: قفل الفترات المالية ورفض القيود في فترات مقفلة.
 ///  - [IntAudit]: عمليات أعداد صحيحة آمنة (رفض فيض 64-bit، ممنوع double نهائياً).
 ///  - [SoftDeletable]: واجهة الحذف المنطقي (ممنوع الحذف الفيزيائي نهائياً).
+///  - [DependencyPolicyGuard]: سياسة الاعتماديات (قائمة موثوقة + تثبيت إصدارات).
+///  - [SecretScanner]: فاحص الأسرار في الكود (ممنوع باتاً أي سرّ).
+///  - [CloudSyncGuard]: سيادة البيانات (موافقة Opt-in + منع تصدير المقيد).
+///  - [ConsentRegistry]: سجل الموافقات على مزامنة فئات البيانات.
 library;
 
 export 'src/rbac/role.dart';
@@ -34,3 +38,14 @@ export 'src/int_audit/int_audit.dart';
 export 'src/int_audit/audit_exceptions.dart';
 
 export 'src/soft_delete/soft_deletable.dart';
+
+export 'src/dependency_policy/dependency_exceptions.dart';
+export 'src/dependency_policy/trusted_packages.dart';
+export 'src/dependency_policy/dependency_policy_guard.dart';
+export 'src/dependency_policy/secret_scanner.dart';
+
+export 'src/data_sovereignty/sovereignty_exceptions.dart';
+export 'src/data_sovereignty/data_class.dart';
+export 'src/data_sovereignty/record_schema.dart';
+export 'src/data_sovereignty/consent_registry.dart';
+export 'src/data_sovereignty/cloud_sync_guard.dart';
