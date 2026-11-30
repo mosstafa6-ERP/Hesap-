@@ -6,6 +6,7 @@ import '../rbac/rbac_guard.dart';
 import '../rbac/role.dart';
 import '../rbac/user_session.dart';
 import 'approval_status.dart';
+import 'maker_checker_exceptions.dart';
 import 'pending_approval.dart';
 
 /// **خدمة فصل المهام Maker-Checker — ميثاق الحوكمة 2026.**
@@ -49,8 +50,11 @@ class MakerCheckerService {
     return ApprovalStatus.draft;
   }
 
-  /// يعتمد مستنداً بانتظار الاعتماد. **المدير فقط** — يُتحقق عبر
+  /// اعتماد مستند بانتظار الاعتماد. **المدير فقط** — يُتحقق عبر
   /// [RbacGuard] ويرمي [AccessDeniedException] لغير المدير.
+  ///
+  /// **موافقة شخص ثانٍ (فصل المهام)**: المُقرِّر يجب أن يختلف عن
+  /// الصانع — يُرمى [SelfApprovalException] لمن يحاول اعتماد عمله.
   ///
   /// يُسجّل القرار في audit_log داخل نفس المعاملة.
   Future<PendingApproval> approve({
@@ -63,6 +67,7 @@ class MakerCheckerService {
       Permission.approvePurchase,
       operation: 'MakerChecker.approve(${doc.documentType})',
     );
+    _assertSecondPerson(doc: doc, deciderId: approver.userId);
     if (doc.status != ApprovalStatus.pendingApproval) {
       throw StateError(
         'لا يمكن اعتماد مستند بحالة ${approvalStatusAr(doc.status)} — '
@@ -99,6 +104,7 @@ class MakerCheckerService {
       Permission.approvePurchase,
       operation: 'MakerChecker.reject(${doc.documentType})',
     );
+    _assertSecondPerson(doc: doc, deciderId: approver.userId);
     if (doc.status != ApprovalStatus.pendingApproval) {
       throw StateError(
         'لا يمكن رفض مستند بحالة ${approvalStatusAr(doc.status)}.',
@@ -131,6 +137,23 @@ class MakerCheckerService {
       throw StateError(
         'ممنوع ترحيل مستند بحالة ${approvalStatusAr(doc.status)} — '
         'يجب اعتماده من المدير أولاً.',
+      );
+    }
+  }
+
+  /// **عقد الشخص الثاني**: المُقرِّر ≠ الصانع — قلب فصل المهام.
+  /// يُستدعى في [approve] و[reject] بعد فحص الصلاحية وقبل أي حالة.
+  /// قرار الشخص عن عمله ليس فصلَ مهام أبداً.
+  static void _assertSecondPerson({
+    required PendingApproval doc,
+    required int deciderId,
+  }) {
+    if (deciderId == doc.makerId) {
+      throw SelfApprovalException(
+        makerId: doc.makerId,
+        deciderId: deciderId,
+        documentId: doc.id,
+        documentType: doc.documentType,
       );
     }
   }

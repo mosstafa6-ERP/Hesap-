@@ -2,6 +2,7 @@ import 'access_denied_exception.dart';
 import 'permission.dart';
 import 'role.dart';
 import 'role_permissions.dart';
+import 'session_exceptions.dart';
 import 'user_session.dart';
 
 /// **البوابة المركزية للتحقق من الصلاحيات — ميثاق الحوكمة 2026.**
@@ -10,6 +11,10 @@ import 'user_session.dart';
 /// الخدمات عبر استدعاء [requirePermission] في **بداية كل دالة كتابة أو
 /// قراءة حساسة**. الواجهة قد تخفي الأزرار لتجربة المستخدم، لكن الخدمة
 /// تتحقق مركزياً ولا تثق بالواجهة أبداً.
+///
+/// **خطّا الدفاع في [require] بالترتيب**:
+/// 1. انتهاء صلاحية الجلسة → [SessionExpiredException] (قبل أي فحص أدوار).
+/// 2. ملكية الصلاحية → [AccessDeniedException].
 ///
 /// مثال الاستخدام:
 /// ```dart
@@ -22,7 +27,17 @@ import 'user_session.dart';
 class RbacGuard {
   const RbacGuard._();
 
-  /// **تتحقق أن الدور يملك الصلاحية، وإلا تُرمي [AccessDeniedException].**
+  /// **خطاف تسجيل الرفض** — يُستدعى تلقائياً عند كل رفض صلاحية.
+  ///
+  /// طبقة الخدمات تربط هذا الخطاف بكتابة سطر `outcome=denied` في
+  /// audit_log (انظر [AuditLog.recordDenied])، فتصبح **كل محاولة اختراق
+  /// مسجَّلة بلا استثناء** دون أن يتذكر كل مطوّر catch block يدوياً.
+  /// فارغ = لا تسجيل (وضع المكتبة الخالص).
+  ///
+  /// يُستدعى متزامناً وقبل رمي الاستثناء — لا يلغي الرمي أبداً.
+  static void Function(AccessDeniedException denial)? deniedSink;
+
+  /// تتحقق أن الدور يملك الصلاحية، وإلا تُرمي [AccessDeniedException].
   ///
   /// تُستدعى في بداية كل دالة خدمة حساسة (كتابة أو قراءة). لا قيمة
   /// مرتجعة — إما تمرّ أو تُرمى. هذا قصد: الاستدعاء وحده وثيقة أن
@@ -34,21 +49,28 @@ class RbacGuard {
     String operation = 'unspecified',
   }) {
     if (!RolePermissions.has(role, permission)) {
-      throw AccessDeniedException(
+      final denial = AccessDeniedException(
         role: role,
         permission: permission,
         operation: operation,
         actorId: actorId,
       );
+      deniedSink?.call(denial);
+      throw denial;
     }
   }
 
   /// نسخة تأخذ [UserSession] كاملةً — مفضّلة في دوال الخدمات.
+  ///
+  /// تُفحص دورة حياة الجلسة أولاً ([SessionExpiredException] لجلسة
+  /// منتهية)، ثم الصلاحية. الجلسة القديمة بلا نافذة زمنية تمرّ بالفحص
+  /// الأول — التوافق مع الكود السابق محفوظ.
   static void require(
     UserSession session,
     Permission permission, {
     String operation = 'unspecified',
   }) {
+    session.assertActive(operation: operation);
     requirePermission(
       session.role,
       permission,
@@ -63,7 +85,7 @@ class RbacGuard {
   static bool can(Role role, Permission permission) =>
       RolePermissions.has(role, permission);
 
-  /// فحص لين لجلسة كاملة.
+  /// فحص لين لجلسة كاملة — يُرجع false لجلسة منتهية أيضاً.
   static bool sessionCan(UserSession session, Permission permission) =>
-      can(session.role, permission);
+      !session.isExpired() && can(session.role, permission);
 }
