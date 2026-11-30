@@ -1,4 +1,4 @@
-/// طبقة الحوكمة والأمان والامتثال التجاري لحساب+ — v3.2.1
+/// طبقة الحوكمة والأمان والامتثال التجاري لحساب+ — v3.3.0
 ///
 /// تصدّر هذه المكتبة الواجهات العامة لطبقة الحوكمة:
 ///  - [RbacGuard]: التحقق المركزي من الصلاحيات في طبقة الخدمات (لا في الواجهة).
@@ -19,6 +19,7 @@ export 'src/rbac/role_permissions.dart';
 export 'src/rbac/user_session.dart';
 export 'src/rbac/rbac_guard.dart';
 export 'src/rbac/access_denied_exception.dart';
+export 'src/rbac/session_exceptions.dart';
 
 export 'src/audit/audit_entry.dart';
 export 'src/audit/audit_log.dart';
@@ -28,6 +29,7 @@ export 'src/audit/transaction.dart';
 export 'src/maker_checker/approval_status.dart';
 export 'src/maker_checker/pending_approval.dart';
 export 'src/maker_checker/maker_checker_service.dart';
+export 'src/maker_checker/maker_checker_exceptions.dart';
 
 export 'src/period_locking/fiscal_period.dart';
 export 'src/period_locking/period_status.dart';
