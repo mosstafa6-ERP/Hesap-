@@ -4,6 +4,10 @@ import 'package:governance/governance.dart';
 ///
 /// [lineTotalMinor] يُحسب في الخدمة عبر `IntAudit.multiply` (رفض فيض)
 /// ويُخزَّن جاهزاً — لا يُعاد حسابه عند القراءة.
+///
+/// [unitCostSnapshotMinor] **لقطة تكلفة الوحدة لحظة البيع** — قرار T5:
+/// تُسجَّل عند إنشاء الفاتورة ولا تتأثر بتغيّر تكلفة الصنف لاحقاً،
+/// وحسابات الأرباح تقرأها حصراً (لا تكلفة «حالية» في الأرباح إطلاقاً).
 class InvoiceLine {
   const InvoiceLine({
     required this.productId,
@@ -11,6 +15,7 @@ class InvoiceLine {
     required this.qty,
     required this.unitPriceMinor,
     required this.lineTotalMinor,
+    required this.unitCostSnapshotMinor,
   });
 
   final int productId;
@@ -25,9 +30,14 @@ class InvoiceLine {
   /// إجمالي السطر = qty × unitPriceMinor (محسوب عبر IntAudit).
   final int lineTotalMinor;
 
+  /// **لقطة تكلفة الوحدة لحظة البيع** (تاريخية) — أساس حساب الأرباح
+  /// والتكاليف؛ تغيّر تكلفة الصنف بعد البيع لا يمس أرباح لحظته.
+  final int unitCostSnapshotMinor;
+
   @override
   String toString() =>
-      'Line(product#$productId ×$qty @$unitPriceMinor = $lineTotalMinor)';
+      'Line(product#$productId ×$qty @$unitPriceMinor = $lineTotalMinor'
+      ' costSnapshot=$unitCostSnapshotMinor)';
 }
 
 /// فاتورة بيع — الحذف المنطقي فقط ([SoftDeletable]).

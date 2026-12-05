@@ -1,8 +1,10 @@
 import 'package:governance/governance.dart';
 
+import '../models/inventory_movement.dart';
 import '../models/invoice.dart';
 import '../models/payment.dart';
 import '../models/product.dart';
+import '../models/stocktake.dart';
 import 'app_transaction.dart';
 
 /// قاعدة بيانات في الذاكرة للاختبارات — تحاكي العقد الذرّي:
@@ -15,10 +17,14 @@ class InMemoryDb implements AppTransactionProvider {
   final List<FiscalPeriod> _periods = [];
   final Map<String, int> _thresholds = {};
   final Map<String, PendingApproval> _approvals = {};
+  // حركات المخزون وقيود الجرد — إلحاقية حصراً (قرار T5).
+  final List<InventoryMovement> _movements = [];
+  final List<StocktakeEntry> _stocktakeEntries = [];
   final List<Map<String, Object?>> _auditRows = [];
 
   int _invoiceSeq = 0;
   int _paymentSeq = 0;
+  int _movementSeq = 0;
   int _auditId = 0;
 
   /// بذر بيانات قبل الاختبار.
@@ -41,10 +47,14 @@ class InMemoryDb implements AppTransactionProvider {
     final periodsSnapshot = List<FiscalPeriod>.of(_periods);
     final thresholdsSnapshot = Map<String, int>.of(_thresholds);
     final approvalsSnapshot = Map<String, PendingApproval>.of(_approvals);
+    final movementsSnapshot = List<InventoryMovement>.of(_movements);
+    final stocktakeEntriesSnapshot =
+        List<StocktakeEntry>.of(_stocktakeEntries);
     final auditCountSnapshot = _auditRows.length;
     final auditIdSnapshot = _auditId;
     final invoiceSeqSnapshot = _invoiceSeq;
     final paymentSeqSnapshot = _paymentSeq;
+    final movementSeqSnapshot = _movementSeq;
 
     final txn = _InMemoryTxn(this);
     try {
@@ -70,12 +80,19 @@ class InMemoryDb implements AppTransactionProvider {
       _approvals
         ..clear()
         ..addAll(approvalsSnapshot);
+      _movements
+        ..clear()
+        ..addAll(movementsSnapshot);
+      _stocktakeEntries
+        ..clear()
+        ..addAll(stocktakeEntriesSnapshot);
       if (_auditRows.length > auditCountSnapshot) {
         _auditRows.removeRange(auditCountSnapshot, _auditRows.length);
       }
       _auditId = auditIdSnapshot;
       _invoiceSeq = invoiceSeqSnapshot;
       _paymentSeq = paymentSeqSnapshot;
+      _movementSeq = movementSeqSnapshot;
       rethrow;
     }
   }
@@ -101,6 +118,13 @@ class InMemoryDb implements AppTransactionProvider {
   /// آخر سطر تدقيق (أو null).
   Map<String, Object?>? get lastAuditRow =>
       _auditRows.isEmpty ? null : _auditRows.last;
+
+  /// كل حركات المخزون (قراءة فقط) — للتدقيق في الاختبارات.
+  List<InventoryMovement> get movements => List.unmodifiable(_movements);
+
+  /// كل قيود الجرد (قراءة فقط) — للتدقيق في الاختبارات.
+  List<StocktakeEntry> get stocktakeEntries =>
+      List.unmodifiable(_stocktakeEntries);
 }
 
 class _InMemoryTxn implements AppTransaction {
@@ -216,4 +240,29 @@ class _InMemoryTxn implements AppTransaction {
   Future<List<PendingApproval>> pendingApprovals() async => _db._approvals.values
       .where((d) => d.isPending)
       .toList(growable: false);
+
+  // ── حركات المخزون — إلحاقية حصراً (قرار T5) ──
+
+  @override
+  Future<int> nextMovementSeq() async => ++_db._movementSeq;
+
+  @override
+  Future<void> appendInventoryMovement(InventoryMovement movement) async {
+    _db._movements.add(movement);
+  }
+
+  @override
+  Future<List<InventoryMovement>> movementsForProduct(int productId) async =>
+      _db._movements.where((m) => m.productId == productId).toList();
+
+  // ── قيود الجرد — إلحاقية حصراً (قرار T5) ──
+
+  @override
+  Future<void> appendStocktakeEntry(StocktakeEntry entry) async {
+    _db._stocktakeEntries.add(entry);
+  }
+
+  @override
+  Future<List<StocktakeEntry>> listStocktakeEntries() async =>
+      List.unmodifiable(_db._stocktakeEntries);
 }

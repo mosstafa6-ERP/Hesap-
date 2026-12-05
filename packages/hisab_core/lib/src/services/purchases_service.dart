@@ -2,7 +2,9 @@ import 'dart:convert';
 
 import 'package:governance/governance.dart';
 
+import '../costing/cost_policy.dart';
 import '../db/app_transaction.dart';
+import '../models/inventory_movement.dart';
 import '../models/product.dart';
 
 /// سطر طلب شراء — يُخزّن في حمولة المستند كـ JSON.
@@ -153,7 +155,14 @@ class PurchasesService {
     });
   }
 
-  /// ترحيل طلب شراء **معتمد** للمخزون: زيادة الكميات وتحديث التكلفة.
+  /// ترحيل طلب شراء **معتمد** للمخزون — قرار T5 الموثق:
+  ///
+  ///  1. زيادة الكميات وتحديث `costMinor` **فوراً** بالمتوسط المرجح
+  ///     المتحرك ([CostPolicy]) — الكمية والتكلفة تُحفظان ذرياً معاً
+  ///     في نفس المعاملة، فلا فجوة بين الرصيد وتكلفته.
+  ///  2. حركة مخزون إلحاقية `purchaseIn` موثقة بمستند الشراء لكل سطر.
+  ///  3. منع الترحيل على صنف محذوف منطقياً (حارس الحذف المنطقي).
+  ///
   /// أي محاولة ترحيل غير معتمد تُرفض بـ [StateError] عبر
   /// [MakerCheckerService.assertApproved].
   Future<List<Product>> postApprovedPurchase(
@@ -180,19 +189,52 @@ class PurchasesService {
           .toList();
 
       final updated = <Product>[];
+      final costNotes = <String>[];
       for (final line in payload) {
         final product = await txn.getProduct(line.productId);
         if (product == null) {
           throw StateError('الصنف #${line.productId} في الطلب غير موجود.');
         }
+        // لا ترحيل على صنف محذوف منطقياً — حارس الميثاق.
+        SoftDeleteGuard.requireActive<Product>(
+          product,
+          operation: 'postApprovedPurchase',
+        );
+        IntAudit.requireNonNegative(line.qty, field: 'qty');
         final newQty = IntAudit.add(
           product.stockQty,
           line.qty,
           op: 'stockReceive',
         );
-        final received = product.withStock(newQty);
+        // تحديث التكلفة فور الترحيل — المتوسط المرجح المتحرك (قرار T5):
+        // الرصيد والتكلفة الجديدة تُحفظان ذرياً في نسخة واحدة.
+        final newUnitCost = CostPolicy.nextUnitCost(
+          currentQty: product.stockQty,
+          currentUnitCost: product.costMinor,
+          incomingQty: line.qty,
+          incomingUnitCost: line.unitCostMinor,
+        );
+        final received = product.withStockAndCost(newQty, newUnitCost);
         await txn.saveProduct(received);
         updated.add(received);
+        if (line.qty > 0) {
+          // حركة مخزون إلحاقية موثقة بمستند الشراء (قرار T5).
+          await txn.appendInventoryMovement(InventoryMovement(
+            seq: await txn.nextMovementSeq(),
+            atUtc: DateTime.now().toUtc(),
+            productId: product.id,
+            qtyDelta: line.qty,
+            unitCostMinor: newUnitCost,
+            stockAfter: newQty,
+            movementType: InventoryMovementType.purchaseIn,
+            docType: 'purchase',
+            docId: doc.id,
+            actorId: session.userId,
+          ));
+        }
+        if (newUnitCost != product.costMinor) {
+          costNotes.add('p#${product.id} cost ${product.costMinor}→$newUnitCost');
+        }
       }
       await AuditLog.record(
         txn: txn,
@@ -201,7 +243,8 @@ class PurchasesService {
         operation: 'postPurchase',
         entityType: 'purchase',
         entityId: doc.id.hashCode,
-        afterState: 'amount=${doc.amountMinor} lines=${payload.length}',
+        afterState: 'amount=${doc.amountMinor} lines=${payload.length}'
+            '${costNotes.isEmpty ? '' : ' costs: ${costNotes.join('; ')}'}',
       );
       return updated;
     });

@@ -1,7 +1,9 @@
 import 'package:governance/governance.dart';
 
 import '../db/app_transaction.dart';
+import '../models/inventory_movement.dart';
 import '../models/product.dart';
+import '../models/stocktake.dart';
 import 'service_exceptions.dart';
 
 /// صف عرض مخزون — الأسعار والتكاليف تُظهر **فقط** لمن يملك
@@ -67,6 +69,23 @@ class InventoryService {
       }
       final updated = product.withStock(newQty);
       await txn.saveProduct(updated);
+      // حركة مخزون إلحاقية موثقة — كل تغيير كمية له حركة (قرار T5).
+      if (deltaQty != 0) {
+        await txn.appendInventoryMovement(InventoryMovement(
+          seq: await txn.nextMovementSeq(),
+          atUtc: DateTime.now().toUtc(),
+          productId: productId,
+          qtyDelta: deltaQty,
+          unitCostMinor: product.costMinor,
+          stockAfter: newQty,
+          movementType: deltaQty > 0
+              ? InventoryMovementType.stocktakeSurplus
+              : InventoryMovementType.stocktakeShortage,
+          docType: 'manualAdjustment',
+          docId: 'adj-${DateTime.now().microsecondsSinceEpoch}',
+          actorId: session.userId,
+        ));
+      }
       await AuditLog.record(
         txn: txn,
         actorId: session.userId,
@@ -79,6 +98,151 @@ class InventoryService {
         reason: reason,
       );
       return updated;
+    });
+  }
+
+  /// **الجرد بالفرق — مستند موثق بقيدين متوازنين إلحاقيين (قرار T5).**
+  ///
+  /// الفارق = المعدود − الدفتري لكل صنف:
+  ///  - **زيادة** (فارق موجب): حركة `stocktakeSurplus` + قيد مدينه
+  ///    «المخزون» ودائنه «إيراد تسوية الجرد».
+  ///  - **نقص** (فارق سالب): حركة `stocktakeShortage` + قيد مدينه
+  ///    «مصروف نقص الجرد» ودائنه «المخزون».
+  ///
+  /// قيمة الفرق تُقيَّم بتكلفة الوحدة الحالية — الجرد يعدّل الكمية
+  /// والقيمة ولا يغيّر تكلفة الوحدة (موثق في وثيقة القرار). القيدان
+  /// إلحاقيان (لا تعديل ولا حذف) ومدين كل قيد = دائنه بالبناء.
+  /// لا فارق → لا حركة ولا قيد لذلك الصنف. المحذوف منطقياً لا يُجرد.
+  Future<StocktakeResult> submitStocktake(
+    UserSession session, {
+    required String reason,
+    required List<StocktakeLine> counted,
+    required AppTransactionProvider db,
+  }) {
+    return db.transaction<StocktakeResult>((txn) async {
+      RbacGuard.require(
+        session,
+        Permission.adjustInventory,
+        operation: 'InventoryService.submitStocktake',
+      );
+      if (counted.isEmpty) {
+        throw ArgumentError('جرد بلا سطور مرفوض.');
+      }
+      final docId = 'stk-${DateTime.now().microsecondsSinceEpoch}';
+      final surplusLines = <StocktakeEntryLine>[];
+      final shortageLines = <StocktakeEntryLine>[];
+      final movements = <InventoryMovement>[];
+      final updated = <Product>[];
+      var surplusTotal = 0;
+      var shortageTotal = 0;
+
+      for (final line in counted) {
+        final product = await txn.getProduct(line.productId);
+        if (product == null) {
+          throw ProductNotFoundException(line.productId);
+        }
+        SoftDeleteGuard.requireActive<Product>(
+          product,
+          operation: 'submitStocktake',
+        );
+        IntAudit.requireNonNegative(line.countedQty, field: 'countedQty');
+        final delta = IntAudit.subtract(
+          line.countedQty,
+          product.stockQty,
+          op: 'stocktakeDelta',
+        );
+        // لا فارق → لا حركة ولا قيد لذلك الصنف (موثق).
+        if (delta == 0) continue;
+        final absQty = delta > 0
+            ? delta
+            : IntAudit.subtract(0, delta, op: 'stocktakeAbs');
+        // التقييم بتكلفة الوحدة الحالية — الجرد لا يغيّر تكلفة الوحدة.
+        final value =
+            IntAudit.multiply(absQty, product.costMinor, op: 'stocktakeValue');
+
+        final saved = product.withStock(line.countedQty);
+        await txn.saveProduct(saved);
+        updated.add(saved);
+
+        final movement = InventoryMovement(
+          seq: await txn.nextMovementSeq(),
+          atUtc: DateTime.now().toUtc(),
+          productId: product.id,
+          qtyDelta: delta,
+          unitCostMinor: product.costMinor,
+          stockAfter: line.countedQty,
+          movementType: delta > 0
+              ? InventoryMovementType.stocktakeSurplus
+              : InventoryMovementType.stocktakeShortage,
+          docType: 'stocktake',
+          docId: docId,
+          actorId: session.userId,
+        );
+        // الإلحاق الفعلي في دفتر الحركات — لا يكفي بناء الكائن.
+        await txn.appendInventoryMovement(movement);
+        movements.add(movement);
+
+        final entryLine = StocktakeEntryLine(
+          productId: product.id,
+          qtyDelta: delta,
+          unitCostMinor: product.costMinor,
+          valueMinor: value,
+        );
+        if (delta > 0) {
+          surplusLines.add(entryLine);
+          surplusTotal =
+              IntAudit.add(surplusTotal, value, op: 'surplusTotal');
+        } else {
+          shortageLines.add(entryLine);
+          shortageTotal =
+              IntAudit.add(shortageTotal, value, op: 'shortageTotal');
+        }
+      }
+
+      // قيدان متوازنان إلحاقيان — قيد الزيادات وقيد النقص؛ لا قيد
+      // بلا أطراف (side فارغ → null).
+      final surplusEntry = surplusLines.isEmpty
+          ? null
+          : StocktakeEntry.surplus(
+              id: '$docId-S',
+              lines: surplusLines,
+              createdAtUtc: DateTime.now().toUtc(),
+            );
+      final shortageEntry = shortageLines.isEmpty
+          ? null
+          : StocktakeEntry.shortage(
+              id: '$docId-N',
+              lines: shortageLines,
+              createdAtUtc: DateTime.now().toUtc(),
+            );
+      if (surplusEntry != null) {
+        await txn.appendStocktakeEntry(surplusEntry);
+      }
+      if (shortageEntry != null) {
+        await txn.appendStocktakeEntry(shortageEntry);
+      }
+
+      await AuditLog.record(
+        txn: txn,
+        actorId: session.userId,
+        deviceId: session.deviceId,
+        operation: 'submitStocktake',
+        entityType: 'stocktake',
+        entityId: docId.hashCode,
+        beforeState: 'countedLines=${counted.length}',
+        afterState: 'surplusLines=${surplusLines.length} '
+            'shortageLines=${shortageLines.length} '
+            'surplusValue=$surplusTotal shortageValue=$shortageTotal',
+        reason: reason,
+      );
+
+      return StocktakeResult(
+        docId: docId,
+        surplusEntry: surplusEntry,
+        shortageEntry: shortageEntry,
+        movements: movements,
+        updatedProducts: updated,
+      );
     });
   }
 

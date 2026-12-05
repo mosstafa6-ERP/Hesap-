@@ -1,7 +1,6 @@
 import 'package:governance/governance.dart';
 
 import '../db/app_transaction.dart';
-import '../models/invoice.dart';
 
 /// نتيجة الأرباح لعملة واحدة.
 class ProfitReport {
@@ -30,8 +29,15 @@ class ProfitReport {
 class FinanceService {
   const FinanceService();
 
-  /// الأرباح: الإيراد ناقص التكلفة لفواتير عملة محددة. الفواتير المحذوفة
-  /// منطقياً لا تدخل الحساب.
+  /// **الأرباح — باللقطة التاريخية وبلا انهيار على المحذوف (قرار T5).**
+  ///
+  /// 1. الفواتير المحذوفة منطقياً **تُتخطى** — الحذف المنطقي يعني
+  ///    إلغاء الأثر المحاسبي، فلا تُحسب ولا تُسقط التقرير (كانت
+  ///    `SoftDeleteGuard.requireActive` ترمي استثناءً فتُسقط حساب
+  ///    الأرباح كله عند وجود فاتورة محذوفة — عيب W3).
+  /// 2. تكلفة كل سطر تُقرأ من `unitCostSnapshotMinor` المسجلة لحظة
+  ///    البيع — تغيّر تكلفة الصنف بعد البيع لا يمس أرباح لحظته
+  ///    (كانت تُقرأ من التكلفة «الحالية» للصنف — عيب الإصلاح الحرج 4).
   Future<ProfitReport> profits(
     UserSession session, {
     required String currencyCode,
@@ -47,18 +53,18 @@ class FinanceService {
       var cost = 0;
       var count = 0;
       for (final inv in await txn.listInvoices()) {
-        SoftDeleteGuard.requireActive<Invoice>(
-          inv,
-          operation: 'profitCalculation',
-        );
+        // المحذوف منطقياً يُتخطى — لا استثناء ولا إدخال في الحساب.
+        if (inv.deleted) continue;
         if (inv.currencyCode != currencyCode) continue;
         revenue = IntAudit.add(revenue, inv.totalMinor, op: 'revenue');
         for (final line in inv.lines) {
-          final product = await txn.getProduct(line.productId);
-          if (product == null) continue;
           cost = IntAudit.add(
             cost,
-            IntAudit.multiply(line.qty, product.costMinor, op: 'costLine'),
+            IntAudit.multiply(
+              line.qty,
+              line.unitCostSnapshotMinor,
+              op: 'costLineSnapshot',
+            ),
             op: 'cost',
           );
         }
@@ -75,7 +81,8 @@ class FinanceService {
     });
   }
 
-  /// التكاليف فقط — صلاحية [Permission.viewCosts].
+  /// التكاليف فقط — صلاحية [Permission.viewCosts]. بنفس قرار T5:
+  /// تخطي المحذوف منطقياً + اللقطة التاريخية حصراً.
   Future<int> costs(
     UserSession session, {
     required String currencyCode,
@@ -89,17 +96,16 @@ class FinanceService {
       );
       var cost = 0;
       for (final inv in await txn.listInvoices()) {
-        SoftDeleteGuard.requireActive<Invoice>(
-          inv,
-          operation: 'costCalculation',
-        );
+        if (inv.deleted) continue;
         if (inv.currencyCode != currencyCode) continue;
         for (final line in inv.lines) {
-          final product = await txn.getProduct(line.productId);
-          if (product == null) continue;
           cost = IntAudit.add(
             cost,
-            IntAudit.multiply(line.qty, product.costMinor, op: 'costLine'),
+            IntAudit.multiply(
+              line.qty,
+              line.unitCostSnapshotMinor,
+              op: 'costLineSnapshot',
+            ),
             op: 'cost',
           );
         }

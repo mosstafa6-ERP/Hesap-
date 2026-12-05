@@ -53,8 +53,32 @@ class Product implements SoftDeletable {
         deleteReason: deleteReason,
       );
 
+  /// نسخة بتكلفة وحدة جديدة — بعد ترحيل شراء وفق سياسة المتوسط المرجح
+  /// المتحرك ([CostPolicy] — قرار T5 الموثق).
+  Product withCost(int newCost) => Product(
+        id: id,
+        name: name,
+        priceMinor: priceMinor,
+        costMinor: newCost,
+        stockQty: stockQty,
+        deleted: deleted,
+        deleteReason: deleteReason,
+      );
+
+  /// نسخة بكمية وتكلفة معاً — ترحيل الشراء يُحدّثهما ذرياً في نفس
+  /// المعاملة (قرار T5: الكمية والتكلفة تتغيّران معاً ولا بينهما فجوة).
+  Product withStockAndCost(int newQty, int newCost) => Product(
+        id: id,
+        name: name,
+        priceMinor: priceMinor,
+        costMinor: newCost,
+        stockQty: newQty,
+        deleted: deleted,
+        deleteReason: deleteReason,
+      );
+
   @override
   String toString() =>
       'Product#$id $name price=$priceMinor cost=$costMinor stock=$stockQty'
-      '${deleted ? " [محذوف: $deleteReason]" : ''}';
+      '${deleted ? " [محذوف: $deleteReason]" : ""}';
 }
