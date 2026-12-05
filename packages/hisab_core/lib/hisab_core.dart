@@ -6,9 +6,14 @@
 library;
 
 // النماذج
+export 'src/models/inventory_movement.dart';
 export 'src/models/invoice.dart';
 export 'src/models/payment.dart';
 export 'src/models/product.dart';
+export 'src/models/stocktake.dart';
+
+// سياسة التكلفة (قرار T5: المتوسط المرجح المتحرك)
+export 'src/costing/cost_policy.dart';
 
 // قاعدة البيانات
 export 'src/db/app_transaction.dart';
