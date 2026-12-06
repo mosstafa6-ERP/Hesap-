@@ -1,0 +1,14 @@
+# hesab-work — monorepo نظام حساب+ (HESAB PLUS)
+name: hesab-work
+
+# ⚠️ إصلاح موثق (ق4 من حزمة الاستئناف): النسخة السابقة من melos.yaml كانت تعلن
+# مسارات غير موجودة (apps/mobile و packages/design_system). هذا الملف يعلن
+# الحزم الثلاث الموجودة فعلاً فقط، لحين قرار المالك بإضافة حزم جديدة.
+packages:
+  - packages/governance
+  - packages/hisab_core
+  - packages/api_client
+
+command:
+  bootstrap:
+    runPubGetInParallel: true
