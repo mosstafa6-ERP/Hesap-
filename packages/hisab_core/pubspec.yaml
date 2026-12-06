@@ -1,0 +1,11 @@
+name: hisab_core
+description: "النواة الوظيفية لحساب+: المخزون والتكلفة، المبيعات والعملاء O2C (T8)، القيود المتوازنة، قاعدة البيانات الذرّية."
+version: 3.6.0+30
+publish_to: none
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+dependencies:
+  governance:
+    path: ../governance
+dev_dependencies:
+  test: ^1.25.0
