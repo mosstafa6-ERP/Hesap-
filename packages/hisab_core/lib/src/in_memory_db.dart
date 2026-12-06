@@ -9,6 +9,9 @@ import 'package:governance/governance.dart';
 
 import 'app_transaction.dart';
 import 'inventory_movement.dart';
+import 'models/customer.dart';
+import 'models/invoice.dart';
+import 'models/sale_return.dart';
 
 /// حالة صنف مخزني — غير قابلة للتعديل، تُستبدل بنسخة جديدة عند كل تحديث.
 class ItemState {
@@ -67,9 +70,15 @@ class InMemoryDb {
   final Map<String, int> sequences = {};
 
   // ── جداول T8 (المبيعات والعملاء O2C) ──
-  final Map<String, Object?> customers = {};
-  final List<Object?> invoices = [];
-  final List<Object?> saleReturns = [];
+
+  /// جدول العملاء: customerId → كيان (حذف منطقي — يبقى في الجدول دائماً).
+  final Map<String, Customer> customers = {};
+
+  /// جدول الفواتير (إلحاقي — الإلغاء المنطقي يبقي المستند ورقمه).
+  final List<Invoice> invoices = [];
+
+  /// جدول مرتجعات البيع (إلحاقي).
+  final List<SaleReturn> saleReturns = [];
 
   int _txnCounter = 0;
 
@@ -80,9 +89,9 @@ class InMemoryDb {
     final movementsSnap = List<InventoryMovement>.of(movements);
     final journalSnap = List<JournalEntry>.of(journalEntries);
     final seqSnap = Map<String, int>.of(sequences);
-    final customersSnap = Map<String, Object?>.of(customers);
-    final invoicesSnap = List<Object?>.of(invoices);
-    final returnsSnap = List<Object?>.of(saleReturns);
+    final customersSnap = Map<String, Customer>.of(customers);
+    final invoicesSnap = List<Invoice>.of(invoices);
+    final returnsSnap = List<SaleReturn>.of(saleReturns);
     final auditLen = audit.length;
     final tx = AppTransaction('txn-${++_txnCounter}:$id');
 
