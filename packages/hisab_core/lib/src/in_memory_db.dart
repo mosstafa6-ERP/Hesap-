@@ -8,7 +8,11 @@ library;
 import 'package:governance/governance.dart';
 
 import 'app_transaction.dart';
+import 'cash_register.dart';
 import 'inventory_movement.dart';
+import 'purchases.dart';
+import 'sales_cash.dart';
+import 'warehouse_transfer.dart';
 
 /// حالة صنف مخزني — غير قابلة للتعديل، تُستبدل بنسخة جديدة عند كل تحديث.
 class ItemState {
@@ -71,6 +75,34 @@ class InMemoryDb {
   final List<Object?> invoices = [];
   final List<Object?> saleReturns = [];
 
+  // ── جداول واجهة 2026 (تنفيذ مباشر بقرار المالك) ──
+  /// الصناديق النقدية متعددة العملات: registerId → حالة.
+  final Map<String, CashRegisterState> cashRegisters = {};
+
+  /// فواتير البيع بحقول currencyCode و exchangeRateMicro.
+  final Map<String, SalesInvoiceState> salesInvoices = {};
+
+  /// الدفعات المرتبطة بالصناديق (داخل/خارج) — إلحاقي.
+  final List<PaymentState> payments = [];
+
+  /// أوامر الشراء.
+  final Map<String, PurchaseOrderState> purchaseOrders = {};
+
+  /// سندات الاستلام.
+  final Map<String, GoodsReceiptState> goodsReceipts = {};
+
+  /// فواتير الموردين.
+  final Map<String, SupplierInvoiceState> supplierInvoices = {};
+
+  /// تحويلات المستودعات — إلحاقي.
+  final List<WarehouseTransferState> warehouseTransfers = [];
+
+  /// سجل الباركود: barcode → itemId.
+  final Map<String, String> itemBarcodes = {};
+
+  /// أسعار الصرف المعتمدة: 'USD:SYP' → rateMicro.
+  final Map<String, int> fxRates = {};
+
   int _txnCounter = 0;
 
   /// تنفيذ ذرّي: لقطة كاملة عند البدء وتراجع كامل عند الفشل —
@@ -83,6 +115,15 @@ class InMemoryDb {
     final customersSnap = Map<String, Object?>.of(customers);
     final invoicesSnap = List<Object?>.of(invoices);
     final returnsSnap = List<Object?>.of(saleReturns);
+    final registersSnap = Map<String, CashRegisterState>.of(cashRegisters);
+    final salesSnap = Map<String, SalesInvoiceState>.of(salesInvoices);
+    final paymentsSnap = List<PaymentState>.of(payments);
+    final poSnap = Map<String, PurchaseOrderState>.of(purchaseOrders);
+    final grnSnap = Map<String, GoodsReceiptState>.of(goodsReceipts);
+    final siSnap = Map<String, SupplierInvoiceState>.of(supplierInvoices);
+    final transfersSnap = List<WarehouseTransferState>.of(warehouseTransfers);
+    final barcodesSnap = Map<String, String>.of(itemBarcodes);
+    final fxSnap = Map<String, int>.of(fxRates);
     final auditLen = audit.length;
     final tx = AppTransaction('txn-${++_txnCounter}:$id');
 
@@ -114,6 +155,33 @@ class InMemoryDb {
       saleReturns
         ..clear()
         ..addAll(returnsSnap);
+      cashRegisters
+        ..clear()
+        ..addAll(registersSnap);
+      salesInvoices
+        ..clear()
+        ..addAll(salesSnap);
+      payments
+        ..clear()
+        ..addAll(paymentsSnap);
+      purchaseOrders
+        ..clear()
+        ..addAll(poSnap);
+      goodsReceipts
+        ..clear()
+        ..addAll(grnSnap);
+      supplierInvoices
+        ..clear()
+        ..addAll(siSnap);
+      warehouseTransfers
+        ..clear()
+        ..addAll(transfersSnap);
+      itemBarcodes
+        ..clear()
+        ..addAll(barcodesSnap);
+      fxRates
+        ..clear()
+        ..addAll(fxSnap);
       tx.markRolledBack();
       rethrow;
     }
