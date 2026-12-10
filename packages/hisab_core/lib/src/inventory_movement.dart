@@ -23,6 +23,12 @@ enum InventoryMovementType {
 
   /// تسوية جرد خارجًا (T5).
   adjustmentOut,
+
+  /// تحويل مستودعات — خروج من المستودع المصدر (واجهة 2026).
+  transferOut,
+
+  /// تحويل مستودعات — دخول إلى المستودع الهدف بنفس تكلفة الخروج.
+  transferIn,
 }
 
 /// حركة مخزون واحدة — غير قابلة للتعديل بعد الإنشاء.
@@ -69,7 +75,8 @@ class InventoryMovement {
   bool get isInbound =>
       type == InventoryMovementType.purchaseIn ||
       type == InventoryMovementType.saleReturnIn ||
-      type == InventoryMovementType.adjustmentIn;
+      type == InventoryMovementType.adjustmentIn ||
+      type == InventoryMovementType.transferIn;
 
   bool get isOutbound => !isInbound;
 }

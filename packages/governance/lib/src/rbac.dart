@@ -1,6 +1,6 @@
 /// الصلاحيات RBAC — أربعة أدوار ومدقق مركزي مع خطاف تسجيل رفض.
 ///
-/// مصفوفة الصلاحيات مُتحقَّق منها باختبار سلامة (guard test) يقفل سطح
+/// مصفوفة الصلاحيات مُتحقّق منها باختبار سلامة (guard test) يقفل سطح
 /// الكاشير على أربع صلاحيات حرفاً بحرف، ويوثق دور كل صلاحية جديدة.
 /// الرفض في طبقة الخدمة لا في الشاشة (البند 9 من Block D).
 library;
@@ -35,6 +35,13 @@ enum Permission {
   createPayment,
   refundSale,
   voidInvoice,
+
+  // واجهة 2026 — تنفيذ مباشر بقرار المالك:
+  // إدارة الصناديق النقدية (إنشاء/تعطيل/تحويل بين صناديق) — المدير حصراً
+  // (نمط voidInvoice الموثق).
+  manageCashRegisters,
+  // تحويل المخزون بين المستودعات وتسجيل الباركود — أمين المخزن والمدير.
+  transferStock,
 }
 
 /// جلسة مستخدم مرتبطة بدور وفرع (بُعد الفرع يُختم على كل كتابة).
@@ -79,10 +86,14 @@ class Rbac {
     Permission.createSupplierInvoice: {Role.accountant, Role.manager},
     Permission.settlePayment: {Role.accountant, Role.manager},
     Permission.createPayment: {Role.accountant, Role.manager},
-    // T8: مرتجع البيع — ربط الصلاحية المعرَّفة أصلاً بلا كود خدمة.
+    // T8: مرتجع البيع — ربط الصلاحية المعرّفة أصلاً بلا كود خدمة.
     Permission.refundSale: {Role.cashier, Role.accountant, Role.manager},
     // T8: إلغاء فاتورة (حذف منطقي) — المدير حصراً (قرار وثيقة T8).
     Permission.voidInvoice: {Role.manager},
+    // واجهة 2026: إدارة الصناديق النقدية — المدير حصراً.
+    Permission.manageCashRegisters: {Role.manager},
+    // واجهة 2026: تحويل المخزون والباركود — أمين المخزن والمدير.
+    Permission.transferStock: {Role.warehouseKeeper, Role.manager},
   };
 
   static final List<void Function(PermissionDeniedException)> _denyHooks =

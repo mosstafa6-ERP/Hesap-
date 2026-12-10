@@ -1,7 +1,13 @@
 /// برميل حزمة النواة الوظيفية — تُصدَّر الوحدات الجديدة مع كل بطاقة (نمط موثق).
 library hisab_core;
 
+export 'src/ai_agent.dart';
 export 'src/app_transaction.dart';
+export 'src/cash_register.dart';
+export 'src/drift_schema.dart';
 export 'src/in_memory_db.dart';
 export 'src/inventory_movement.dart';
 export 'src/inventory_service.dart';
+export 'src/purchases.dart';
+export 'src/sales_cash.dart';
+export 'src/warehouse_transfer.dart';
