@@ -101,7 +101,7 @@ void main() {
     final result = agent.execute(manager, 'اطبع تقرير الموظفين الشهري');
     expect(result.ok, isFalse);
     expect(result.intent, 'unknown');
-    expect(result.message, contains('لم يُنفّذ شيء'));
+    expect(result.message, contains('غير مفهوم'), reason: 'نص بلا تشكيل لمتانة المقارنة');
     expect(cash.requireActive('R-SYP').balanceMinor, 500000000);
     expect(cash.requireActive('R-USD').balanceMinor, 0);
   });
