@@ -1,0 +1,17 @@
+name: hesab_app
+description: "تطبيق حساب+ — واجهة 2026: لوحة القيادة بقائمة جانبية ديناميكية، نقطة البيع، الصناديق متعددة العملات، دورة المشتريات، التحويلات والباركود، والوكيل الذكي."
+publish_to: none
+version: 4.0.0+31
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  governance:
+    path: ../../packages/governance
+  hisab_core:
+    path: ../../packages/hisab_core
+dev_dependencies:
+  flutter_lints: ^4.0.0
+flutter:
+  uses-material-design: true
