@@ -1,4 +1,4 @@
-/// الميزة 3 — محرك العملات والصناديق النقدية: صندوق ل.س وصندوق \$،
+/// الميزة 3 — محرك العملات والصناديق النقدية: صندوق ل.س وصندوق $،
 /// تحويل بين العملتين بالسعر المعتمد بتقريب نصف وحدة لأعلى، وفواتير
 /// بحقول currencyCode وexchangeRateMicro.
 library;
@@ -24,7 +24,7 @@ void main() {
       expect(h.cash.activeRegisters(branchId: 1).length, 2);
     });
 
-    test('محرك التحويل: 150\$ ⇐ 2175000 ل.س بالضبط (int حصراً)', () {
+    test('محرك التحويل: 150$ ⇐ 2175000 ل.س بالضبط (int حصراً)', () {
       // السعر المعتمد: 14500 ل.س لكل دولار ⇒ ميكرو = 14500000000.
       const usdToSypMicro = 14500000000;
       expect(
@@ -103,10 +103,10 @@ void main() {
       expect(invoice.totalMinor, 2000);
       expect(h.db.cashRegisters['R-USD']!.balanceMinor, 200000 + 2000);
       expect(h.db.cashRegisters['R-SYP']!.balanceMinor, 500000000);
-      // نفس العملة ⇒ قيد بيع متوازن واحد.
+      // نفس العملة ⇒ قيدا البيع المتوازنان (التحصيل/الإيراد + تكلفة المبيعة T11).
       expect(
         h.db.journalEntries.where((j) => j.docId == invoice.id).length,
-        1,
+        2,
       );
       expect(h.db.audit.verify(), isTrue);
     });
@@ -139,9 +139,9 @@ void main() {
         h.db.journalEntries
             .where((j) => j.docId == invoice.id)
             .length,
-        2,
+        3,
       );
-      expect(h.db.journalEntries.length, journalsBefore + 2);
+      expect(h.db.journalEntries.length, journalsBefore + 3);
       expect(h.db.audit.verify(), isTrue);
     });
 

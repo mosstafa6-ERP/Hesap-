@@ -38,10 +38,10 @@ void main() {
       expect(h.db.cashRegisters['R-SYP']!.balanceMinor, 500000000 + 300000);
       // المخزون نقص بمقدار البيع.
       expect(h.db.items['IT-1']!.qty, 98);
-      // قيد بيع متوازن واحد + سطر تدقيق وسلسلة الهاش سليمة.
+      // قيدا البيع المتوازنان (التحصيل/الإيراد + تكلفة المبيعة T11) + سطر تدقيق وسلسلة الهاش سليمة.
       expect(
         h.db.journalEntries.where((j) => j.docId == invoice.id).length,
-        1,
+        2,
       );
       expect(h.db.audit.verify(), isTrue);
     });
