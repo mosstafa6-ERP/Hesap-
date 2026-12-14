@@ -121,7 +121,7 @@ class CashRegistersScreen extends StatelessWidget {
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 decoration: const InputDecoration(
                   labelText: 'سعر الصرف (وحدات الهدف لكل وحدة مصدر)',
-                  helperText: 'مثال: 14500 لكل 1\\$ — أو 0.000069 للعكس',
+                  helperText: 'مثال: 14500 لكل دولار واحد — أو 0.000069 للعكس',
                 ),
               ),
             ],
@@ -322,7 +322,7 @@ class CashRegistersScreen extends StatelessWidget {
               'السعر المعتمد حالياً: ' +
                   (state.cash.exchangeRateMicro('USD', 'SYP') == null
                       ? 'لم يُعتمد بعد'
-                      : '1\\$ = ${MoneyInput.format(state.cash.exchangeRateMicro("USD", "SYP")! ~/ 10000)} ل.س (تقريباً)'),
+                      : 'سعر الصرف: 1 دولار = ${MoneyInput.format(state.cash.exchangeRateMicro("USD", "SYP")! ~/ 10000)} ل.س (تقريباً)'),
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 16),
@@ -437,7 +437,7 @@ class CashRegistersScreen extends StatelessWidget {
 
 /// تحويل نص السعر إلى rateMicro بمسلسلات نصية بحتة — بلا double.
 /// «14500» → 14500 × 1e6 ÷ 100... الوحدة: السعر يعبر عن عملات كبيرة
-/// (1\\$ = 14500 ل.س) فنحوّله إلى (وحدات مصغرة هدف لكل وحدة مصغرة مصدر × 1e6):
+/// (1 دولار = 14500 ل.س) فنحوّله إلى (وحدات مصغرة هدف لكل وحدة مصغرة مصدر × 1e6):
 /// 14500 ل.س لكل دولار = 1450000 مصغر ل.س لكل 100 مصغر دولار ⇒ × 1e6 = 1.45e10.
 /// الأسعار العكسية الصغيرة («0.000069») تُحسب بنفس المسلسل النصي.
 int _parseRateToMicro(String text) {
