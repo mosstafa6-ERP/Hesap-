@@ -75,7 +75,7 @@ class CurrencyExchange {
   /// السعر العكسي: ينتج ميكرو العملة المعاكسة بنفس دقة التقريب.
   static int inverseRateMicro(int rateMicro) {
     if (rateMicro <= 0) {
-      throw ArgumentError('سعر الصرف بالميكرو يجب أن يكون موجباً');
+      throw ArgumentError('سعر الصرف بالميكرو موجب حصراً');
     }
     return IntAudit.roundHalfUpDiv(1000000000000, rateMicro);
   }
@@ -217,6 +217,32 @@ class CashRegisterService {
       },
       at: at,
     );
+    // T11: الرصيد الافتتاحي يُسجل قيداً متوازناً — مدين الصندوق / دائن رأس
+    // المال — لتبقى القوائم المالية مشتقة من القيود حصراً.
+    if (openingBalanceMinor > 0) {
+      db.journalEntries.add(JournalEntry.balanced(
+        id: 'JE-${db.nextSequence('journal')}',
+        at: at,
+        docType: 'cash-register',
+        docId: id,
+        lines: [
+          JournalLine(
+            account: 'cash-$currencyCode-$id',
+            debitMinor: openingBalanceMinor,
+            branchId: branchId,
+            warehouseId: warehouseId,
+            memo: 'رصيد افتتاحي للصندوق $id ($currencyCode)',
+          ),
+          JournalLine(
+            account: 'owner-capital',
+            creditMinor: openingBalanceMinor,
+            branchId: branchId,
+            warehouseId: warehouseId,
+            memo: 'مقابل رأس المال الافتتاحي',
+          ),
+        ],
+      ));
+    }
     return register;
   }
 
