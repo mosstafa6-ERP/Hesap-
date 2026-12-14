@@ -51,6 +51,9 @@ enum Permission {
   // بطاقة T15: الموارد البشرية (موظفون/حضور/إجازات/سلف/مسيوب أجور)
   // — المدير والمحاسب (نمط manageSuppliers).
   manageHr,
+  // بطاقة T16: الأصول الثابتة والإهلاك وسندات المصروفات ومراكز التكلفة
+  // — المدير والمحاسب (نمط manageHr).
+  manageAssets,
 }
 
 /// جلسة مستخدم مرتبطة بدور وفرع (بُعد الفرع يُختم على كل كتابة).
@@ -110,6 +113,8 @@ class Rbac {
     Permission.manageProducts: {Role.warehouseKeeper, Role.manager},
     // بطاقة T15: الموارد البشرية — المدير والمحاسب (نمط manageSuppliers).
     Permission.manageHr: {Role.manager, Role.accountant},
+    // بطاقة T16: الأصول الثابتة والمصروفات — المدير والمحاسب (نمط manageHr).
+    Permission.manageAssets: {Role.manager, Role.accountant},
   };
 
   static final List<void Function(PermissionDeniedException)> _denyHooks =
