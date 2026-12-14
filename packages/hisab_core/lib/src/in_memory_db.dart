@@ -11,6 +11,7 @@ import 'app_transaction.dart';
 import 'batches.dart';
 import 'cash_register.dart';
 import 'customer.dart';
+import 'hr.dart';
 import 'inventory_movement.dart';
 import 'product_advanced.dart';
 import 'product_catalog.dart';
@@ -116,6 +117,22 @@ class InMemoryDb {
   /// جدول تصنيفات المنتجات (القسم بهامشه) — بطاقة T13.
   final Map<String, ProductCategory> categories = {};
 
+  // ── جداول الموارد البشرية — بطاقة T15 ──
+  /// جدول الموظفين: employeeId → كيان (حذف منطقي).
+  final Map<String, EmployeeState> employees = {};
+
+  /// سجلات الحضور (إلحاقي).
+  final List<AttendanceRecord> attendance = [];
+
+  /// الإجازات المعتمدة (إلحاقي).
+  final List<LeaveState> leaves = [];
+
+  /// السلف النقدية من الصناديق (إلحاقي).
+  final List<AdvanceState> advances = [];
+
+  /// المسيوبات الصادرة: 'empId:YYYY-MM' → نتيجة (منع التكرار).
+  final Map<String, PayrollResult> payrollRuns = {};
+
   /// أسعار الصرف المعتمدة: 'USD:SYP' → rateMicro.
   final Map<String, int> fxRates = {};
 
@@ -141,6 +158,11 @@ class InMemoryDb {
     final barcodesSnap = Map<String, String>.of(itemBarcodes);
     final batchesSnap = Map<String, BatchState>.of(batches);
     final categoriesSnap = Map<String, ProductCategory>.of(categories);
+    final employeesSnap = Map<String, EmployeeState>.of(employees);
+    final attendanceSnap = List<AttendanceRecord>.of(attendance);
+    final leavesSnap = List<LeaveState>.of(leaves);
+    final advancesSnap = List<AdvanceState>.of(advances);
+    final payrollSnap = Map<String, PayrollResult>.of(payrollRuns);
     final fxSnap = Map<String, int>.of(fxRates);
     final auditLen = audit.length;
     final tx = AppTransaction('txn-${++_txnCounter}:$id');
@@ -203,6 +225,21 @@ class InMemoryDb {
       categories
         ..clear()
         ..addAll(categoriesSnap);
+      employees
+        ..clear()
+        ..addAll(employeesSnap);
+      attendance
+        ..clear()
+        ..addAll(attendanceSnap);
+      leaves
+        ..clear()
+        ..addAll(leavesSnap);
+      advances
+        ..clear()
+        ..addAll(advancesSnap);
+      payrollRuns
+        ..clear()
+        ..addAll(payrollSnap);
       fxRates
         ..clear()
         ..addAll(fxSnap);

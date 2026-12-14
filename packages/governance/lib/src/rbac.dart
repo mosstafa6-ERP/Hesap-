@@ -48,6 +48,9 @@ enum Permission {
   // واجهة 2026 (بطاقة CI): إضافة المنتجات وتعيين سعر البيع الثابت مقابل
   // التكلفة المتغيرة — أمين المخزن والمدير (نمط transferStock).
   manageProducts,
+  // بطاقة T15: الموارد البشرية (موظفون/حضور/إجازات/سلف/مسيوب أجور)
+  // — المدير والمحاسب (نمط manageSuppliers).
+  manageHr,
 }
 
 /// جلسة مستخدم مرتبطة بدور وفرع (بُعد الفرع يُختم على كل كتابة).
@@ -105,6 +108,8 @@ class Rbac {
     Permission.manageUsers: {Role.manager},
     // واجهة 2026 (بطاقة CI): إضافة المنتجات والأسعار — أمين المخزن والمدير.
     Permission.manageProducts: {Role.warehouseKeeper, Role.manager},
+    // بطاقة T15: الموارد البشرية — المدير والمحاسب (نمط manageSuppliers).
+    Permission.manageHr: {Role.manager, Role.accountant},
   };
 
   static final List<void Function(PermissionDeniedException)> _denyHooks =
