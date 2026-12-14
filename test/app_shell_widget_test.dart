@@ -1,6 +1,7 @@
 /// اختبار الهيكل الواجهي — لوحة القيادة، الانتقال بين الشاشات، ومبدّل الأدوار.
 library;
 
+import 'package:flutter/material.dart' show Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hesab_app/main.dart';
 
