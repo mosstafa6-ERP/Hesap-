@@ -3,6 +3,11 @@ analyzer:
     strict-casts: true
     strict-inference: true
     strict-raw-types: true
+  errors:
+    # Flutter 3.50 علّم استيراد material.dart بأنه deprecated لصالح
+    # material_ui — تجاهل الوسم تحديداً حتى تكتمل خطة الترحيل؛ بقية
+    # الملاحظات (errors/warnings/infos) تبقى فاتلة كما هي.
+    deprecated_member_use: ignore
   exclude:
     # الحزم الفرعية تُحلَّل وفق خياراتها الخاصة (dart analyze صفر موثق)،
     # وخط CI الجذري يحلل التطبيق الجذري واختباراته؛ سلامة ترجمة الحزم
