@@ -16,11 +16,14 @@ import 'in_memory_db.dart';
 import 'inventory_service.dart';
 
 /// حالة منتج — غير قابلة للتعديل، تُستبدل بنسخة عند كل تحديث.
+///
+/// بطاقة T13: حقل [categoryId] للتصنيف بهامش القسم، و[soldByWeight]
+/// للبيع بالوزن (الكمية بالغرام حصراً).
 class ProductState {
   final String id;
   final String name;
 
-  /// سعر البيع الثابت بالوحدة المصغرة.
+  /// سعر البيع الثابت بالوحدة المصغرة (سعر الكيلو للمنتجات الموزونة).
   final int fixedSalePriceMinor;
 
   /// التكلفة المتغيرة (آخر متوسط مرجح) بالوحدة المصغرة.
@@ -28,6 +31,12 @@ class ProductState {
   final String currency;
   final int branchId;
   final int warehouseId;
+
+  /// التصنيف (القسم) المرتبط — null إن لم يُربط بعد (بطاقة T13).
+  final String? categoryId;
+
+  /// هل يُباع بالوزن؟ الكمية بالغرام حصراً عند التفعيل (بطاقة T13).
+  final bool soldByWeight;
   final DateTime createdAt;
   final SoftDeleteState deletion;
 
@@ -40,6 +49,8 @@ class ProductState {
     required this.branchId,
     required this.warehouseId,
     required this.createdAt,
+    this.categoryId,
+    this.soldByWeight = false,
     this.deletion = const SoftDeleteState(),
   })  : fixedSalePriceMinor =
             IntAudit.requireIntMoney(fixedSalePriceMinor, name: 'fixedSalePriceMinor'),
@@ -69,6 +80,8 @@ class ProductState {
         branchId: branchId,
         warehouseId: warehouseId,
         createdAt: createdAt,
+        categoryId: categoryId,
+        soldByWeight: soldByWeight,
         deletion: deletion,
       );
 
@@ -81,6 +94,8 @@ class ProductState {
         branchId: branchId,
         warehouseId: warehouseId,
         createdAt: createdAt,
+        categoryId: categoryId,
+        soldByWeight: soldByWeight,
         deletion: deletion,
       );
 }
@@ -113,8 +128,9 @@ class ProductCatalogService {
       'سالب الهامش: سعر البيع الثابت $priceMinor أقل من التكلفة المتغيرة '
       '$costMinor — الهامش ${priceMinor - costMinor} وحدة مصغرة على الوحدة';
 
-  /// إضافة منتج: سعر بيع ثابت + تكلفة متغيرة أولية. يُقبل الإدخال بهامش
-  /// سالب مع إشعار صريح (لا رفض — قرار المالك)، ويُسجل في التدقيق.
+  /// إضافة منتج: سعر بيع ثابت + تكلفة متغيرة أولية، مع تصنيف اختياري
+  /// ووسم البيع بالوزن (بطاقة T13). يُقبل الإدخال بهامش سالب مع إشعار صريح
+  /// (لا رفض — قرار المالك)، ويُسجل في التدقيق.
   ProductResult addProduct({
     required UserSession session,
     required String id,
@@ -124,6 +140,8 @@ class ProductCatalogService {
     required String currency,
     int branchId = 1,
     int warehouseId = 1,
+    String? categoryId,
+    bool soldByWeight = false,
     required DateTime at,
   }) {
     Rbac.check(session, Permission.manageProducts);
@@ -137,6 +155,10 @@ class ProductCatalogService {
     }
     if (branchId <= 0 || warehouseId <= 0) {
       throw StateError('أبعاد الفرع والمستودع إلزامية (القاعدة 3)');
+    }
+    final categoryState = categoryId == null ? null : db.categories[categoryId];
+    if (categoryId != null && (categoryState == null || categoryState.isDeleted)) {
+      throw StateError('التصنيف غير موجود أو معطل ($categoryId) — أنشئه أولاً');
     }
     if (db.products.containsKey(id)) {
       throw StateError('المنتج موجود مسبقاً ($id) — استعمل تحديث السعر');
@@ -153,6 +175,8 @@ class ProductCatalogService {
       currency: currency,
       branchId: branchId,
       warehouseId: warehouseId,
+      categoryId: categoryId,
+      soldByWeight: soldByWeight,
       createdAt: at,
     );
     db.products[id] = product;
@@ -167,6 +191,8 @@ class ProductCatalogService {
         'fixedSalePriceMinor': fixedSalePriceMinor,
         'variableCostMinor': variableCostMinor,
         'negativeMargin': product.isNegativeMargin,
+        'categoryId': categoryId,
+        'soldByWeight': soldByWeight,
         'branchId': branchId,
         'warehouseId': warehouseId,
       },

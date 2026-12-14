@@ -13,6 +13,7 @@ export 'src/in_memory_db.dart';
 export 'src/inventory_movement.dart';
 export 'src/inventory_service.dart';
 export 'src/o2c_exceptions.dart';
+export 'src/product_advanced.dart';
 export 'src/product_catalog.dart';
 export 'src/purchases.dart';
 export 'src/reports.dart';

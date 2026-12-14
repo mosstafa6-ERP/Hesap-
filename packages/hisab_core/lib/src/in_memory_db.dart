@@ -12,6 +12,7 @@ import 'batches.dart';
 import 'cash_register.dart';
 import 'customer.dart';
 import 'inventory_movement.dart';
+import 'product_advanced.dart';
 import 'product_catalog.dart';
 import 'purchases.dart';
 import 'sale_return.dart';
@@ -112,6 +113,9 @@ class InMemoryDb {
   /// جدول الدفعات بتواريخ الصلاحية FEFO — بطاقة T10.
   final Map<String, BatchState> batches = {};
 
+  /// جدول تصنيفات المنتجات (القسم بهامشه) — بطاقة T13.
+  final Map<String, ProductCategory> categories = {};
+
   /// أسعار الصرف المعتمدة: 'USD:SYP' → rateMicro.
   final Map<String, int> fxRates = {};
 
@@ -136,6 +140,7 @@ class InMemoryDb {
     final transfersSnap = List<WarehouseTransferState>.of(warehouseTransfers);
     final barcodesSnap = Map<String, String>.of(itemBarcodes);
     final batchesSnap = Map<String, BatchState>.of(batches);
+    final categoriesSnap = Map<String, ProductCategory>.of(categories);
     final fxSnap = Map<String, int>.of(fxRates);
     final auditLen = audit.length;
     final tx = AppTransaction('txn-${++_txnCounter}:$id');
@@ -195,6 +200,9 @@ class InMemoryDb {
       batches
         ..clear()
         ..addAll(batchesSnap);
+      categories
+        ..clear()
+        ..addAll(categoriesSnap);
       fxRates
         ..clear()
         ..addAll(fxSnap);
