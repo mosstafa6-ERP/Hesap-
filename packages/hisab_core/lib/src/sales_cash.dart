@@ -15,6 +15,7 @@ import 'package:governance/governance.dart';
 import 'cash_register.dart';
 import 'in_memory_db.dart';
 import 'inventory_service.dart';
+import 'o2c_exceptions.dart';
 
 /// حالة فاتورة البيع.
 enum SalesInvoiceStatus { paid, credit, voided }
@@ -132,6 +133,18 @@ class SalesService {
     IntAudit.requireIntMoney(exchangeRateMicro, name: 'exchangeRateMicro');
     if (exchangeRateMicro <= 0) {
       throw ArgumentError('سعر الصرف يجب أن يكون موجباً');
+    }
+
+    // عميل مسجّل: لا كتابة على محذوف منطقياً، وعملة التعاقد تُفرض على كل
+    // مستنداته (T8 المدمج من فرع c08-sales-customers-loyalty).
+    final customer = customerId == null ? null : db.customers[customerId];
+    if (customer != null && customer.isDeleted) {
+      throw DeletedEntityException(
+          'customer', customerId!, customer.deletion.deletedReason ?? '');
+    }
+    if (customer != null && customer.currency != currencyCode) {
+      throw ContractCurrencyMismatchException(
+          customerId!, customer.currency, currencyCode);
     }
 
     // 1) صرف المخزون بلقطة تكلفة اللحظة (د4) — ورفض الناقص قبل أي كتابة.
@@ -313,6 +326,27 @@ class SalesService {
     IntAudit.requireIntMoney(exchangeRateMicro, name: 'exchangeRateMicro');
     if (exchangeRateMicro <= 0) {
       throw ArgumentError('سعر الصرف يجب أن يكون موجباً');
+    }
+    // عميل مسجّل: لا بيع آجل على محذوف منطقياً، وعملة التعاقد وحد الائتمان
+    // يُفرضان قبل أي كتابة — بالوحدة الصغرى حصراً (T8 المدمج).
+    final registered = db.customers[customerId];
+    if (registered != null && registered.isDeleted) {
+      throw DeletedEntityException(
+          'customer', customerId, registered.deletion.deletedReason ?? '');
+    }
+    if (registered != null && registered.currency != currencyCode) {
+      throw ContractCurrencyMismatchException(
+          customerId, registered.currency, currencyCode);
+    }
+    if (registered != null) {
+      final requestedCredit =
+          items.fold(0, (a, i) => a + i.qty * i.unitPriceMinor);
+      final outstanding = TrialBalance.of(db.journalEntries)
+          .balanceOf('accounts-receivable-$customerId');
+      if (outstanding + requestedCredit > registered.creditLimitMinor) {
+        throw CreditLimitExceededException(customerId, outstanding,
+            registered.creditLimitMinor, requestedCredit);
+      }
     }
     final id = 'INV-${db.nextSequence('sales-invoice')}';
     final lines = <SaleLine>[];
