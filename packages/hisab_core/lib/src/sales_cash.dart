@@ -8,6 +8,8 @@
 /// - القيد المتوازن بالبناء: بيع نقدي بنفس عملة الصندوق قيد واحد؛ وإن
 ///   اختلفت العملة يُسجل قيدان متوازنان عبر حساب fx (نمط قيود التحويل).
 /// - البيع يأخذ لقطة تكلفة اللحظة في سطر الفاتورة (القرار د4).
+/// - بطاقة T11: كل بيع يكتب قيد تكلفة البضاعة المبيعة (COGS) بقيد مستقل
+///   متوازن — مدين cogs / دائن inventory بلقطة اللحظة.
 library;
 
 import 'package:governance/governance.dart';
@@ -285,6 +287,34 @@ class SalesService {
       ));
     }
 
+    // T11: قيد تكلفة البضاعة المبيعة — مدين COGS / دائن المخزون بلقطة
+    // اللحظة (د4) — قيد مستقل متوازن لا يمس قيد التحصيل.
+    final cogsTotal = lines.fold(0, (acc, l) => acc + l.qty * l.costSnapshotMinor);
+    if (cogsTotal > 0) {
+      db.journalEntries.add(JournalEntry.balanced(
+        id: 'JE-${db.nextSequence('journal')}',
+        at: at,
+        docType: 'cash-sale',
+        docId: id,
+        lines: [
+          JournalLine(
+            account: 'cogs',
+            debitMinor: cogsTotal,
+            branchId: branchId,
+            warehouseId: warehouseId,
+            memo: 'تكلفة بضاعة مبيعة $id',
+          ),
+          JournalLine(
+            account: 'inventory',
+            creditMinor: cogsTotal,
+            branchId: branchId,
+            warehouseId: warehouseId,
+            memo: 'مقابل خروج بضاعة من المخزون',
+          ),
+        ],
+      ));
+    }
+
     db.audit.append(
       actor: session.userId,
       action: 'sale-cash',
@@ -408,6 +438,34 @@ class SalesService {
         ),
       ],
     ));
+    // T11: قيد تكلفة البضاعة المبيعة للبيع الآجل أيضاً — مدين COGS / دائن
+    // المخزون بلقطة اللحظة (د4).
+    final cogsTotal = lines.fold(0, (acc, l) => acc + l.qty * l.costSnapshotMinor);
+    if (cogsTotal > 0) {
+      db.journalEntries.add(JournalEntry.balanced(
+        id: 'JE-${db.nextSequence('journal')}',
+        at: at,
+        docType: 'credit-sale',
+        docId: id,
+        lines: [
+          JournalLine(
+            account: 'cogs',
+            debitMinor: cogsTotal,
+            branchId: branchId,
+            warehouseId: warehouseId,
+            memo: 'تكلفة بضاعة مبيعة آجلاً $id',
+          ),
+          JournalLine(
+            account: 'inventory',
+            creditMinor: cogsTotal,
+            branchId: branchId,
+            warehouseId: warehouseId,
+            memo: 'مقابل خروج بضاعة من المخزون',
+          ),
+        ],
+      ));
+    }
+
     db.audit.append(
       actor: session.userId,
       action: 'sale-credit',

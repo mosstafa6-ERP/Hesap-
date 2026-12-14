@@ -6,6 +6,7 @@
 /// الفاتورة الأصلية بنسبتها، ويعيد الكمية للمخزون بحركة `saleReturnIn`
 /// بتكلفة اللقطة دون إعادة تسعير WAC، ولا يتجاوز المباع تراكمياً. المرتجع
 /// الجزئي الأخير يغلق بالفرق الدقيق (قرار وثيقة T8).
+/// بطاقة T11: كل مرتجع يكتب قيد عكس التكلفة — مدين inventory / دائن cogs.
 library;
 
 import 'package:governance/governance.dart';
@@ -131,6 +132,34 @@ class SaleReturnService {
         ],
       );
       db.journalEntries.add(entry);
+
+      // T11: عكس تكلفة البضاعة المبيعة للمرتجع — مدين المخزون / دائن COGS
+      // بتكلفة لقطة سطر الفاتورة الأصلية (د5) — قيد مستقل متوازن.
+      final cogsReversal = saleReturn.lines.fold(0, (acc, l) => acc + l.costMinor);
+      if (cogsReversal > 0) {
+        db.journalEntries.add(JournalEntry.balanced(
+          id: 'JE-${db.nextSequence('journal')}',
+          at: at,
+          docType: 'sale-return',
+          docId: saleReturn.id,
+          lines: [
+            JournalLine(
+              account: 'inventory',
+              debitMinor: cogsReversal,
+              branchId: branchId,
+              warehouseId: warehouseId,
+              memo: 'عودة بضاعة المرتجع ${saleReturn.id} للمخزون',
+            ),
+            JournalLine(
+              account: 'cogs',
+              creditMinor: cogsReversal,
+              branchId: branchId,
+              warehouseId: warehouseId,
+              memo: 'مقابل عكس تكلفة المبيعة',
+            ),
+          ],
+        ));
+      }
 
       // العودة للمخزون داخلًا — بتكلفة اللقطة، والتكلفة الحالية لا تتغير (د5).
       for (final line in computed) {
