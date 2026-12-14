@@ -2,6 +2,7 @@
 library hisab_core;
 
 export 'src/ai_agent.dart';
+export 'src/ai_agent_advanced.dart';
 export 'src/app_transaction.dart';
 export 'src/batches.dart';
 export 'src/cash_register.dart';
