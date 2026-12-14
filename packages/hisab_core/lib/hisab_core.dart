@@ -2,9 +2,10 @@
 library hisab_core;
 
 export 'src/ai_agent.dart';
+export 'src/advanced_reports.dart';
 export 'src/ai_agent_advanced.dart';
 export 'src/app_transaction.dart';
-export 'src/advanced_reports.dart';
+export 'src/backup_restore.dart';
 export 'src/batches.dart';
 export 'src/cash_register.dart';
 export 'src/cash_statement.dart';
@@ -27,3 +28,4 @@ export 'src/sale_return_service.dart';
 export 'src/sales_cash.dart';
 export 'src/three_way_match.dart';
 export 'src/warehouse_transfer.dart';
+export 'src/zatca_status.dart';
