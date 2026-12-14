@@ -381,7 +381,9 @@ class BatchService {
         expiredFirst: true,
       );
     } else if (isTracked(itemId)) {
-      db.batches['BATCH-${db.nextSequence('batch')}'] = BatchState(
+      final batchId = 'BATCH-${db.nextSequence('batch')}';
+      db.batches[batchId] = BatchState(
+        id: batchId,
         itemId: itemId,
         qty: delta,
         unitCostMinor: item.costMinor,
@@ -568,7 +570,7 @@ class BatchService {
   /// مقارنة FEFO: الأقرب انتهاءً أولاً، و«بلا صلاحية» في آخر الطابور.
   int Function(BatchState, BatchState) _fefoCompare(DateTime at,
       {bool allowExpired = false, bool expiredFirst = true}) {
-    const farFuture = DateTime(9999, 12, 31);
+    final farFuture = DateTime(9999, 12, 31);
     int key(BatchState b) {
       final expired = b.isExpiredAt(at);
       if (allowExpired && expiredFirst) {
