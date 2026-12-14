@@ -9,9 +9,11 @@ import 'package:governance/governance.dart';
 
 import 'app_transaction.dart';
 import 'cash_register.dart';
+import 'customer.dart';
 import 'inventory_movement.dart';
 import 'product_catalog.dart';
 import 'purchases.dart';
+import 'sale_return.dart';
 import 'sales_cash.dart';
 import 'warehouse_transfer.dart';
 
@@ -74,10 +76,12 @@ class InMemoryDb {
   /// العدادات الذرّية (الترقيم القانوني، أرقام المستندات...).
   final Map<String, int> sequences = {};
 
-  // ── جداول T8 (المبيعات والعملاء O2C) ──
-  final Map<String, Object?> customers = {};
-  final List<Object?> invoices = [];
-  final List<Object?> saleReturns = [];
+  // ── جداول T8 (المبيعات والعملاء O2C) — مندمجة من فرع c08-sales-customers-loyalty ──
+  /// جدول العملاء: customerId → كيان (حذف منطقي — يبقى في الجدول دائماً).
+  final Map<String, Customer> customers = {};
+
+  /// جدول مرتجعات البيع (إلحاقي).
+  final List<SaleReturn> saleReturns = [];
 
   // ── جداول واجهة 2026 (تنفيذ مباشر بقرار المالك) ──
   /// الصناديق النقدية متعددة العملات: registerId → حالة.
@@ -117,9 +121,8 @@ class InMemoryDb {
     final productsSnap = Map<String, ProductState>.of(products);
     final journalSnap = List<JournalEntry>.of(journalEntries);
     final seqSnap = Map<String, int>.of(sequences);
-    final customersSnap = Map<String, Object?>.of(customers);
-    final invoicesSnap = List<Object?>.of(invoices);
-    final returnsSnap = List<Object?>.of(saleReturns);
+    final customersSnap = Map<String, Customer>.of(customers);
+    final returnsSnap = List<SaleReturn>.of(saleReturns);
     final registersSnap = Map<String, CashRegisterState>.of(cashRegisters);
     final salesSnap = Map<String, SalesInvoiceState>.of(salesInvoices);
     final paymentsSnap = List<PaymentState>.of(payments);
@@ -157,9 +160,6 @@ class InMemoryDb {
       customers
         ..clear()
         ..addAll(customersSnap);
-      invoices
-        ..clear()
-        ..addAll(invoicesSnap);
       saleReturns
         ..clear()
         ..addAll(returnsSnap);
