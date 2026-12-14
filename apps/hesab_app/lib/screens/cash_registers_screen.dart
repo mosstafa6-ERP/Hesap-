@@ -121,7 +121,7 @@ class CashRegistersScreen extends StatelessWidget {
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 decoration: const InputDecoration(
                   labelText: 'سعر الصرف (وحدات الهدف لكل وحدة مصدر)',
-                  helperText: 'مثال: 14500 لكل 1\$ — أو 0.000069 للعكس',
+                  helperText: 'مثال: 14500 لكل 1$ — أو 0.000069 للعكس',
                 ),
               ),
             ],
@@ -221,6 +221,61 @@ class CashRegistersScreen extends StatelessWidget {
     _notify(context, result);
   }
 
+  /// بطاقة T12: كشف حركة الصندوق من القيود — ورقة سفلية تمرير آمنة على الهاتف.
+  void _showStatement(BuildContext context, CashRegisterState register) {
+    final st = state.runOp('register-statement', () {
+      final svc = CashStatementService(state.db, state.cash);
+      final statement = svc.statementOf(register.id);
+      final buffer = StringBuffer();
+      buffer.writeln('الافتتاحي: ${MoneyInput.format(statement.openingMinor)}');
+      for (final row in statement.rows) {
+        buffer.writeln(
+            '${row.docType} | ${row.isIncoming ? "داخل" : "خارج"} ${MoneyInput.format(row.debitMinor + row.creditMinor)} | الرصيد ${MoneyInput.format(row.runningMinor)} | ${row.memo}');
+      }
+      buffer.writeln('الإغلاق: ${MoneyInput.format(statement.closingMinor)} ${statement.currencyCode}');
+      final diffTotal = svc.totalRealizedFxDifference(registerId: register.id);
+      if (diffTotal != 0) {
+        buffer.writeln('فارق العملة المحقق: ${MoneyInput.format(diffTotal < 0 ? -diffTotal : diffTotal)} ${diffTotal < 0 ? "خسارة" : "مكسب"}');
+      }
+      return buffer.toString();
+    });
+    if (!context.mounted) return;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: SizedBox(
+              // ارتفاع مقيّد بجزء الشاشة — لا فيض على الهاتف.
+              height: MediaQuery.of(ctx).size.height * 0.6,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('كشف الصندوق: ${register.name}',
+                      style: Theme.of(ctx).textTheme.titleMedium),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      child: Text(
+                        st.ok
+                            ? st.message
+                            : 'تعذر توليد الكشف: ${st.message}',
+                        style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   void _notify(BuildContext context, ({bool ok, String message}) result) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -233,6 +288,9 @@ class CashRegistersScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final registers = state.registers;
+    // بطاقة T12: الأرصدة بالعملة مع تحويلها إلى الأساس (قراءة حصراً).
+    final balances = CashStatementService(state.db, state.cash)
+        .balancesByCurrency(baseCurrencyCode: 'SYP', branchId: 1);
     return Directionality(
       textDirection: TextDirection.rtl,
       child: SingleChildScrollView(
@@ -264,10 +322,36 @@ class CashRegistersScreen extends StatelessWidget {
               'السعر المعتمد حالياً: ' +
                   (state.cash.exchangeRateMicro('USD', 'SYP') == null
                       ? 'لم يُعتمد بعد'
-                      : '1\$ = ${MoneyInput.format(state.cash.exchangeRateMicro("USD", "SYP")! ~/ 10000)} ل.س (تقريباً)'),
+                      : '1$ = ${MoneyInput.format(state.cash.exchangeRateMicro("USD", "SYP")! ~/ 10000)} ل.س (تقريباً)'),
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 16),
+            // بطاقة T12: أرصدة الصناديق محوّلة إلى عملة الأساس.
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('الأرصدة بعملة الأساس (ل.س)',
+                        style: TextStyle(fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 6),
+                    for (final row in balances)
+                      Text(
+                        '${row.name}: ${MoneyInput.format(row.balanceMinor)} ${row.currencyCode}' +
+                            (row.isBaseCurrency
+                                ? ''
+                                : row.convertedToBaseMinor == null
+                                    ? ' — بلا سعر معتمد'
+                                    : ' = ${MoneyInput.format(row.convertedToBaseMinor!)} ل.س'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
             for (final r in registers)
               Card(
                 child: Padding(
@@ -318,6 +402,11 @@ class CashRegistersScreen extends StatelessWidget {
                             icon: const Icon(Icons.upload),
                             label: const Text('سحب'),
                           ),
+                          ElevatedButton.icon(
+                            onPressed: () => _showStatement(context, r),
+                            icon: const Icon(Icons.receipt_long),
+                            label: const Text('كشف'),
+                          ),
                         ],
                       ),
                     ],
@@ -348,7 +437,7 @@ class CashRegistersScreen extends StatelessWidget {
 
 /// تحويل نص السعر إلى rateMicro بمسلسلات نصية بحتة — بلا double.
 /// «14500» → 14500 × 1e6 ÷ 100... الوحدة: السعر يعبر عن عملات كبيرة
-/// (1\$ = 14500 ل.س) فنحوّله إلى (وحدات مصغرة هدف لكل وحدة مصغرة مصدر × 1e6):
+/// (1$ = 14500 ل.س) فنحوّله إلى (وحدات مصغرة هدف لكل وحدة مصغرة مصدر × 1e6):
 /// 14500 ل.س لكل دولار = 1450000 مصغر ل.س لكل 100 مصغر دولار ⇒ × 1e6 = 1.45e10.
 /// الأسعار العكسية الصغيرة («0.000069») تُحسب بنفس المسلسل النصي.
 int _parseRateToMicro(String text) {
