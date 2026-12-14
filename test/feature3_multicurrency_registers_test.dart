@@ -1,9 +1,10 @@
-/// الميزة 3 — محرك العملات والصناديق النقدية: صندوق ل.س وصندوق $،
+/// الميزة 3 — محرك العملات والصناديق النقدية: صندوق ل.س وصندوق \$،
 /// تحويل بين العملتين بالسعر المعتمد بتقريب نصف وحدة لأعلى، وفواتير
 /// بحقول currencyCode وexchangeRateMicro.
 library;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:governance/governance.dart';
 import 'package:hisab_core/hisab_core.dart';
 
 import 'harness.dart';
@@ -23,7 +24,7 @@ void main() {
       expect(h.cash.activeRegisters(branchId: 1).length, 2);
     });
 
-    test('محرك التحويل: 150$ ⇐ 2175000 ل.س بالضبط (int حصراً)', () {
+    test('محرك التحويل: 150\$ ⇐ 2175000 ل.س بالضبط (int حصراً)', () {
       // السعر المعتمد: 14500 ل.س لكل دولار ⇒ ميكرو = 14500000000.
       const usdToSypMicro = 14500000000;
       expect(

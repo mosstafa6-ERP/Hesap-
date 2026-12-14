@@ -3,6 +3,7 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:governance/governance.dart';
 import 'package:hisab_core/hisab_core.dart';
 
 import 'harness.dart';
@@ -11,7 +12,7 @@ void main() {
   tearDown(Rbac.clearDenyHooks);
 
   group('الميزة 5 — الوكيل الذكي (الوكيل المالي بالأوامر العربية)', () {
-    test('«أعط الموزع زياد 150$» يدفع من صندوق الدولار عند كفاية الرصيد', () {
+    test('«أعط الموزع زياد 150\$» يدفع من صندوق الدولار عند كفاية الرصيد', () {
       final h = Harness()..seedRegisters(usdOpeningMinor: 200000); // 2000$
       final sypBefore = h.db.cashRegisters['R-SYP']!.balanceMinor;
 
@@ -51,7 +52,7 @@ void main() {
       expect(h.db.audit.verify(), isTrue);
     });
 
-    test('تحليل المبالغ نصي بحت: «150.25$» ⇒ 15025 وحدة مصغرة بلا double', () {
+    test('تحليل المبالغ نصي بحت: «150.25\$» ⇒ 15025 وحدة مصغرة بلا double', () {
       final h = Harness()..seedRegisters();
       final r = h.agent.execute(h.manager, 'أعط الموزع زياد 150.25\$');
       expect(r.ok, isTrue);

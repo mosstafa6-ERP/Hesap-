@@ -3,6 +3,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:governance/governance.dart';
 import 'package:hesab_app/app_state.dart';
 import 'package:hesab_app/screens/pos_screen.dart';
 import 'package:hisab_core/hisab_core.dart';
