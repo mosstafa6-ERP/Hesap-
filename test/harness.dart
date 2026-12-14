@@ -24,6 +24,7 @@ class Harness {
   final AuthService auth;
   final AiAgentService agent;
   final AiAgentAdvancedService agent2;
+  final AdvancedReportsService reports2;
 
   final UserSession manager;
   final UserSession accountant;
@@ -47,6 +48,7 @@ class Harness {
     this.auth,
     this.agent,
     this.agent2,
+    this.reports2,
   )  : manager = const UserSession(userId: 'm-1', role: Role.manager, branchId: 1),
        accountant =
            const UserSession(userId: 'a-1', role: Role.accountant, branchId: 1),
@@ -71,9 +73,10 @@ class Harness {
     final auth = AuthService(audit: db.audit, salt: 'test-salt');
     final agent = AiAgentService(db, cash);
     final agent2 = AiAgentAdvancedService(db, cash);
+    final reports2 = AdvancedReportsService(db);
     return Harness._(db, cash, inventory, sales, transfers, products, advanced,
         customers, customerSupplier, purchases, hr, assets, expenses, auth,
-        agent, agent2);
+        agent, agent2, reports2);
   }
 
   /// توقيت ثابت للاختبارات — بلا ارتجال زمني.
