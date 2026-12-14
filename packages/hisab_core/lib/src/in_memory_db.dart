@@ -8,6 +8,7 @@ library;
 import 'package:governance/governance.dart';
 
 import 'app_transaction.dart';
+import 'batches.dart';
 import 'cash_register.dart';
 import 'customer.dart';
 import 'inventory_movement.dart';
@@ -108,6 +109,9 @@ class InMemoryDb {
   /// سجل الباركود: barcode → itemId.
   final Map<String, String> itemBarcodes = {};
 
+  /// جدول الدفعات بتواريخ الصلاحية FEFO — بطاقة T10.
+  final Map<String, BatchState> batches = {};
+
   /// أسعار الصرف المعتمدة: 'USD:SYP' → rateMicro.
   final Map<String, int> fxRates = {};
 
@@ -131,6 +135,7 @@ class InMemoryDb {
     final siSnap = Map<String, SupplierInvoiceState>.of(supplierInvoices);
     final transfersSnap = List<WarehouseTransferState>.of(warehouseTransfers);
     final barcodesSnap = Map<String, String>.of(itemBarcodes);
+    final batchesSnap = Map<String, BatchState>.of(batches);
     final fxSnap = Map<String, int>.of(fxRates);
     final auditLen = audit.length;
     final tx = AppTransaction('txn-${++_txnCounter}:$id');
@@ -187,6 +192,9 @@ class InMemoryDb {
       itemBarcodes
         ..clear()
         ..addAll(barcodesSnap);
+      batches
+        ..clear()
+        ..addAll(batchesSnap);
       fxRates
         ..clear()
         ..addAll(fxSnap);
