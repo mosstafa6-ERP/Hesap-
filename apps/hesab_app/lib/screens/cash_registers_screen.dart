@@ -236,21 +236,22 @@ class CashRegistersScreen extends StatelessWidget {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
+            Text('الصناديق والعملات', style: Theme.of(context).textTheme.headlineSmall),
+            const SizedBox(height: 8),
+            // أزرار الرأس في Wrap — تتوزع أسفل العنوان على الهاتف بلا فيض.
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
               children: [
-                Expanded(
-                  child: Text('الصناديق والعملات', style: Theme.of(context).textTheme.headlineSmall),
-                ),
                 ElevatedButton.icon(
                   onPressed: () => _showCreateRegister(context),
                   icon: const Icon(Icons.add),
                   label: const Text('صندوق جديد'),
                 ),
-                const SizedBox(width: 8),
                 ElevatedButton.icon(
                   onPressed: () => _showTransfer(context, registers),
                   icon: const Icon(Icons.currency_exchange),
@@ -270,40 +271,54 @@ class CashRegistersScreen extends StatelessWidget {
             for (final r in registers)
               Card(
                 child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Row(
+                  padding: const EdgeInsets.all(12),
+                  // عمود المعلومات فوق صف الأزرار — لا صف مكتظ يفيض على الهاتف.
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${r.name} — ${r.id}',
-                              style: const TextStyle(fontWeight: FontWeight.bold),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${r.name} — ${r.id}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontWeight: FontWeight.bold),
+                                ),
+                                Text(
+                                  '${MoneyInput.format(r.balanceMinor)} ${r.currencyCode}',
+                                  style: TextStyle(
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.bold,
+                                    color: r.currencyCode == 'USD'
+                                        ? Colors.green.shade700
+                                        : Colors.blue.shade700,
+                                  ),
+                                ),
+                              ],
                             ),
-                            Text(
-                              '${MoneyInput.format(r.balanceMinor)} ${r.currencyCode}',
-                              style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.bold,
-                                color: r.currencyCode == 'USD'
-                                    ? Colors.green.shade700
-                                    : Colors.blue.shade700,
-                              ),
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                      ElevatedButton.icon(
-                        onPressed: () => _showDepositWithdraw(context, r, true),
-                        icon: const Icon(Icons.download),
-                        label: const Text('إيداع'),
-                      ),
-                      const SizedBox(width: 8),
-                      ElevatedButton.icon(
-                        onPressed: () => _showDepositWithdraw(context, r, false),
-                        icon: const Icon(Icons.upload),
-                        label: const Text('سحب'),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          ElevatedButton.icon(
+                            onPressed: () => _showDepositWithdraw(context, r, true),
+                            icon: const Icon(Icons.download),
+                            label: const Text('إيداع'),
+                          ),
+                          ElevatedButton.icon(
+                            onPressed: () => _showDepositWithdraw(context, r, false),
+                            icon: const Icon(Icons.upload),
+                            label: const Text('سحب'),
+                          ),
+                        ],
                       ),
                     ],
                   ),

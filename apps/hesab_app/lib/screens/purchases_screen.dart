@@ -128,66 +128,13 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                   children: [
                     Text('أمر شراء جديد', style: Theme.of(context).textTheme.titleMedium),
                     const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _supplierCtrl,
-                            decoration: const InputDecoration(
-                              labelText: 'المورد (مثال SUP-1)',
-                              border: OutlineInputBorder(),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextField(
-                            controller: _itemCtrl,
-                            decoration: const InputDecoration(
-                              labelText: 'الصنف',
-                              border: OutlineInputBorder(),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextField(
-                            controller: _qtyCtrl,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'الكمية',
-                              border: OutlineInputBorder(),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextField(
-                            controller: _costCtrl,
-                            keyboardType:
-                                const TextInputType.numberWithOptions(decimal: true),
-                            decoration: const InputDecoration(
-                              labelText: 'تكلفة الوحدة',
-                              border: OutlineInputBorder(),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: DropdownButtonFormField<String>(
-                            value: _currency,
-                            decoration: const InputDecoration(
-                              labelText: 'العملة',
-                              border: OutlineInputBorder(),
-                            ),
-                            items: const [
-                              DropdownMenuItem(value: 'SYP', child: Text('ل.س')),
-                              DropdownMenuItem(value: 'USD', child: Text('\$')),
-                            ],
-                            onChanged: (v) => setState(() => _currency = v ?? 'SYP'),
-                          ),
-                        ),
-                      ],
+                    _PurchaseFields(
+                      supplierCtrl: _supplierCtrl,
+                      itemCtrl: _itemCtrl,
+                      qtyCtrl: _qtyCtrl,
+                      costCtrl: _costCtrl,
+                      currency: _currency,
+                      onCurrencyChanged: (v) => setState(() => _currency = v ?? 'SYP'),
                     ),
                     const SizedBox(height: 10),
                     Align(
@@ -306,4 +253,118 @@ class _StatusChip extends StatelessWidget {
       backgroundColor: entry.$2,
     );
   }
+}
+
+/// حقول أمر الشراء الخمسة — صف واحد على العريض، وصفّان متراصان على الهاتف
+/// (المورد والصنف، ثم الكمية والتكلفة والعملة) فلا حقل يُضغط إلى فيض.
+class _PurchaseFields extends StatelessWidget {
+  final TextEditingController supplierCtrl;
+  final TextEditingController itemCtrl;
+  final TextEditingController qtyCtrl;
+  final TextEditingController costCtrl;
+  final String currency;
+  final ValueChanged<String?> onCurrencyChanged;
+
+  const _PurchaseFields({
+    required this.supplierCtrl,
+    required this.itemCtrl,
+    required this.qtyCtrl,
+    required this.costCtrl,
+    required this.currency,
+    required this.onCurrencyChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final narrow = constraints.maxWidth < 700;
+        if (!narrow) {
+          return Row(
+            children: [
+              Expanded(child: _supplierField()),
+              const SizedBox(width: 8),
+              Expanded(child: _itemField()),
+              const SizedBox(width: 8),
+              Expanded(child: _qtyField()),
+              const SizedBox(width: 8),
+              Expanded(child: _costField()),
+              const SizedBox(width: 8),
+              Expanded(child: _currencyField()),
+            ],
+          );
+        }
+        return Column(
+          children: [
+            Row(
+              children: [
+                Expanded(child: _supplierField()),
+                const SizedBox(width: 8),
+                Expanded(child: _itemField()),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(child: _qtyField()),
+                const SizedBox(width: 8),
+                Expanded(flex: 2, child: _costField()),
+              ],
+            ),
+            const SizedBox(height: 10),
+            // العملة بعرض كامل على الهاتف — لا تتزاحم داخل صف مكتظ.
+            _currencyField(),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _supplierField() => TextField(
+        controller: supplierCtrl,
+        decoration: const InputDecoration(
+          labelText: 'المورد (SUP-1)',
+          border: OutlineInputBorder(),
+        ),
+      );
+
+  Widget _itemField() => TextField(
+        controller: itemCtrl,
+        decoration: const InputDecoration(
+          labelText: 'الصنف',
+          border: OutlineInputBorder(),
+        ),
+      );
+
+  Widget _qtyField() => TextField(
+        controller: qtyCtrl,
+        keyboardType: TextInputType.number,
+        decoration: const InputDecoration(
+          labelText: 'الكمية',
+          border: OutlineInputBorder(),
+        ),
+      );
+
+  Widget _costField() => TextField(
+        controller: costCtrl,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: const InputDecoration(
+          labelText: 'تكلفة الوحدة',
+          border: OutlineInputBorder(),
+        ),
+      );
+
+  Widget _currencyField() => DropdownButtonFormField<String>(
+        value: currency,
+        isExpanded: true,
+        decoration: const InputDecoration(
+          labelText: 'العملة',
+          border: OutlineInputBorder(),
+        ),
+        items: const [
+          DropdownMenuItem(value: 'SYP', child: Text('ل.س')),
+          DropdownMenuItem(value: 'USD', child: Text('\$')),
+        ],
+        onChanged: onCurrencyChanged,
+      );
 }

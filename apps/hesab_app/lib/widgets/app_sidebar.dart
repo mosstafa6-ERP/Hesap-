@@ -1,24 +1,42 @@
 /// القائمة الجانبية الديناميكية — أقسام النظام بالكامل مع مبدّل الأدوار.
 ///
-/// تتوسع تلقائياً مع كل قسم جديد في [AppSection]، وتُبرز القسم الحالي،
-/// وتضم تبديل الدور لعرض سلوك RBAC على كل شاشة (الرفض من طبقة الخدمة).
+/// تُستخدم في موضعين: ثابتة بجوار المحتوى على الشاشات العريضة، وداخل
+/// Drawer المنسدل على الهاتف. تتوسع تلقائياً مع كل قسم جديد في [AppSection]،
+/// وتُبرز القسم الحالي، وتضم تبديل الدور لعرض سلوك RBAC على كل شاشة
+/// (الرفض من طبقة الخدمة)، وزر «حول التطبيق» الذي يعرض رقم الإصدار.
 library;
 
 import 'package:flutter/material.dart';
 import 'package:governance/governance.dart';
 
 import '../app_state.dart';
+import '../version.dart';
 
 class AppSidebar extends StatelessWidget {
   final AppState state;
   final void Function(AppSection) onSelect;
+  final VoidCallback? onShowAbout;
 
-  const AppSidebar({super.key, required this.state, required this.onSelect});
+  /// يُستدعى بعد اختيار قسم — على الهاتف يغلق الـ Drawer.
+  final VoidCallback? onNavigated;
+
+  /// العرض الثابت للشريط على الشاشات العريضة؛ داخل الـ Drawer يُترك
+  /// null ليمتد بعرض الـ Drawer كاملاً.
+  final double? width;
+
+  const AppSidebar({
+    super.key,
+    required this.state,
+    required this.onSelect,
+    this.onShowAbout,
+    this.onNavigated,
+    this.width,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 260,
+      width: width,
       color: const Color(0xFF1E293B),
       child: Directionality(
         textDirection: TextDirection.rtl,
@@ -31,7 +49,7 @@ class AppSidebar extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'حـساب+',
+                    kAppName,
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 26,
@@ -40,8 +58,11 @@ class AppSidebar extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'واجهة 2026 — الإصدار 4.0.0',
-                    style: TextStyle(color: Colors.white.withOpacity(0.6), fontSize: 12),
+                    kAppVersionLine,
+                    style: TextStyle(
+                      color: Colors.white.withOpacity(0.6),
+                      fontSize: 12,
+                    ),
                   ),
                 ],
               ),
@@ -55,7 +76,10 @@ class AppSidebar extends StatelessWidget {
                     _SidebarTile(
                       section: section,
                       selected: state.selectedSection == section,
-                      onTap: () => onSelect(section),
+                      onTap: () {
+                        onSelect(section);
+                        onNavigated?.call();
+                      },
                     ),
                 ],
               ),
@@ -87,6 +111,16 @@ class AppSidebar extends StatelessWidget {
                     onChanged: (role) {
                       if (role != null) state.switchRole(role);
                     },
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton.icon(
+                    onPressed: onShowAbout,
+                    icon: const Icon(Icons.info_outline,
+                        color: Colors.white70, size: 18),
+                    label: const Text(
+                      'حول التطبيق',
+                      style: TextStyle(color: Colors.white70, fontSize: 13),
+                    ),
                   ),
                 ],
               ),
@@ -136,6 +170,8 @@ class _SidebarTile extends StatelessWidget {
                 Expanded(
                   child: Text(
                     section.titleAr,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: color,
                       fontSize: 15,

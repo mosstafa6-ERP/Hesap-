@@ -1,4 +1,7 @@
 /// شاشة نقطة البيع — بيع نقدي بحقول الصنف والكمية والسعر واختيار الصندوق.
+///
+/// استجابية: على الهاتف تتراص الحقول في صفّين بدل صف واحد مكتظ، وشريط
+/// الرصيد ينتقل تحت قائمة الصندوق فلا يفيض أبداً.
 library;
 
 import 'package:flutter/material.dart';
@@ -61,76 +64,46 @@ class _PosScreenState extends State<PosScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text('نقطة البيع', style: Theme.of(context).textTheme.headlineSmall),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: DropdownButtonFormField<String>(
-                    value: _registerId,
-                    decoration: const InputDecoration(
-                      labelText: 'صندوق التحصيل',
-                      border: OutlineInputBorder(),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              value: _registerId,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'صندوق التحصيل',
+                border: OutlineInputBorder(),
+              ),
+              items: [
+                for (final r in widget.state.registers)
+                  DropdownMenuItem(
+                    value: r.id,
+                    child: Text(
+                      '${r.name} (${r.currencyCode}) — ${MoneyInput.format(r.balanceMinor)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    items: [
-                      for (final r in widget.state.registers)
-                        DropdownMenuItem(
-                          value: r.id,
-                          child: Text('${r.name} (${r.currencyCode}) — رصيد ${MoneyInput.format(r.balanceMinor)}'),
-                        ),
-                    ],
-                    onChanged: (v) => setState(() => _registerId = v ?? _registerId),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Chip(
-                  label: Text(
-                    register == null ? '' : 'الرصيد: ${MoneyInput.format(register.balanceMinor)}',
-                  ),
+              ],
+              onChanged: (v) => setState(() => _registerId = v ?? _registerId),
+            ),
+            const SizedBox(height: 8),
+            if (register != null)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Chip(
+                  label: Text('الرصيد: ${MoneyInput.format(register.balanceMinor)}'),
                   backgroundColor: Colors.blue.shade50,
                 ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  flex: 2,
-                  child: TextField(
-                    controller: _itemCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'معرّف الصنف (مثال IT-1)',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: TextField(
-                    controller: _qtyCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'الكمية',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: TextField(
-                    controller: _priceCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(
-                      labelText: 'سعر الوحدة (مثال 150.25)',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                ),
-              ],
+              ),
+            const SizedBox(height: 12),
+            _PosFields(
+              itemCtrl: _itemCtrl,
+              qtyCtrl: _qtyCtrl,
+              priceCtrl: _priceCtrl,
             ),
             const SizedBox(height: 16),
             SizedBox(
@@ -164,6 +137,105 @@ class _PosScreenState extends State<PosScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// حقول الصنف والكمية والسعر — صف واحد على العريض، صفّان متراصان على الهاتف.
+class _PosFields extends StatelessWidget {
+  final TextEditingController itemCtrl;
+  final TextEditingController qtyCtrl;
+  final TextEditingController priceCtrl;
+
+  const _PosFields({
+    required this.itemCtrl,
+    required this.qtyCtrl,
+    required this.priceCtrl,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final narrow = constraints.maxWidth < 700;
+        if (!narrow) {
+          return Row(
+            children: [
+              Expanded(
+                flex: 2,
+                child: TextField(
+                  controller: itemCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'معرّف الصنف (مثال IT-1)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextField(
+                  controller: qtyCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'الكمية',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextField(
+                  controller: priceCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(
+                    labelText: 'سعر الوحدة (مثال 150.25)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ),
+            ],
+          );
+        }
+        // الهاتف: الصنف يمثل الصف الأول كاملاً، والكمية والسعر في الصف الثاني.
+        return Column(
+          children: [
+            TextField(
+              controller: itemCtrl,
+              decoration: const InputDecoration(
+                labelText: 'معرّف الصنف (مثال IT-1)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: qtyCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'الكمية',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  flex: 2,
+                  child: TextField(
+                    controller: priceCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(
+                      labelText: 'سعر الوحدة (150.25)',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        );
+      },
     );
   }
 }

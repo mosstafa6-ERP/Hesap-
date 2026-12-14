@@ -14,3 +14,5 @@ analyzer:
     # تُحكم إجبارياً عند خطوة flutter test لأن الاختبارات تستوردها.
     - apps/**
     - packages/**
+    - build/**
+    - android/**

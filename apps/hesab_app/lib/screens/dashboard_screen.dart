@@ -1,4 +1,7 @@
-/// لوحة القيادة 2026 — أرصدة الصناديق + زر نقطة البيع الضخم في المنتصف.
+/// لوحة القيادة 2026 — أرصدة الصناديق الحية + زر نقطة البيع الضخم.
+///
+/// استجابية كاملة: بطاقات الأرصدة تنتظم في صفين على الهاتف وصف واحد على
+/// الشاشات العريضة، والأرقام داخل FittedBox فلا تفيض أبداً مهما طالت.
 library;
 
 import 'package:flutter/material.dart';
@@ -19,7 +22,7 @@ class DashboardScreen extends StatelessWidget {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -32,37 +35,25 @@ class DashboardScreen extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               'الفرع الرئيسي — المستخدم: ${state.session.userId} (${state.session.role.ar})',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.bodySmall,
             ),
-            const SizedBox(height: 20),
-            Row(
-              children: [
-                for (final r in registers)
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      child: _RegisterCard(
-                        name: r.name,
-                        currency: r.currencyCode,
-                        balanceMinor: r.balanceMinor,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 32),
+            const SizedBox(height: 16),
+            _RegistersGrid(registers: registers),
+            const SizedBox(height: 24),
             Center(
               child: Column(
                 children: [
                   SizedBox(
                     width: 260,
-                    height: 140,
+                    height: 120,
                     child: ElevatedButton.icon(
                       onPressed: onOpenPos,
-                      icon: const Icon(Icons.point_of_sale, size: 44),
+                      icon: const Icon(Icons.point_of_sale, size: 40),
                       label: const Text(
                         'نقطة البيع',
-                        style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
+                        style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
                       ),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF2563EB),
@@ -77,12 +68,13 @@ class DashboardScreen extends StatelessWidget {
                   const SizedBox(height: 10),
                   Text(
                     'بيع سريع — تحصيل فوري في صندوق العملة',
+                    textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 32),
+            const SizedBox(height: 24),
             Text(
               'آخر فواتير البيع',
               style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
@@ -94,8 +86,8 @@ class DashboardScreen extends StatelessWidget {
                     title: Text('${i.id} — ${i.customerId ?? "بيع نقدي"}'),
                     subtitle: Text(
                       '${MoneyInput.format(i.totalMinor)} ${i.currencyCode}'
-                      '  •  سعر الصرف ${(i.exchangeRateMicro / 1000000).toStringAsFixed(2)}'
-                      '  •  ${i.status == SalesInvoiceStatus.paid ? "مسددة" : "آجلة"}',
+                      ' • صرف ${(i.exchangeRateMicro / 1000000).toStringAsFixed(2)}'
+                      ' • ${i.status == SalesInvoiceStatus.paid ? "مسددة" : "آجلة"}',
                     ),
                     trailing: Text(
                       '${i.lines.length} أسطر',
@@ -111,6 +103,41 @@ class DashboardScreen extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// شبكة بطاقات الأرصدة — صفّان على الهاتف، صف واحد على العريض، مرنة دائماً.
+class _RegistersGrid extends StatelessWidget {
+  final List<CashRegisterState> registers;
+
+  const _RegistersGrid({required this.registers});
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final w = constraints.maxWidth;
+        // عمودان على الهاتف، ثلاثة فأكثر على العريض.
+        final columns = w < 500 ? 2 : (w < 900 ? 3 : registers.length.clamp(1, 4));
+        final gap = 8.0;
+        final cardWidth = (w - gap * (columns - 1)) / columns;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final r in registers)
+              SizedBox(
+                width: cardWidth,
+                child: _RegisterCard(
+                  name: r.name,
+                  currency: r.currencyCode,
+                  balanceMinor: r.balanceMinor,
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }
@@ -131,20 +158,26 @@ class _RegisterCard extends StatelessWidget {
     return Card(
       elevation: 3,
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(12),
         child: Column(
           children: [
             Text(
               name,
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
             ),
             const SizedBox(height: 6),
-            Text(
-              MoneyInput.format(balanceMinor),
-              style: TextStyle(
-                fontSize: 24,
-                fontWeight: FontWeight.bold,
-                color: currency == 'USD' ? const Color(0xFF16A34A) : const Color(0xFF2563EB),
+            // FittedBox يضمن أن أطول رصيد لا يفيض أبداً — يتقلص بحجم العرض.
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                MoneyInput.format(balanceMinor),
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                  color: currency == 'USD' ? const Color(0xFF16A34A) : const Color(0xFF2563EB),
+                ),
               ),
             ),
             const SizedBox(height: 2),

@@ -114,79 +114,17 @@ class _WarehouseTransferScreenState extends State<WarehouseTransferScreen> {
                 padding: const EdgeInsets.all(14),
                 child: Column(
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _barcodeCtrl,
-                            decoration: const InputDecoration(
-                              labelText: 'الباركود (مثال BC-100)',
-                              border: OutlineInputBorder(),
-                              icon: Icon(Icons.qr_code_scanner),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextField(
-                            controller: _itemCtrl,
-                            decoration: const InputDecoration(
-                              labelText: 'أو معرّف الصنف (IT-1)',
-                              border: OutlineInputBorder(),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextField(
-                            controller: _qtyCtrl,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'الكمية',
-                              border: OutlineInputBorder(),
-                            ),
-                          ),
-                        ),
-                      ],
+                    _TransferFields(
+                      barcodeCtrl: _barcodeCtrl,
+                      itemCtrl: _itemCtrl,
+                      qtyCtrl: _qtyCtrl,
                     ),
                     const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: DropdownButtonFormField<int>(
-                            value: _fromWh,
-                            decoration: const InputDecoration(
-                              labelText: 'من مستودع',
-                              border: OutlineInputBorder(),
-                            ),
-                            items: const [
-                              DropdownMenuItem(value: 1, child: Text('المستودع 1')),
-                              DropdownMenuItem(value: 2, child: Text('المستودع 2')),
-                              DropdownMenuItem(value: 3, child: Text('المستودع 3')),
-                            ],
-                            onChanged: (v) => setState(() => _fromWh = v ?? 1),
-                          ),
-                        ),
-                        const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 8),
-                          child: Icon(Icons.arrow_back),
-                        ),
-                        Expanded(
-                          child: DropdownButtonFormField<int>(
-                            value: _toWh,
-                            decoration: const InputDecoration(
-                              labelText: 'إلى مستودع',
-                              border: OutlineInputBorder(),
-                            ),
-                            items: const [
-                              DropdownMenuItem(value: 1, child: Text('المستودع 1')),
-                              DropdownMenuItem(value: 2, child: Text('المستودع 2')),
-                              DropdownMenuItem(value: 3, child: Text('المستودع 3')),
-                            ],
-                            onChanged: (v) => setState(() => _toWh = v ?? 2),
-                          ),
-                        ),
-                      ],
+                    _WarehousePickers(
+                      fromWh: _fromWh,
+                      toWh: _toWh,
+                      onFromChanged: (v) => setState(() => _fromWh = v ?? 1),
+                      onToChanged: (v) => setState(() => _toWh = v ?? 2),
                     ),
                     const SizedBox(height: 12),
                     Wrap(
@@ -250,6 +188,154 @@ class _WarehouseTransferScreenState extends State<WarehouseTransferScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// حقول الباركود والصنف والكمية — صف واحد على العريض، ثلاثة حقول متراصة
+/// عمودياً على الهاتف فلا تصغر أعرض حقل عن حد يكسر النص حرفاً حرفاً.
+class _TransferFields extends StatelessWidget {
+  final TextEditingController barcodeCtrl;
+  final TextEditingController itemCtrl;
+  final TextEditingController qtyCtrl;
+
+  const _TransferFields({
+    required this.barcodeCtrl,
+    required this.itemCtrl,
+    required this.qtyCtrl,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final narrow = constraints.maxWidth < 700;
+        if (!narrow) {
+          return Row(
+            children: [
+              Expanded(child: _barcodeField()),
+              const SizedBox(width: 8),
+              Expanded(child: _itemField()),
+              const SizedBox(width: 8),
+              Expanded(child: _qtyField()),
+            ],
+          );
+        }
+        return Column(
+          children: [
+            _barcodeField(),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(child: _itemField()),
+                const SizedBox(width: 8),
+                Expanded(child: _qtyField()),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _barcodeField() => TextField(
+        controller: barcodeCtrl,
+        decoration: const InputDecoration(
+          labelText: 'الباركود (مثال BC-100)',
+          border: OutlineInputBorder(),
+          icon: Icon(Icons.qr_code_scanner),
+        ),
+      );
+
+  Widget _itemField() => TextField(
+        controller: itemCtrl,
+        decoration: const InputDecoration(
+          labelText: 'أو معرّف الصنف (IT-1)',
+          border: OutlineInputBorder(),
+        ),
+      );
+
+  Widget _qtyField() => TextField(
+        controller: qtyCtrl,
+        keyboardType: TextInputType.number,
+        decoration: const InputDecoration(
+          labelText: 'الكمية',
+          border: OutlineInputBorder(),
+        ),
+      );
+}
+
+/// منتقيا المستودعين — بجانب بعضهما مع سهم على العريض، ومتراكبان عمودياً
+/// مع سهم نازل على الهاتف.
+class _WarehousePickers extends StatelessWidget {
+  final int fromWh;
+  final int toWh;
+  final ValueChanged<int?> onFromChanged;
+  final ValueChanged<int?> onToChanged;
+
+  const _WarehousePickers({
+    required this.fromWh,
+    required this.toWh,
+    required this.onFromChanged,
+    required this.onToChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final narrow = constraints.maxWidth < 700;
+        final from = DropdownButtonFormField<int>(
+          value: fromWh,
+          isExpanded: true,
+          decoration: const InputDecoration(
+            labelText: 'من مستودع',
+            border: OutlineInputBorder(),
+          ),
+          items: const [
+            DropdownMenuItem(value: 1, child: Text('المستودع 1')),
+            DropdownMenuItem(value: 2, child: Text('المستودع 2')),
+            DropdownMenuItem(value: 3, child: Text('المستودع 3')),
+          ],
+          onChanged: onFromChanged,
+        );
+        final to = DropdownButtonFormField<int>(
+          value: toWh,
+          isExpanded: true,
+          decoration: const InputDecoration(
+            labelText: 'إلى مستودع',
+            border: OutlineInputBorder(),
+          ),
+          items: const [
+            DropdownMenuItem(value: 1, child: Text('المستودع 1')),
+            DropdownMenuItem(value: 2, child: Text('المستودع 2')),
+            DropdownMenuItem(value: 3, child: Text('المستودع 3')),
+          ],
+          onChanged: onToChanged,
+        );
+        if (!narrow) {
+          return Row(
+            children: [
+              Expanded(child: from),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 8),
+                child: Icon(Icons.arrow_back),
+              ),
+              Expanded(child: to),
+            ],
+          );
+        }
+        return Column(
+          children: [
+            from,
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 4),
+              child: Icon(Icons.arrow_downward),
+            ),
+            to,
+          ],
+        );
+      },
     );
   }
 }
