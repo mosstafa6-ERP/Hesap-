@@ -123,9 +123,14 @@ void main() {
 
     testWidgets('شاشة نقطة البيع تنفذ البيع وتعرض رسالة النجاح وتحصّل الصندوق',
         (tester) async {
+      // منفذ اختبار واسع — تبرّر تجاوز القيود الضيقة للقوائم في البيئة الافتراضية.
+      tester.view.physicalSize = const Size(1600, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
       final state = AppState();
       await tester.pumpWidget(
-        MaterialApp(home: PosScreen(state: state)),
+        MaterialApp(home: Scaffold(body: PosScreen(state: state))),
       );
       await tester.pump();
 

@@ -4,8 +4,16 @@ library;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hesab_app/main.dart';
 
+/// منفذ اختبار واسع ثابت — يبرّر تجاوز القيود الضيقة للقوائم الافتراضية.
+void _wideView(WidgetTester tester) {
+  tester.view.physicalSize = const Size(1600, 1200);
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.reset);
+}
+
 void main() {
   testWidgets('الإقلاع: لوحة القيادة 2026 تظهر بالقائمة الجانبية', (tester) async {
+    _wideView(tester);
     await tester.pumpWidget(const HesabApp());
     await tester.pump();
 
@@ -18,6 +26,7 @@ void main() {
   });
 
   testWidgets('الانتقال إلى شاشة نقطة البيع من القائمة الجانبية', (tester) async {
+    _wideView(tester);
     await tester.pumpWidget(const HesabApp());
     await tester.pump();
 
@@ -31,6 +40,7 @@ void main() {
   });
 
   testWidgets('الانتقال إلى شاشة الوكيل الذكي', (tester) async {
+    _wideView(tester);
     await tester.pumpWidget(const HesabApp());
     await tester.pump();
 
@@ -41,6 +51,7 @@ void main() {
   });
 
   testWidgets('مبدّل الأدوار يغيّر الجلسة ويُظهر الرفض على الشاشة', (tester) async {
+    _wideView(tester);
     await tester.pumpWidget(const HesabApp());
     await tester.pump();
 
