@@ -1,0 +1,23 @@
+name: hesab
+description: >-
+  حساب+ — الجذر القابل للبناء لواجهة 2026: يجمع النواة الحاكمة (governance)
+  والنواة الوظيفية (hisab_core) وتطبيق hesab_app في حزمة واحدة تُبنى وتُفحص
+  عبر خط CI الجذري (pub get → analyze → test → build apk).
+publish_to: none
+version: 4.1.0+32
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  governance:
+    path: packages/governance
+  hisab_core:
+    path: packages/hisab_core
+  hesab_app:
+    path: apps/hesab_app
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true

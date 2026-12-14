@@ -3,3 +3,9 @@ analyzer:
     strict-casts: true
     strict-inference: true
     strict-raw-types: true
+  exclude:
+    # الحزم الفرعية تُحلَّل وفق خياراتها الخاصة (dart analyze صفر موثق)،
+    # وخط CI الجذري يحلل التطبيق الجذري واختباراته؛ سلامة ترجمة الحزم
+    # تُحكم إجبارياً عند خطوة flutter test لأن الاختبارات تستوردها.
+    - apps/**
+    - packages/**

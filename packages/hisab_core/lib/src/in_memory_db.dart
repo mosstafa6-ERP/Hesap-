@@ -10,6 +10,7 @@ import 'package:governance/governance.dart';
 import 'app_transaction.dart';
 import 'cash_register.dart';
 import 'inventory_movement.dart';
+import 'product_catalog.dart';
 import 'purchases.dart';
 import 'sales_cash.dart';
 import 'warehouse_transfer.dart';
@@ -64,6 +65,9 @@ class InMemoryDb {
   /// جدول حركات المخزون (إلحاقي).
   final List<InventoryMovement> movements = [];
 
+  /// جدول فئات المنتجات (سعر بيع ثابت + تكلفة متغيرة) — واجهة 2026.
+  final Map<String, ProductState> products = {};
+
   /// جدول قيود اليومية (إلحاقي) — المصدر الواحد للحقيقة المالية (د10).
   final List<JournalEntry> journalEntries = [];
 
@@ -110,6 +114,7 @@ class InMemoryDb {
   T run<T>(String id, T Function(InMemoryDb db) body) {
     final itemsSnap = Map<String, ItemState>.of(items);
     final movementsSnap = List<InventoryMovement>.of(movements);
+    final productsSnap = Map<String, ProductState>.of(products);
     final journalSnap = List<JournalEntry>.of(journalEntries);
     final seqSnap = Map<String, int>.of(sequences);
     final customersSnap = Map<String, Object?>.of(customers);
@@ -140,6 +145,9 @@ class InMemoryDb {
       movements
         ..clear()
         ..addAll(movementsSnap);
+      products
+        ..clear()
+        ..addAll(productsSnap);
       journalEntries
         ..clear()
         ..addAll(journalSnap);

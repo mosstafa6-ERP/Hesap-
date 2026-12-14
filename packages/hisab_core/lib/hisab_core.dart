@@ -8,6 +8,7 @@ export 'src/drift_schema.dart';
 export 'src/in_memory_db.dart';
 export 'src/inventory_movement.dart';
 export 'src/inventory_service.dart';
+export 'src/product_catalog.dart';
 export 'src/purchases.dart';
 export 'src/sales_cash.dart';
 export 'src/warehouse_transfer.dart';

@@ -42,6 +42,12 @@ enum Permission {
   manageCashRegisters,
   // تحويل المخزون بين المستودعات وتسجيل الباركود — أمين المخزن والمدير.
   transferStock,
+  // واجهة 2026 (بطاقة CI): إدارة المستخدمين والدخول (تسجيل حسابات/أدوار)
+  // — المدير حصراً (نمط voidInvoice).
+  manageUsers,
+  // واجهة 2026 (بطاقة CI): إضافة المنتجات وتعيين سعر البيع الثابت مقابل
+  // التكلفة المتغيرة — أمين المخزن والمدير (نمط transferStock).
+  manageProducts,
 }
 
 /// جلسة مستخدم مرتبطة بدور وفرع (بُعد الفرع يُختم على كل كتابة).
@@ -94,6 +100,11 @@ class Rbac {
     Permission.manageCashRegisters: {Role.manager},
     // واجهة 2026: تحويل المخزون والباركود — أمين المخزن والمدير.
     Permission.transferStock: {Role.warehouseKeeper, Role.manager},
+    // واجهة 2026 (بطاقة CI): إدارة المستخدمين — المدير حصراً؛ سطح الكاشير
+    // يبقى مقفولاً على صلاحياته الأربع كما هو (حارس المصفوفة).
+    Permission.manageUsers: {Role.manager},
+    // واجهة 2026 (بطاقة CI): إضافة المنتجات والأسعار — أمين المخزن والمدير.
+    Permission.manageProducts: {Role.warehouseKeeper, Role.manager},
   };
 
   static final List<void Function(PermissionDeniedException)> _denyHooks =
