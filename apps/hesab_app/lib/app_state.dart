@@ -125,6 +125,13 @@ class AppState extends ChangeNotifier {
     return List.unmodifiable(list);
   }
 
+  /// سندات الاستلام — للمطابقة الثلاثية على الشاشة (بطاقة T9).
+  List<GoodsReceiptState> get goodsReceipts {
+    final list = db.goodsReceipts.values.toList()
+      ..sort((a, b) => a.id.compareTo(b.id));
+    return List.unmodifiable(list);
+  }
+
   /// تحويلات المستودعات.
   List<WarehouseTransferState> get transferLog =>
       List.unmodifiable(db.warehouseTransfers.reversed);

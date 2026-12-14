@@ -1,4 +1,4 @@
-/// برميل حزمة النواة الوظيفية — تُصدَّر الوحدات الجديدة مع كل بطاقة (نمط موثق).
+/// برميل حزمة النواة الوظيفية — تُصدَّر الوحدات الجديدة مع كل بطاقة (نمط موثق).
 library hisab_core;
 
 export 'src/ai_agent.dart';
@@ -16,4 +16,5 @@ export 'src/purchases.dart';
 export 'src/sale_return.dart';
 export 'src/sale_return_service.dart';
 export 'src/sales_cash.dart';
+export 'src/three_way_match.dart';
 export 'src/warehouse_transfer.dart';

@@ -8,6 +8,8 @@
 ///   يُعكس ولا يُعدل.
 /// - العملة واحدة لكل أمر شراء (تفادي اختلاط عملات الأسطر في القيد).
 /// - الرفض في طبقة الخدمة عبر Rbac (البند 9)، والمال int حصراً (القاعدة 1).
+/// - بطاقة T9: المطابقة الثلاثية (PO ↔ GRN ↔ الإجمالي المعلن) حاجز قبل
+///   اعتماد الفاتورة وقبل السداد، وفارق المشتريات المسموح بحساب مخصص.
 library;
 
 import 'package:governance/governance.dart';
@@ -15,6 +17,7 @@ import 'package:governance/governance.dart';
 import 'cash_register.dart';
 import 'in_memory_db.dart';
 import 'inventory_service.dart';
+import 'three_way_match.dart';
 
 /// حالة أمر الشراء — تقدم للأمام حصراً.
 enum PurchaseOrderStatus { draft, approved, received, invoiced, cancelled }
@@ -360,10 +363,17 @@ class PurchasesService {
   }
 
   /// فاتورة مورد على أمر مستلَم — محاسب/مدير؛ تحوّل GRNI إلى دائن مورد.
+  ///
+  /// بطاقة T9: قبل الإنشاء تُفرض المطابقة الثلاثية (PO ↔ GRN ↔ الإجمالي
+  /// المعلن). [declaredTotalMinor] الإجمالي المعلن من وثيقة المورد —
+  /// الافتراضي إجمالي المستلَم؛ [totalToleranceBps] سماح فارق الإجمالي بنقاط
+  /// الأساس (الافتراضي صفر — مطابقة حازمة). الفاتورة المحجوبة لا تُنشأ إطلاقاً.
   SupplierInvoiceState createSupplierInvoice({
     required UserSession session,
     required String poId,
     required DateTime at,
+    int? declaredTotalMinor,
+    int totalToleranceBps = 0,
   }) {
     Rbac.check(session, Permission.createSupplierInvoice);
     final po = _requireActiveOrder(poId);
@@ -376,8 +386,17 @@ class PurchasesService {
       throw StateError('لا سند استلام لأمر الشراء ($poId)');
     }
     final grn = grns.last;
+    final total = declaredTotalMinor ?? grn.totalMinor;
+    final match = ThreeWayMatcher.match(
+      po: po,
+      grn: grn,
+      declaredInvoiceTotalMinor: total,
+      totalToleranceBps: totalToleranceBps,
+    );
+    if (match.isBlocked) {
+      throw InvoiceMismatchException(match);
+    }
     final id = 'SI-${db.nextSequence('supplier-invoice')}';
-    final total = grn.totalMinor;
     final invoice = SupplierInvoiceState(
       id: id,
       poId: poId,
@@ -391,6 +410,10 @@ class PurchasesService {
       createdBy: session.userId,
     );
     db.supplierInvoices[id] = invoice;
+    // GRNI يُرحَّل بقيمة المستلَم الفعلية، ودائن المورد بالإجمالي المعلن،
+    // والفارق المسموح يمتصه حساب فارق المشتريات — القيد متوازن بناءً.
+    final grnValue = grn.totalMinor;
+    final varianceMinor = total - grnValue;
     db.journalEntries.add(JournalEntry.balanced(
       id: 'JE-${db.nextSequence('journal')}',
       at: at,
@@ -399,7 +422,7 @@ class PurchasesService {
       lines: [
         JournalLine(
           account: 'goods-received-not-invoiced',
-          debitMinor: total,
+          debitMinor: grnValue,
           branchId: po.branchId,
           warehouseId: po.warehouseId,
           memo: 'ترحيل GRNI ${grn.id} إلى فاتورة مورد',
@@ -411,6 +434,22 @@ class PurchasesService {
           warehouseId: po.warehouseId,
           memo: 'دائن مورد ${po.supplierId} (${po.currencyCode})',
         ),
+        if (varianceMinor > 0)
+          JournalLine(
+            account: 'purchase-variance',
+            debitMinor: varianceMinor,
+            branchId: po.branchId,
+            warehouseId: po.warehouseId,
+            memo: 'فارق مشتريات: الإجمالي المعلن أعلى من المستلَم',
+          ),
+        if (varianceMinor < 0)
+          JournalLine(
+            account: 'purchase-variance',
+            creditMinor: -varianceMinor,
+            branchId: po.branchId,
+            warehouseId: po.warehouseId,
+            memo: 'فارق مشتريات: الإجمالي المعلن أقل من المستلَم',
+          ),
       ],
     ));
     db.purchaseOrders[poId] = po.withStatus(PurchaseOrderStatus.invoiced);
@@ -446,6 +485,19 @@ class PurchasesService {
     }
     if (invoice.status == SupplierInvoiceStatus.paid) {
       throw StateError('فاتورة مسددة سابقاً ($invoiceId) — المرحَّل يُعكس لا يُعدل');
+    }
+    // T9 دفاع معمّق: لا سداد قبل اجتياز المطابقة الثلاثية للحالة الراهنة.
+    final po = db.purchaseOrders[invoice.poId];
+    final grn = db.goodsReceipts[invoice.grnId];
+    if (po != null && grn != null) {
+      final match = ThreeWayMatcher.match(
+        po: po,
+        grn: grn,
+        declaredInvoiceTotalMinor: invoice.totalMinor,
+      );
+      if (match.isBlocked) {
+        throw InvoiceMismatchException(match);
+      }
     }
     final register = cash.requireActive(registerId);
     final remaining = invoice.remainingMinor;

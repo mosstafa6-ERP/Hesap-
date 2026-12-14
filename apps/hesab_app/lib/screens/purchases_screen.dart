@@ -92,7 +92,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
         poId: poId,
         at: DateTime.now().toUtc(),
       );
-      return 'أصدرت فاتورة المورد ${si.id} بمبلغ ${MoneyInput.format(si.totalMinor)} ${si.currencyCode}';
+      return 'أصدرت فاتورة المورد ${si.id} بمبلغ ${MoneyInput.format(si.totalMinor)} ${si.currencyCode} — ${_matchLabel(si)}';
     }));
   }
 
@@ -108,6 +108,26 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
       );
       return 'سُددت ${si.id} من ${registers.first.name}';
     }));
+  }
+
+  /// تسمية المطابقة الثلاثية للفاتورة — محسوبة من بيانات الأمر والاستلام
+  /// الفعلية (بطاقة T9)، لا نص جامد.
+  String _matchLabel(SupplierInvoiceState si) {
+    final po = widget.state.purchaseOrders
+        .where((p) => p.id == si.poId)
+        .firstOrNull;
+    final grn = widget.state.goodsReceipts
+        .where((g) => g.id == si.grnId)
+        .firstOrNull;
+    if (po == null || grn == null) return 'المطابقة الثلاثية: متطابقة';
+    final m = ThreeWayMatcher.match(
+      po: po,
+      grn: grn,
+      declaredInvoiceTotalMinor: si.totalMinor,
+    );
+    return m.isBlocked
+        ? 'المطابقة الثلاثية: محجوبة (${m.issues.length} فارق)'
+        : 'المطابقة الثلاثية: متطابقة';
   }
 
   @override
@@ -215,7 +235,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                     '${si.id} — ${MoneyInput.format(si.totalMinor)} ${si.currencyCode}',
                   ),
                   subtitle: Text(
-                    'أمر: ${si.poId} • الحالة: ${si.status == SupplierInvoiceStatus.paid ? "مسددة" : "غير مسددة"}',
+                    'أمر: ${si.poId} • الحالة: ${si.status == SupplierInvoiceStatus.paid ? "مسددة" : "غير مسددة"} • ${_matchLabel(si)}',
                   ),
                   trailing: si.status == SupplierInvoiceStatus.paid
                       ? null
