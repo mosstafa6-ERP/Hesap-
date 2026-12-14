@@ -31,7 +31,7 @@ class ProductState {
   final DateTime createdAt;
   final SoftDeleteState deletion;
 
-  const ProductState({
+  ProductState({
     required this.id,
     required this.name,
     required int fixedSalePriceMinor,
@@ -45,6 +45,8 @@ class ProductState {
             IntAudit.requireIntMoney(fixedSalePriceMinor, name: 'fixedSalePriceMinor'),
         variableCostMinor =
             IntAudit.requireIntMoney(variableCostMinor, name: 'variableCostMinor');
+  // نمط PaymentState الموثق: بلا const — بوابة القاعدة 1 تُطبَّق في المُنشئ
+  // نفسه فلا يُبنى منتج بمبلغ عشري إطلاقاً.
 
   bool get isDeleted => deletion.isDeleted;
 
