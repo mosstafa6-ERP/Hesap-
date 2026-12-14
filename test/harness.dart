@@ -25,6 +25,12 @@ class Harness {
   final AiAgentService agent;
   final AiAgentAdvancedService agent2;
   final AdvancedReportsService reports2;
+  final BackupService backup;
+  final ZatcaStatusService zatca;
+  final SaasService saas;
+  final PeriodLockingService periods;
+  final FinancialCloseService close;
+  final LoyaltyService loyalty;
 
   final UserSession manager;
   final UserSession accountant;
@@ -49,6 +55,12 @@ class Harness {
     this.agent,
     this.agent2,
     this.reports2,
+    this.backup,
+    this.zatca,
+    this.saas,
+    this.periods,
+    this.close,
+    this.loyalty,
   )  : manager = const UserSession(userId: 'm-1', role: Role.manager, branchId: 1),
        accountant =
            const UserSession(userId: 'a-1', role: Role.accountant, branchId: 1),
@@ -74,9 +86,15 @@ class Harness {
     final agent = AiAgentService(db, cash);
     final agent2 = AiAgentAdvancedService(db, cash);
     final reports2 = AdvancedReportsService(db);
+    final backup = BackupService(db);
+    final zatca = ZatcaStatusService(db);
+    final saas = SaasService(db, cash);
+    final periods = PeriodLockingService();
+    final close = FinancialCloseService(db, periods);
+    final loyalty = LoyaltyService(db);
     return Harness._(db, cash, inventory, sales, transfers, products, advanced,
         customers, customerSupplier, purchases, hr, assets, expenses, auth,
-        agent, agent2, reports2);
+        agent, agent2, reports2, backup, zatca, saas, periods, close, loyalty);
   }
 
   /// توقيت ثابت للاختبارات — بلا ارتجال زمني.
