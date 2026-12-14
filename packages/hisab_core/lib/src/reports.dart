@@ -9,6 +9,8 @@
 ///   (الرفض في طبقة الخدمة — البند 9).
 /// - الفلترة: بالتاريخ (من/إلى) وبالفرع، والحوائل fx تصفّر زوجياً بنفس
 ///   الطابع الزمني فلا تسرب إلى أي قائمة.
+/// - بطاقة T16: حسابا fixed-assets وaccumulated-depreciation-<id>
+///   مصنّفان — الميزانية تحمل صافي القيمة الدفترية ضمن الأصول.
 library;
 
 import 'package:governance/governance.dart';
@@ -22,7 +24,11 @@ const Set<String> _clearingAccounts = {
   'fx-transfer-out',
   'fx-cash-in',
 };
-const List<String> _assetPrefixes = ['cash-', 'accounts-receivable-'];
+const List<String> _assetPrefixes = [
+  'cash-',
+  'accounts-receivable-',
+  'accumulated-depreciation-',
+];
 const Set<String> _liabilityAccounts = {
   'goods-received-not-invoiced',
   'walkin_returns_payable',
@@ -72,6 +78,7 @@ Map<String, ({int debit, int credit})> _netByAccount(
 List<String> _unclassified(Map<String, ({int debit, int credit})> nets) {
   bool known(String a) =>
       a == 'inventory' ||
+      a == 'fixed-assets' ||
       _revenueAccounts.contains(a) ||
       _contraRevenueAccounts.contains(a) ||
       _cogsAccounts.contains(a) ||
@@ -243,6 +250,10 @@ class BalanceSheet {
         receivables += netDebit;
       } else if (account == 'inventory') {
         inventory += netDebit;
+      } else if (account == 'fixed-assets' ||
+          account.startsWith('accumulated-depreciation-')) {
+        // الأصل بالمدين والمجمع بالدائن (سالب) — صافي القيمة الدفترية.
+        otherAssets += netDebit;
       } else if (account == 'goods-received-not-invoiced') {
         grni += -netDebit;
       } else if (account.startsWith('accounts-payable-')) {
