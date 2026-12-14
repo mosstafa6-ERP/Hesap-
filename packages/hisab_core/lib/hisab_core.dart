@@ -14,6 +14,7 @@ export 'src/inventory_service.dart';
 export 'src/o2c_exceptions.dart';
 export 'src/product_catalog.dart';
 export 'src/purchases.dart';
+export 'src/reports.dart';
 export 'src/sale_return.dart';
 export 'src/sale_return_service.dart';
 export 'src/sales_cash.dart';
