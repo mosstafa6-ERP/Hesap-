@@ -8,6 +8,7 @@ export 'src/cash_register.dart';
 export 'src/cash_statement.dart';
 export 'src/customer.dart';
 export 'src/customer_service.dart';
+export 'src/customer_supplier_advanced.dart';
 export 'src/drift_schema.dart';
 export 'src/in_memory_db.dart';
 export 'src/inventory_movement.dart';

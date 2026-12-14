@@ -15,6 +15,9 @@ class Harness {
   final WarehouseTransferService transfers;
   final ProductCatalogService products;
   final ProductAdvancedService advanced;
+  final CustomerService customers;
+  final CustomerSupplierService customerSupplier;
+  final PurchasesService purchases;
   final AuthService auth;
   final AiAgentService agent;
 
@@ -31,6 +34,9 @@ class Harness {
     this.transfers,
     this.products,
     this.advanced,
+    this.customers,
+    this.customerSupplier,
+    this.purchases,
     this.auth,
     this.agent,
   )  : manager = const UserSession(userId: 'm-1', role: Role.manager, branchId: 1),
@@ -48,10 +54,13 @@ class Harness {
     final transfers = WarehouseTransferService(db, inventory);
     final products = ProductCatalogService(db, inventory);
     final advanced = ProductAdvancedService(db, products);
+    final customers = CustomerService(db);
+    final customerSupplier = CustomerSupplierService(db);
+    final purchases = PurchasesService(db, inventory, cash);
     final auth = AuthService(audit: db.audit, salt: 'test-salt');
     final agent = AiAgentService(db, cash);
-    return Harness._(
-        db, cash, inventory, sales, transfers, products, advanced, auth, agent);
+    return Harness._(db, cash, inventory, sales, transfers, products, advanced,
+        customers, customerSupplier, purchases, auth, agent);
   }
 
   /// توقيت ثابت للاختبارات — بلا ارتجال زمني.
