@@ -84,7 +84,7 @@ void main() {
       expect(find.textContaining('الدور الحالي: كاشير'), findsOneWidget);
     });
 
-    testWidgets('نافذة «حول التطبيق» تعرض الإصدار 4.2.0 بوضوح', (tester) async {
+    testWidgets('نافذة «حول التطبيق» تعرض الإصدار الحالي بوضوح', (tester) async {
       _wideView(tester);
       await tester.pumpWidget(const HesabApp());
       await tester.pump();
