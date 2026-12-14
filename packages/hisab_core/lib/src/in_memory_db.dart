@@ -11,6 +11,7 @@ import 'app_transaction.dart';
 import 'batches.dart';
 import 'cash_register.dart';
 import 'customer.dart';
+import 'fixed_assets.dart';
 import 'hr.dart';
 import 'inventory_movement.dart';
 import 'product_advanced.dart';
@@ -133,6 +134,19 @@ class InMemoryDb {
   /// المسيوبات الصادرة: 'empId:YYYY-MM' → نتيجة (منع التكرار).
   final Map<String, PayrollResult> payrollRuns = {};
 
+  // ── جداول الأصول الثابتة والمصروفات — بطاقة T16 ──
+  /// جدول الأصول الثابتة: assetId → كيان (حذف منطقي).
+  final Map<String, FixedAssetState> fixedAssets = {};
+
+  /// دفعات الإهلاك المُرحّلة: 'assetId:YYYY-MM' → سجل (منع التكرار).
+  final Map<String, DepreciationRecord> depreciationRuns = {};
+
+  /// مراكز التكلفة: costCenterId → كيان (حذف منطقي).
+  final Map<String, CostCenterState> costCenters = {};
+
+  /// سندات المصروفات (إلحاقي).
+  final List<ExpenseVoucher> expenseVouchers = [];
+
   /// أسعار الصرف المعتمدة: 'USD:SYP' → rateMicro.
   final Map<String, int> fxRates = {};
 
@@ -163,6 +177,10 @@ class InMemoryDb {
     final leavesSnap = List<LeaveState>.of(leaves);
     final advancesSnap = List<AdvanceState>.of(advances);
     final payrollSnap = Map<String, PayrollResult>.of(payrollRuns);
+    final fixedAssetsSnap = Map<String, FixedAssetState>.of(fixedAssets);
+    final depreciationSnap = Map<String, DepreciationRecord>.of(depreciationRuns);
+    final costCentersSnap = Map<String, CostCenterState>.of(costCenters);
+    final expenseVouchersSnap = List<ExpenseVoucher>.of(expenseVouchers);
     final fxSnap = Map<String, int>.of(fxRates);
     final auditLen = audit.length;
     final tx = AppTransaction('txn-${++_txnCounter}:$id');
@@ -240,6 +258,18 @@ class InMemoryDb {
       payrollRuns
         ..clear()
         ..addAll(payrollSnap);
+      fixedAssets
+        ..clear()
+        ..addAll(fixedAssetsSnap);
+      depreciationRuns
+        ..clear()
+        ..addAll(depreciationSnap);
+      costCenters
+        ..clear()
+        ..addAll(costCentersSnap);
+      expenseVouchers
+        ..clear()
+        ..addAll(expenseVouchersSnap);
       fxRates
         ..clear()
         ..addAll(fxSnap);
