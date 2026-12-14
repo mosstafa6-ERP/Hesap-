@@ -1,4 +1,4 @@
-/// الميزة 3 — محرك العملات والصناديق النقدية: صندوق ل.س وصندوق $،
+/// الميزة 3 — محرك العملات والصناديق النقدية: صندوق ل.س وصندوق \$،
 /// تحويل بين العملتين بالسعر المعتمد بتقريب نصف وحدة لأعلى، وفواتير
 /// بحقول currencyCode وexchangeRateMicro.
 library;
@@ -24,7 +24,7 @@ void main() {
       expect(h.cash.activeRegisters(branchId: 1).length, 2);
     });
 
-    test('محرك التحويل: 150$ ⇐ 2175000 ل.س بالضبط (int حصراً)', () {
+    test('محرك التحويل: 150\$ ⇐ 2175000 ل.س بالضبط (int حصراً)', () {
       // السعر المعتمد: 14500 ل.س لكل دولار ⇒ ميكرو = 14500000000.
       const usdToSypMicro = 14500000000;
       expect(
@@ -87,7 +87,7 @@ void main() {
       final invoice = h.db.run('sale-usd', (_) => h.sales.sellCash(
             session: h.cashier,
             items: const [
-              (itemId: 'IT-1', qty: 1, unitPriceMinor: 2000), // 20$
+              (itemId: 'IT-1', qty: 1, unitPriceMinor: 2000), // 20\$
             ],
             registerId: 'R-USD',
             currencyCode: 'USD',
@@ -114,7 +114,7 @@ void main() {
     test('بيع بفاتورة ل.س يُحصَّل بصندوق الدولار: قيدان متوازنان عبر fx', () {
       final h = Harness()..seedRegisters();
       final journalsBefore = h.db.journalEntries.length;
-      // فاتورة 1450000 ل.س (= 100$) تُحصَّل في صندوق الدولار بالسعر العكسي 69.
+      // فاتورة 1450000 ل.س (= 100\$) تُحصَّل في صندوق الدولار بالسعر العكسي 69.
       final invoice = h.db.run('sale-cross', (_) => h.sales.sellCash(
             session: h.cashier,
             items: const [

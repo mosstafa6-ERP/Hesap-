@@ -328,9 +328,12 @@ void main() {
       // المخزون: 100 − 5 + 2 = 97 وبتكلفة اللقطة نفسها (لا إعادة تسعير).
       expect(h.db.items['IT-1']!.qty, 97);
       expect(h.db.items['IT-1']!.costMinor, 900);
-      final retEntry = h.db.journalEntries
+      final retEntries = h.db.journalEntries
           .where((j) => j.docType == 'sale-return')
-          .single;
+          .toList();
+      expect(retEntries.length, 2,
+          reason: 'قيد المرتجع + قيد عكس التكلفة (T11)');
+      final retEntry = retEntries.first;
       expect(retEntry.totalDebitMinor, retEntry.totalCreditMinor);
       expect(retEntry.lines.first.account, 'sales_returns');
       // فاتورة نقدية بلا عميل → المردود على «مردود الزبون العابر».
@@ -369,10 +372,12 @@ void main() {
           ));
       // المردود خفّض الذمة: 600000 − 150000 = 450000.
       expect(CustomerService(h.db).outstandingOf('CUST-000001'), 450000);
-      final retEntry = h.db.journalEntries
+      final retEntries = h.db.journalEntries
           .where((j) => j.docType == 'sale-return')
-          .single;
-      expect(retEntry.lines.last.account, 'accounts-receivable-CUST-000001');
+          .toList();
+      expect(retEntries.length, 2,
+          reason: 'قيد المرتجع + قيد عكس التكلفة (T11)');
+      expect(retEntries.first.lines.last.account, 'accounts-receivable-CUST-000001');
       expect(
         () => h.db.run('ret-ghost', (_) => returns.createSaleReturn(
               session: h.cashier,
