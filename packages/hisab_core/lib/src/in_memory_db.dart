@@ -12,11 +12,14 @@ import 'batches.dart';
 import 'cash_register.dart';
 import 'customer.dart';
 import 'fixed_assets.dart';
+import 'financial_close.dart';
 import 'hr.dart';
 import 'inventory_movement.dart';
+import 'loyalty.dart';
 import 'product_advanced.dart';
 import 'product_catalog.dart';
 import 'purchases.dart';
+import 'saas.dart';
 import 'sale_return.dart';
 import 'sales_cash.dart';
 import 'warehouse_transfer.dart';
@@ -150,6 +153,42 @@ class InMemoryDb {
   /// أسعار الصرف المعتمدة: 'USD:SYP' → rateMicro.
   final Map<String, int> fxRates = {};
 
+  // ── جداول المنصة SaaS — بطاقة T20 ──
+  /// خطط الاشتراك: planId → كيان (حذف منطقي).
+  final Map<String, SaasPlanState> saasPlans = {};
+
+  /// اشتراكات المستأجرين: tenantId → كيان.
+  final Map<String, SaasTenantState> saasTenants = {};
+
+  /// فواتير الاشتراك الشهرية (إلحاقي).
+  final List<SaasInvoiceState> saasInvoices = [];
+
+  /// سندات سداد فواتير الاشتراك (إلحاقي).
+  final List<SaasPaymentState> saasPayments = [];
+
+  /// عدّادات الاستخدام: 'tenantId:periodKey:key' → المجموع.
+  final Map<String, int> saasUsage = {};
+
+  /// فهرس فاتورة كل دورة اشتراك: 'tenantId:periodKey' → invoiceId (منع التكرار).
+  final Map<String, String> saasInvoiceIndex = {};
+
+  // ── جداول الإقفال المالي — بطاقة T21 ──
+  /// سجلات الإقفال (إلحاقي — كل إعادة فتح وإقفال تُضيف سجلاً).
+  final List<ClosingRunState> closingRuns = [];
+
+  // ── جداول الولاء — بطاقة T21 ──
+  /// حسابات الولاء: customerId → كيان.
+  final Map<String, LoyaltyAccountState> loyaltyAccounts = {};
+
+  /// سجل حركات الولاء (إلحاقي).
+  final List<LoyaltyLedgerEntry> loyaltyLedger = [];
+
+  /// قواعد الاكتساب: currency → قاعدة.
+  final Map<String, LoyaltyRuleState> loyaltyRules = {};
+
+  /// العروض الموسمية: offerId → كيان.
+  final Map<String, LoyaltyOfferState> loyaltyOffers = {};
+
   int _txnCounter = 0;
 
   /// تنفيذ ذرّي: لقطة كاملة عند البدء وتراجع كامل عند الفشل —
@@ -182,6 +221,17 @@ class InMemoryDb {
     final costCentersSnap = Map<String, CostCenterState>.of(costCenters);
     final expenseVouchersSnap = List<ExpenseVoucher>.of(expenseVouchers);
     final fxSnap = Map<String, int>.of(fxRates);
+    final saasPlansSnap = Map<String, SaasPlanState>.of(saasPlans);
+    final saasTenantsSnap = Map<String, SaasTenantState>.of(saasTenants);
+    final saasInvoicesSnap = List<SaasInvoiceState>.of(saasInvoices);
+    final saasPaymentsSnap = List<SaasPaymentState>.of(saasPayments);
+    final saasUsageSnap = Map<String, int>.of(saasUsage);
+    final saasInvoiceIndexSnap = Map<String, String>.of(saasInvoiceIndex);
+    final closingRunsSnap = List<ClosingRunState>.of(closingRuns);
+    final loyaltyAccountsSnap = Map<String, LoyaltyAccountState>.of(loyaltyAccounts);
+    final loyaltyLedgerSnap = List<LoyaltyLedgerEntry>.of(loyaltyLedger);
+    final loyaltyRulesSnap = Map<String, LoyaltyRuleState>.of(loyaltyRules);
+    final loyaltyOffersSnap = Map<String, LoyaltyOfferState>.of(loyaltyOffers);
     final auditLen = audit.length;
     final tx = AppTransaction('txn-${++_txnCounter}:$id');
 
@@ -191,7 +241,11 @@ class InMemoryDb {
       return result;
     } catch (e) {
       // التراجع الكامل: سجل التدقيق أولاً ثم الجداول — لا أثر إطلاقاً.
-      audit.truncateTo(auditLen);
+      // الدفاعية: جسم المعاملة قد يقلّص سجل التدقيق نفسه (استعادة نسخة
+      // تعيد بناء السلسلة) — فلا يُقنّع خطأ الجسم الأصلي بفشل التراجع.
+      try {
+        audit.truncateTo(auditLen);
+      } catch (_) {}
       items
         ..clear()
         ..addAll(itemsSnap);
@@ -273,6 +327,39 @@ class InMemoryDb {
       fxRates
         ..clear()
         ..addAll(fxSnap);
+      saasPlans
+        ..clear()
+        ..addAll(saasPlansSnap);
+      saasTenants
+        ..clear()
+        ..addAll(saasTenantsSnap);
+      saasInvoices
+        ..clear()
+        ..addAll(saasInvoicesSnap);
+      saasPayments
+        ..clear()
+        ..addAll(saasPaymentsSnap);
+      saasUsage
+        ..clear()
+        ..addAll(saasUsageSnap);
+      saasInvoiceIndex
+        ..clear()
+        ..addAll(saasInvoiceIndexSnap);
+      closingRuns
+        ..clear()
+        ..addAll(closingRunsSnap);
+      loyaltyAccounts
+        ..clear()
+        ..addAll(loyaltyAccountsSnap);
+      loyaltyLedger
+        ..clear()
+        ..addAll(loyaltyLedgerSnap);
+      loyaltyRules
+        ..clear()
+        ..addAll(loyaltyRulesSnap);
+      loyaltyOffers
+        ..clear()
+        ..addAll(loyaltyOffersSnap);
       tx.markRolledBack();
       rethrow;
     }
