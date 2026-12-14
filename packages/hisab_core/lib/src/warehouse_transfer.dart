@@ -11,6 +11,7 @@ library;
 
 import 'package:governance/governance.dart';
 
+import 'batches.dart';
 import 'in_memory_db.dart';
 import 'inventory_movement.dart';
 import 'inventory_service.dart';
@@ -196,6 +197,35 @@ class WarehouseTransferService {
       at: at,
     );
     db.warehouseTransfers.add(state);
+    // T10: الصرف من دفعات المصدر — الصالح أولاً بالأقرب انتهاءً، والمنتهي
+    // استثناء موثق أخيراً؛ وينشأ في المستودع الهدف دفعة بلا صلاحية موثقة.
+    BatchService(db, inventory).consumeFefo(
+      itemId: itemId,
+      warehouseId: fromWarehouseId,
+      qty: qty,
+      at: at,
+      actor: session.userId,
+      docType: 'warehouse-transfer',
+      docRef: id,
+      allowExpired: true,
+      expiredFirst: false,
+    );
+    if (BatchService(db, inventory).isTracked(itemId)) {
+      final batchId = 'BATCH-${db.nextSequence('batch')}';
+      db.batches[batchId] = BatchState(
+        id: batchId,
+        itemId: itemId,
+        qty: qty,
+        unitCostMinor: unitCost,
+        currency: item.currency,
+        branchId: branchId,
+        warehouseId: toWarehouseId,
+        expiryDate: null,
+        receivedAt: at,
+        sourceType: 'transfer',
+        docRef: id,
+      );
+    }
     db.audit.append(
       actor: session.userId,
       action: 'warehouse-transfer',

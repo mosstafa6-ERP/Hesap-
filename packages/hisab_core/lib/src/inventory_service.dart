@@ -10,6 +10,7 @@ library;
 
 import 'package:governance/governance.dart';
 
+import 'batches.dart';
 import 'in_memory_db.dart';
 import 'inventory_movement.dart';
 
@@ -34,7 +35,7 @@ class ItemCurrencyMismatchException implements Exception {
 
   @override
   String toString() =>
-      'ItemCurrencyMismatchException: الصنف «$itemId» عملته التعاقدية $expected والممرَّر $actual';
+      'ItemCurrencyMismatchException: الصنف «$itemId» عملته التعاقدية $expected والممرّر $actual';
 }
 
 /// خدمة المخزون — كل دالة تُستدعى داخل [InMemoryDb.run] (ذرّية).
@@ -115,6 +116,9 @@ class InventoryService {
   }
 
   /// صرف بيع: يرفض المخزون الناقص، ويعيد تكلفة لقطة اللحظة (د4).
+  ///
+  /// بطاقة T10: عند وجود دفعات للصنف في المستودع يُصرف FEFO — الأقرب
+  /// انتهاءً أولاً، والمنتهي الصلاحية لا يُصرف (يُتلف عبر writeOffExpired).
   int issueForSale({
     required String itemId,
     required int qty,
@@ -128,6 +132,16 @@ class InventoryService {
     if (item.qty < qty) {
       throw InsufficientStockException(itemId, qty, item.qty);
     }
+    // T10: الصرف FEFO من الدفعات عند وجود تتبّع للمستودع — بلا دفعات: كما هو.
+    BatchService(db, this).consumeFefo(
+      itemId: itemId,
+      warehouseId: warehouseId,
+      qty: qty,
+      at: at,
+      actor: actor,
+      docType: 'invoice',
+      docRef: docRef,
+    );
     final unitCost = item.costMinor;
     db.items[itemId] = item.withStock(qty: item.qty - qty, costMinor: item.costMinor);
     _appendMovement(
@@ -167,6 +181,23 @@ class InventoryService {
       throw StateError('الصنف بلا عملة موثقة');
     }
     db.items[itemId] = item.withStock(qty: item.qty + qty, costMinor: item.costMinor);
+    // T10: مرتجع البيع يعود دفعة بلا صلاحية إن كان الصنف متتبّعاً بالدفعات.
+    if (BatchService(db, this).isTracked(itemId)) {
+      final batchId = 'BATCH-${db.nextSequence('batch')}';
+      db.batches[batchId] = BatchState(
+        id: batchId,
+        itemId: itemId,
+        qty: qty,
+        unitCostMinor: unitCostMinor,
+        currency: item.currency,
+        branchId: branchId,
+        warehouseId: warehouseId,
+        expiryDate: null,
+        receivedAt: at,
+        sourceType: 'sale-return',
+        docRef: docRef,
+      );
+    }
     _appendMovement(
       itemId: itemId,
       itemName: item.name,
