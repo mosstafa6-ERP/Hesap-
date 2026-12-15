@@ -6,7 +6,9 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hesab/main.dart' as root_entry;
 import 'package:hesab_app/app_state.dart';
+import 'package:hesab_app/diagnostics.dart';
 import 'package:hesab_app/main.dart';
 import 'package:hesab_app/version.dart';
 
@@ -301,7 +303,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.textContaining('الإصدار: $kAppVersion'), findsOneWidget);
-      expect(find.textContaining('بناء $kAppBuild'), findsOneWidget);
+      // الشكل بين قوسين يميز نافذة «حول» عن شريحة التشخيص «البناء $kAppBuild».
+      expect(find.textContaining('(بناء $kAppBuild)'), findsOneWidget);
     });
 
     testWidgets('بيانات حية: بيع من نقطة البيع يظهر فوراً في اللوحة والصناديق',
@@ -334,6 +337,206 @@ void main() {
       expect(find.textContaining('تم البيع'), findsNothing); // feedback نُظّف بالتبديل
       expect(find.textContaining('INV'), findsWidgets); // فاتورة جديدة في القائمة
       _assertNoLayoutException(tester, 'اللوحة بعد البيع (هاتف)');
+    });
+  });
+
+  group('طبقة التشخيص — لا فراغ صامت إطلاقاً على الهاتف', () {
+    testWidgets('شريط التشخيص يعرض رقم البناء وحالة الإقلاع والدور وعدد البيانات الحية',
+        (tester) async {
+      await _boot(tester);
+      _assertNoLayoutException(tester, 'شريط التشخيص (هاتف)');
+
+      // الشريط مبني من AppState الحقيقية المهيأة كبذرة التطبيق: صناديقان
+      // (الليرة والدولار) وصفر فواتير قبل أي بيع، والإقلاع جاهز بدور مدير.
+      expect(find.textContaining('البناء $kAppBuild'), findsOneWidget);
+      expect(find.textContaining('الحالة: جاهز'), findsOneWidget);
+      expect(find.textContaining('الدور: مدير'), findsOneWidget);
+      expect(find.textContaining('صناديق: 2'), findsOneWidget);
+      expect(find.textContaining('فواتير: 0'), findsOneWidget);
+
+      // التوسيع بالنقر يكشف سطر المستخدم والقسم الحالي — ولا يكسر اللوحة.
+      // («القسم:» خاص بالشريط، فلا يتعارض مع سطر اللوحة «المستخدم:»).
+      await tester.tap(find.byIcon(Icons.expand_more));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('القسم: لوحة القيادة 2026'), findsOneWidget);
+      expect(find.text('لا أخطاء مسجلة حتى الآن.'), findsOneWidget);
+      _assertNoLayoutException(tester, 'شريط التشخيص الموسّع (هاتف)');
+
+      // الشريط لا يدفع محتوى اللوحة خارج الشاشة: الزر الضخم ما زال قابلاً
+      // للرؤية بعد التمرير (فوق الصفر) وداخل حدود العرض أفقياً.
+      await tester.scrollUntilVisible(
+        find.text('نقطة البيع').last,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      final btn = tester.getRect(find.byType(ElevatedButton));
+      expect(btn.left, greaterThanOrEqualTo(0));
+      expect(btn.right, lessThanOrEqualTo(360));
+    });
+
+    testWidgets('بيانات حية على الشريط: بيع واحد يرفع عداد الفواتير إلى 1',
+        (tester) async {
+      await _boot(tester);
+
+      // فتح نقطة البيع وتنفيذ بيع حقيقي عبر الخدمات الحقيقية.
+      await tester.tap(find.byTooltip('Open navigation menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('نقطة البيع').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+          find.widgetWithText(TextField, 'معرّف الصنف (مثال IT-1)'), 'IT-1');
+      await tester.enterText(find.widgetWithText(TextField, 'الكمية'), '1');
+      await tester.enterText(
+          find.widgetWithText(TextField, 'سعر الوحدة (150.25)'), '150.00');
+      await tester.tap(find.text('تنفيذ البيع وتحصيل الصندوق'));
+      await tester.pumpAndSettle();
+
+      // العودة للوحة: شريط التشخيص يعرض العدادات الجديدة لحظياً.
+      await tester.tap(find.byTooltip('Open navigation menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('لوحة القيادة 2026').last);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('صناديق: 2'), findsOneWidget);
+      expect(find.textContaining('فواتير: 1'), findsOneWidget);
+      _assertNoLayoutException(tester, 'الشريط بعد البيع (هاتف)');
+    });
+
+    testWidgets('لوحة الخطأ العربية تُعرض بدل الشاشة الرمادية عند فشل رسم أي ويدجت',
+        (tester) async {
+      // محاكاة ما يحدث عند استثناء أثناء البناء: ErrorWidget.builder يُدعى
+      // بنسخته الجديدة — النص العربي الكامل ظاهر لا فراغ/رمادي.
+      final previousHandler = FlutterError.onError;
+      final originalBuilder = ErrorWidget.builder;
+      addTearDown(() {
+        // إعادة ضبط المعالجات حتى لا تتسرب للجدار التالي.
+        kLastUiError.value = null;
+        FlutterError.onError = previousHandler;
+        ErrorWidget.builder = originalBuilder;
+      });
+
+      installDiagnostics();
+      _phoneView(tester);
+      final details = FlutterErrorDetails(
+        exception: StateError('عطل تجريبي مقصود في البناء'),
+        library: 'test',
+        context: ErrorDescription('محاكاة استثناء بناء'),
+      );
+      await tester.pumpWidget(MaterialApp(
+        home: ErrorWidget.builder(details),
+      ));
+
+      expect(find.text('حدث خطأ في الواجهة — هذا النص بديل الشاشة الفارغة:'),
+          findsOneWidget);
+      expect(find.textContaining('عطل تجريبي مقصود'), findsOneWidget);
+      expect(find.byIcon(Icons.bug_report), findsOneWidget);
+      _assertNoLayoutException(tester, 'لوحة الخطأ (هاتف)');
+    });
+
+    testWidgets('installDiagnostics يلتقط خطأ Flutter في kLastUiError مع إبقاء السلوك الافتراضي',
+        (tester) async {
+      // جاسوس بدل معالج الإطار: يثبت أن السلسلة تُمرر للمعالج السابق دون أن
+      // يبلغ الخطأ إطار الاختبار نفسه (فيفشل الاختبار بلا داعٍ).
+      var chainCalls = 0;
+      FlutterError.onError = (details) => chainCalls++;
+      final previous = FlutterError.onError;
+      final originalBuilder = ErrorWidget.builder;
+      addTearDown(() {
+        FlutterError.onError = previous;
+        kLastUiError.value = null;
+        ErrorWidget.builder = originalBuilder;
+      });
+
+      installDiagnostics();
+      expect(identical(FlutterError.onError, previous), isFalse,
+          reason: 'يجب أن يكون المعالج قد استُبدل');
+
+      // تقرير خطأ عبر المسار الرسمي — يُلتقط في المُغيّر العام ويُمرر للجاسوس.
+      FlutterError.reportError(FlutterErrorDetails(
+        exception: StateError('خطأ يُلتقط للتشخيص'),
+        library: 'test',
+      ));
+      expect(kLastUiError.value, isA<StateError>());
+      expect(
+        (kLastUiError.value as StateError).message,
+        contains('خطأ يُلتقط للتشخيص'),
+      );
+      expect(chainCalls, 1,
+          reason: 'المعالج السابق (السلوك الافتراضي) استُدعي مرة واحدة بالسلسلة');
+    });
+
+    testWidgets('الاستدعاء المتكرر لـ installDiagnostics لا يُكدِّس المعالجات',
+        (tester) async {
+      final originalOnError = FlutterError.onError;
+      final originalBuilder = ErrorWidget.builder;
+      addTearDown(() {
+        FlutterError.onError = originalOnError;
+        ErrorWidget.builder = originalBuilder;
+        kLastUiError.value = null;
+      });
+
+      // جاسوس نقي يُثبَّت قبل أي تركيب: كل تقرير يمر عبر سلسلة واحدة فقط،
+      // فعدّاده يكشف أي تكديس لو حدث.
+      var chainCalls = 0;
+      FlutterError.onError = (details) => chainCalls++;
+      final spyHandler = FlutterError.onError;
+
+      installDiagnostics();
+      final firstHandler = FlutterError.onError;
+      expect(identical(firstHandler, spyHandler), isFalse,
+          reason: 'التركيب الأول يجب أن يستبدل الجاسوس بمعالج التشخيص');
+      installDiagnostics();
+      installDiagnostics();
+      expect(identical(FlutterError.onError, firstHandler), isTrue,
+          reason: 'التركيب المتكرر يجب أن يكون عملية لا تُغيّر شيئاً');
+
+      // تقرير واحد → التقاط واحد في kLastUiError وتمرير واحد للجاسوس.
+      FlutterError.reportError(FlutterErrorDetails(
+        exception: StateError('فحص عدم التكديس'),
+        library: 'test',
+      ));
+      expect(kLastUiError.value, isA<StateError>());
+      expect(chainCalls, 1, reason: 'سلسلة معالجات واحدة — لا تكديس');
+    });
+  });
+
+  group('نقطة الإقلاع الجذرية — مسار APK الفعلي حرفياً', () {
+    testWidgets(
+        'الجذر lib/main.dart يركّب التشخيص ويرسم لوحة القيادة كاملة على الهاتف 360×800',
+        (tester) async {
+      final originalBuilder = ErrorWidget.builder;
+      final originalHandler = FlutterError.onError;
+      addTearDown(() {
+        ErrorWidget.builder = originalBuilder;
+        FlutterError.onError = originalHandler;
+        kLastUiError.value = null;
+      });
+
+      _phoneView(tester);
+      // الاستدعاء الذي ينفذه APK الهاتف حرفياً: bootRootApp من lib/main.dart.
+      root_entry.bootRootApp();
+      await tester.pump(); // تركيب الشجرة وإطارة التحميل.
+
+      // التشخيص رُكِّب فعلاً من نقطة الإقلاع الجذرية — نفس الواجهة تُرجع
+      // لوحة الخطأ العربية بدل الشاشة الرمادية/الفارغة على الجهاز الحقيقي.
+      final probe = FlutterErrorDetails(
+        exception: StateError('فحص تركيب التشخيص من الجذر'),
+        library: 'test',
+      );
+      expect(ErrorWidget.builder(probe), isA<DiagnosticErrorPanel>());
+
+      await tester.pump(); // تسكين مؤقّت التهيئة الصفري.
+      await tester.pumpAndSettle(); // اكتمال البذرة والرسم النهائي.
+
+      // اللوحة كاملة من مسار الإقلاع الحقيقي للـ APK: نصوص وأرقام فعلية.
+      expect(find.text('لوحة القيادة 2026'), findsNWidgets(2));
+      expect(find.text('صندوق الليرة'), findsOneWidget);
+      expect(find.text('صندوق الدولار'), findsOneWidget);
+      expect(find.text('5000000.00'), findsOneWidget);
+      expect(find.text('150.00'), findsOneWidget);
+      expect(find.textContaining('البناء $kAppBuild'), findsOneWidget);
+      expect(find.textContaining('الحالة: جاهز'), findsOneWidget);
+      expect(find.text('لا توجد صناديق نقدية بعد'), findsNothing);
+      _assertNoLayoutException(tester, 'الجذر — إقلاع APK الفعلي (هاتف)');
     });
   });
 }
