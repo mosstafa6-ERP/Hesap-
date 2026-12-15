@@ -172,7 +172,7 @@ class _RootShellState extends State<RootShell> {
                   'شريط ثابت على الشاشات العريضة.'),
               const SizedBox(height: 8),
               const Text('مال int بالوحدة الصغرى حصراً، RBAC وتدقيق '
-                  'بسلسلة هاش، ومحرك عملات ل.س/\$.')
+                  'بسلسلة هاش، ومحرك عملات ل.س/\$.').
             ],
           ),
           actions: [
