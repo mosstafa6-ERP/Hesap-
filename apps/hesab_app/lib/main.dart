@@ -27,7 +27,10 @@ void main() {
 }
 
 class HesabApp extends StatelessWidget {
-  const HesabApp({super.key});
+  /// حالة التطبيق المحقونة — للاختبارات؛ null يعني إنشاء حالة حقيقية.
+  final AppState? appState;
+
+  const HesabApp({super.key, this.appState});
 
   @override
   Widget build(BuildContext context) {
@@ -39,13 +42,16 @@ class HesabApp extends StatelessWidget {
         useMaterial3: true,
         fontFamily: 'Roboto',
       ),
-      home: const RootShell(),
+      home: RootShell(appState: appState),
     );
   }
 }
 
 class RootShell extends StatefulWidget {
-  const RootShell({super.key});
+  /// حالة محقونة من الخارج (الاختبارات) — أو حالة جديدة حقيقية.
+  final AppState? appState;
+
+  const RootShell({super.key, this.appState});
 
   @override
   State<RootShell> createState() => _RootShellState();
@@ -57,8 +63,11 @@ class _RootShellState extends State<RootShell> {
   @override
   void initState() {
     super.initState();
-    state = AppState();
+    state = widget.appState ?? AppState();
     state.addListener(_refresh);
+    // التهيئة قبل رسم اللوحة: أي فشل يظهر كرسالة عربية + إعادة محاولة،
+    // وأثناءه يظهر مؤشر تحميل — لا شاشة فارغة صامتة أبداً.
+    state.initialize();
   }
 
   @override
@@ -78,6 +87,16 @@ class _RootShellState extends State<RootShell> {
 
   @override
   Widget build(BuildContext context) {
+    // الحالات الصريحة للإقلاع — تسبق رسم الهيكل كلياً.
+    if (state.bootError != null) {
+      return _BootErrorScreen(
+        error: state.bootError!,
+        onRetry: () => state.retryBoot(),
+      );
+    }
+    if (!state.ready) {
+      return const _BootLoadingScreen();
+    }
     return LayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= kNarrowBreakpoint;
@@ -98,6 +117,7 @@ class _RootShellState extends State<RootShell> {
           );
         }
         // الهاتف: بلا شريط ثابت — Drawer منسدل + شريط علوي بزر القائمة.
+        // الـ Drawer طبقة عابرة فوق الجسم ولا يدفع المحتوى خارج الشاشة.
         final section = state.selectedSection;
         return Scaffold(
           appBar: AppBar(
@@ -152,7 +172,7 @@ class _RootShellState extends State<RootShell> {
                   'شريط ثابت على الشاشات العريضة.'),
               const SizedBox(height: 8),
               const Text('مال int بالوحدة الصغرى حصراً، RBAC وتدقيق '
-                  'بسلسلة هاش، ومحرك عملات ل.س/\$.'),
+                  'بسلسلة هاش، ومحرك عملات ل.س/\$.').
             ],
           ),
           actions: [
@@ -184,5 +204,76 @@ class _RootShellState extends State<RootShell> {
       case AppSection.aiAgent:
         return AiChatScreen(state: state);
     }
+  }
+}
+
+/// حالة التحميل الصريحة — مؤشر دوّار + نص عربي، لا شاشة فارغة أبداً.
+class _BootLoadingScreen extends StatelessWidget {
+  const _BootLoadingScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: const [
+              CircularProgressIndicator(),
+              SizedBox(height: 16),
+              Text('جارٍ تهيئة النظام وتهيئة البيانات الأولية…'),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// حالة الخطأ الصريحة — رسالة عربية مفهومة + زر إعادة المحاولة.
+class _BootErrorScreen extends StatelessWidget {
+  final Object error;
+  final VoidCallback onRetry;
+
+  const _BootErrorScreen({required this.error, required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        body: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Icon(Icons.error_outline, size: 56, color: Colors.red),
+                const SizedBox(height: 16),
+                const Text(
+                  'تعذّر تهيئة النظام',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'حدث خطأ أثناء تجهيز البيانات الأولية: $error',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 20),
+                FilledButton.icon(
+                  onPressed: onRetry,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('إعادة المحاولة'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

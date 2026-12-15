@@ -38,6 +38,13 @@ enum AppSection {
 }
 
 /// حالة التطبيق الواحدة — تُستمع إليها كل الشاشات.
+///
+/// دورة الحياة صريحة حصراً: المنشئ يربط الخدمات فقط ولا يرمي أبداً،
+/// و[initialize] يُنتظر اكتماله (تهيئة الخدمات + البذرة) قبل رسم اللوحة.
+/// ثلاث حالات ظاهرة على الشاشة لا إرجاع فارغ صامت أبداً:
+/// (1) `!ready && bootError == null` → تحميل،
+/// (2) `bootError != null` → رسالة عربية + زر إعادة محاولة،
+/// (3) `ready` → اللوحة كاملة (وقاعدة فارغة تُعرض برسالة توضيحية).
 class AppState extends ChangeNotifier {
   final InMemoryDb db = InMemoryDb();
 
@@ -49,9 +56,21 @@ class AppState extends ChangeNotifier {
   late final AiAgentService agent;
 
   /// الجلسة الحالية — قابلة للتبديل من القائمة الجانبية (عرض أدوار RBAC).
+  ///
+  /// الافتراضي «مدير» منذ لحظة الإنشاء — لا يمنع RbacGuard عرض اللوحة أبداً:
+  /// الحواجز تُقيّم العمليات المالية فقط من طبقة الخدمة، والتنقل مفتوح.
   UserSession session;
 
   AppSection selectedSection = AppSection.dashboard;
+
+  /// اكتملت التهيئة (الخدمات + البذرة) ويمكن رسم اللوحة.
+  bool ready = false;
+
+  /// فشل التهيئة — يظهر كرسالة عربية وزر إعادة محاولة بدل شاشة فارغة.
+  Object? bootError;
+
+  /// تتبع الجلسة داخل البذرة قبل اكتمالها — للسجل والتدقيق فقط.
+  bool _initializing = false;
 
   AppState({Role initialRole = Role.manager})
       : session = UserSession(
@@ -65,7 +84,37 @@ class AppState extends ChangeNotifier {
     purchases = PurchasesService(db, inventory, cash);
     transfers = WarehouseTransferService(db, inventory);
     agent = AiAgentService(db, cash);
-    _seedDemo();
+  }
+
+  /// تهيئة التطبيق: بذرة البيانات الأولية داخل معاملة ذرّية.
+  ///
+  /// لا تُلقي أبداً: أي فشل يُسجّل في [bootError] وتظل الواجهة قادرة على
+  /// الرسم (رسالة خطأ + إعادة محاولة). آمنة للاستدعاء المتكرر: التهيئة
+  /// الناجحة تُتخطى، والفاشلة يعاد محاولتها عبر [retryBoot].
+  Future<void> initialize() async {
+    if (ready || _initializing) return;
+    _initializing = true;
+    bootError = null;
+    notifyListeners();
+    // إطارة غير متزامنة صغيرة تسمح برسم حالة التحميل قبل العمل الثقيل.
+    await Future<void>.delayed(Duration.zero);
+    try {
+      _seedDemo();
+      ready = true;
+    } catch (error) {
+      bootError = error;
+    } finally {
+      _initializing = false;
+      notifyListeners();
+    }
+  }
+
+  /// إعادة المحاولة بعد فشل تهيئة — يُظهر زرها شاشة الخطأ.
+  Future<void> retryBoot() async {
+    ready = false;
+    bootError = null;
+    notifyListeners();
+    await initialize();
   }
 
   void selectSection(AppSection section) {
@@ -143,7 +192,9 @@ class AppState extends ChangeNotifier {
     return List.unmodifiable(list);
   }
 
-  /// بيانات تجريبية أولية — تعطى مرة واحدة عند الإقلاع.
+  /// بيانات تجريبية أولية — تُعطى مرة واحدة عند الإقلاع داخل [initialize].
+  ///
+  /// أي فشل هنا لا يقتل التطبيق: يلتقطه [initialize] ويعرضه على الشاشة.
   void _seedDemo() {
     db.run('seed-demo', (db) {
       final at = DateTime.now().toUtc();

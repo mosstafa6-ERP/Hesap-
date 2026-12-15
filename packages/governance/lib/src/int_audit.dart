@@ -24,17 +24,23 @@ class IntAudit {
   /// يفرض أن القيمة عدد صحيح غير سالب بالوحدة الصغرى.
   ///
   /// أي قيمة عشرية ترمي [DoubleMoneyForbiddenException]، وأي سالب يرفض.
+  ///
+  /// منصة-وِعي: فحص `is int` يتقدم على `is double` عن قصد. على الآلة
+  /// الأصلية (VM/AOT) الـ double لا يحقق `is int` أبداً فيرفض حصراً
+  /// (القاعدة 1)، وعلى الويب (dart2js) كل رقم JSNumber يحقق `is double`
+  /// حتى المتكامل منه — فالرقم المتكامل على الويب int دلالياً ويُقبل،
+  /// وذي الكسر لا يحقق `is int` فيرفض كقيمة عشرية حقيقية.
   static int requireIntMoney(Object? value, {String name = 'amount'}) {
+    if (value is int) {
+      if (value.isNegative) {
+        throw ArgumentError.value(value, name, 'المبلغ لا يقبل أن يكون سالباً');
+      }
+      return value;
+    }
     if (value is double) {
       throw DoubleMoneyForbiddenException(name, value);
     }
-    if (value is! int) {
-      throw ArgumentError.value(value, name, 'المال يجب أن يكون int بالوحدة الصغرى');
-    }
-    if (value.isNegative) {
-      throw ArgumentError.value(value, name, 'المبلغ لا يقبل أن يكون سالباً');
-    }
-    return value;
+    throw ArgumentError.value(value, name, 'المال يجب أن يكون int بالوحدة الصغرى');
   }
 
   /// مبلغ موجب حصراً (قبض، سداد، عهدة، أسعار...).
@@ -47,14 +53,16 @@ class IntAudit {
   }
 
   /// قيمة صحيحة موقّعة (فروق داخلية مشتقة، أرصدة، انحرافات) — ترفض العشري فقط.
+  ///
+  /// نفس ترتيب الفحص المنصة-وِعي في [requireIntMoney]: `is int` أولاً.
   static int requireSignedInt(Object? value, {String name = 'value'}) {
+    if (value is int) {
+      return value;
+    }
     if (value is double) {
       throw DoubleMoneyForbiddenException(name, value);
     }
-    if (value is! int) {
-      throw ArgumentError.value(value, name, 'القيمة يجب أن تكون int');
-    }
-    return value;
+    throw ArgumentError.value(value, name, 'القيمة يجب أن تكون int');
   }
 
   /// قسمة صحيحة بتقريب نصف الوحدة أو أكثر لأعلى (القرار د2).
