@@ -10,6 +10,7 @@ library;
 import 'package:flutter/material.dart';
 
 import 'app_state.dart';
+import 'diagnostics.dart';
 import 'screens/ai_chat_screen.dart';
 import 'screens/cash_registers_screen.dart';
 import 'screens/dashboard_screen.dart';
@@ -23,6 +24,10 @@ import 'widgets/app_sidebar.dart';
 const double kNarrowBreakpoint = 700;
 
 void main() {
+  // طبقة التشخيص المؤقتة: أي خطأ واجهة يظهر نصّه العربي على الشاشة بدل
+  // الشاشة الرمادية/الفارغة، والشريط التشخيصي في الهيكل يعرض حالة الإقلاع
+  // والدور وعدد البيانات ورقم البناء لحظياً على الجهاز الحقيقي.
+  installDiagnostics();
   runApp(const HesabApp());
 }
 
@@ -63,6 +68,11 @@ class _RootShellState extends State<RootShell> {
   @override
   void initState() {
     super.initState();
+    // ضمانة إضافية: التقاط الأخطاء مفعّل من أي مسار إقلاع (الجذر أو اختبار).
+    // installErrorCapture عملية واحدة بلا تكديس، ولا تلمس ErrorWidget.builder
+    // (إطار الاختبار يمنع تغييره داخل الاختبارات — والاستبدال الكامل يجري
+    // حصراً في نقاط الإقلاع الحقيقية installDiagnostics خارج نطاقات الاختبار).
+    installErrorCapture();
     state = widget.appState ?? AppState();
     state.addListener(_refresh);
     // التهيئة قبل رسم اللوحة: أي فشل يظهر كرسالة عربية + إعادة محاولة،
@@ -111,7 +121,14 @@ class _RootShellState extends State<RootShell> {
                   onShowAbout: _showAbout,
                   width: 260,
                 ),
-                Expanded(child: _bodyFor(state.selectedSection)),
+                Expanded(
+                  child: Column(
+                    children: [
+                      DiagnosticBar(state: state),
+                      Expanded(child: _bodyFor(state.selectedSection)),
+                    ],
+                  ),
+                ),
               ],
             ),
           );
@@ -145,7 +162,14 @@ class _RootShellState extends State<RootShell> {
               ),
             ),
           ),
-          body: _bodyFor(section),
+          // شريط التشخيص مثبت أعلى الجسم دائماً — لا شاشة يطبع فيها
+          // استثناء فراغاً صامتاً، وعدادات البيانات ظاهرة على الجهاز نفسه.
+          body: Column(
+            children: [
+              DiagnosticBar(state: state),
+              Expanded(child: _bodyFor(section)),
+            ],
+          ),
         );
       },
     );
