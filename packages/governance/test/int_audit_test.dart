@@ -64,7 +64,7 @@ void main() {
     });
   });
 
-  group('أدوات النسب (تُفعَّل كاملة في T9، وتستخدم للضريبة في T8)', () {
+  group('أدوات النسب (تُفعَّل كاملة في T9، وتستخدم للضريبة في T8)', () {
     test('rateToMicro: 15% → 150000', () {
       expect(IntAudit.rateToMicro(15), 150000);
       expect(IntAudit.rateToMicro(0), 0);
