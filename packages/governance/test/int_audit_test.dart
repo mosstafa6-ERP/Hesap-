@@ -64,7 +64,7 @@ void main() {
     });
   });
 
-  group('أدوات النسب (تُفعَّل كاملة في T9، وتستخدم للضريبة في T8)', () {
+  group('أدوات النسب (تُفعَّل كاملة في T9، وتستخدم للضريبة في T8)', () {
     test('rateToMicro: 15% → 150000', () {
       expect(IntAudit.rateToMicro(15), 150000);
       expect(IntAudit.rateToMicro(0), 0);
@@ -114,6 +114,50 @@ void main() {
       } on DoubleMoneyForbiddenException catch (e) {
         expect(e.parameterName, 'vatMinor');
         expect(e.toString(), contains('vatMinor'));
+      }
+    });
+  });
+
+  group('دلالة المنصات — القاعدة 1 محفوظة على VM والويب معاً', () {
+    // على الويب (dart2js) كل رقم JSNumber يحقق `is double` حتى المتكامل
+    // منه، وكانت البوابة القديمة (فحص is double أولاً) ترفض الأرقام
+    // الصحيحة الصالحة فتموت شاشة إقلاع التطبيق موتاً رمادياً صامتاً.
+    // الإصلاح: `is int` يتقدم — المتكامل يُقبل على كل المنصات، وذي
+    // الكسر يُرفض حصراً، وعلى VM يبقى الـ double مرفوضاً بوصفه نوعاً.
+    final onWeb = 1 is double; // dart2js: صحيح — VM: خاطئ دائماً
+
+    test('الرقم المتكامل عبر Object? يُقبل على كل المنصات (مسار البذرة)', () {
+      const Object seedOpening = 500000000;
+      expect(
+        IntAudit.requireIntMoney(seedOpening, name: 'openingBalanceMinor'),
+        500000000,
+      );
+      const Object rateMicro = 14500000000;
+      expect(
+        IntAudit.requireSignedInt(rateMicro, name: 'rateMicro'),
+        14500000000,
+      );
+    });
+
+    test('ذي الكسر يُرفض حصراً على أي منصة', () {
+      expect(
+        () => IntAudit.requireIntMoney(500000000.5, name: 'openingBalanceMinor'),
+        throwsA(isA<DoubleMoneyForbiddenException>()),
+      );
+      expect(
+        () => IntAudit.requireSignedInt(14500000000.25, name: 'rateMicro'),
+        throwsA(isA<DoubleMoneyForbiddenException>()),
+      );
+    });
+
+    test('الـ double المتكامل: يُرفض على VM بوصفه نوعاً، ويُقبل على الويب', () {
+      if (onWeb) {
+        expect(IntAudit.requireIntMoney(500.0, name: 'amount'), 500);
+      } else {
+        expect(
+          () => IntAudit.requireIntMoney(500.0, name: 'amount'),
+          throwsA(isA<DoubleMoneyForbiddenException>()),
+        );
       }
     });
   });

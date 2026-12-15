@@ -129,10 +129,14 @@ void main() {
       addTearDown(tester.view.reset);
 
       final state = AppState();
+      // دورة الإقلاع صريحة منذ إصلاح الشاشة الفارغة: التهيئة (بذرة الصناديق)
+      // تُكمل عبر مشغلات الإطارات — جسم الاختبار FakeAsync فلا يُنتظر مباشرة.
+      state.initialize();
       await tester.pumpWidget(
         MaterialApp(home: Scaffold(body: PosScreen(state: state))),
       );
-      await tester.pump();
+      await tester.pump(); // يُطلق مؤقّت التهيئة الصفري ويكمل البذرة.
+      await tester.pump(); // إطارة إعادة الرسم بعد اكتمال البذرة.
 
       // حقول الشاشة: معرّف الصنف، الكمية (1 افتراضياً)، السعر.
       await tester.enterText(find.byType(TextField).at(0), 'IT-1');
