@@ -24,9 +24,34 @@ import 'widgets/app_sidebar.dart';
 /// نقطة كسر الهاتف/السطح المكتب — تحت العتبة: Drawer؛ فوقها: شريط ثابت.
 const double kNarrowBreakpoint = 700;
 
-/// نقطة إقلاع حزمة التطبيق — نفس مسار APK الجذري بالضبط: معالجات الأخطاء
-/// غير الملتقطة أولاً، ثم الشجرة بحالات تحميل/خطأ صريحة.
-Future<void> main() => bootHesabApp();
+/// اختبار الإقلاع البدائي 6.0.5+53 — نقطة الدخول البدائية لحزمة التطبيق.
+///
+/// نفس نقطة الإقلاع البدائية للجذر حرفياً: main() متزامن بسيط جداً لا يعتمد
+/// على أي شيء، يرسم شاشة حمراء بنص «BOOT TEST 6.0.5 — OK». إن ظهرت على
+/// الهاتف فالمحرك ونقطة الدخول سليمان؛ وإن لم تظهر فالمشكلة قبل Dart
+/// (الـ Manifest/المحرك/مسار البناء). الإقلاع الحقيقي [bootHesabApp] يُستعاد
+/// من boot.dart بعد نجاح هذا العزل مباشرة.
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const Directionality(
+    textDirection: TextDirection.rtl,
+    child: MaterialApp(
+      home: Scaffold(
+        backgroundColor: Colors.red,
+        body: Center(
+          child: Text(
+            'BOOT TEST 6.0.5 — OK',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 28,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+      ),
+    ),
+  ));
+}
 
 class HesabApp extends StatelessWidget {
   /// حالة التطبيق المحقونة — للاختبارات؛ null يعني إنشاء حالة حقيقية.
@@ -75,9 +100,10 @@ class _RootShellState extends State<RootShell> {
     installErrorCapture();
     state = widget.appState ?? AppState();
     state.addListener(_refresh);
-    // التهيئة قبل رسم اللوحة: أي فشل يظهر كرسالة عربية + إعادة محاولة،
-    // وأثناءه يظهر مؤشر تحميل — لا شاشة فارغة صامتة أبداً.
-    state.initialize();
+    // لا استدعاء initialize هنا إطلاقاً (6.0.5+53): التهيئة الوحيدة تجري في
+    // [bootHesabApp] الذي ينتظرها بالكامل قبل تركيب هذا الهيكل — استدعاؤها
+    // هنا مرة ثانية كان تكراراً مزدوجاً لنفس المسار. الهيكل يعرض فقط
+    // الحالات الثلاث الصريحة: تحميل / خطأ مع إعادة المحاولة / اللوحة.
   }
 
   @override

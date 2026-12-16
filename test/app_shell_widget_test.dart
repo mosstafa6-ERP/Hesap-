@@ -9,7 +9,6 @@ import 'dart:ui' show PlatformDispatcher;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:governance/governance.dart' show RoleLabel;
-import 'package:hesab/main.dart' as root_entry;
 import 'package:hesab_app/app_state.dart';
 import 'package:hesab_app/boot.dart';
 import 'package:hesab_app/diagnostics.dart';
@@ -46,7 +45,13 @@ Future<void> _boot(WidgetTester tester, {bool phone = true}) async {
   } else {
     _wideView(tester);
   }
-  await tester.pumpWidget(const HesabApp());
+  // التهيئة الوحيدة في مسار الإقلاع الحقيقي تجري في bootHesabApp قبل تركيب
+  // الهيكل (RootShell لم يعد يستدعي initialize في 6.0.5+53) — المحاكاة نفس
+  // المسار: تهيئة الحالة أولاً (تعلّق عند أول انتظار صفري) ثم التركيب فوقها،
+  // فتظهر إطارة التحميل في الإطار الأول وتكتمل البذرة عبر المضخات.
+  final state = AppState();
+  state.initialize();
+  await tester.pumpWidget(HesabApp(appState: state));
   await tester.pump(); // تسكين مؤقّت التهيئة الصفري (إطارة التحميل).
   await tester.pumpAndSettle(); // اكتمال البذرة والرسم النهائي للوحة.
 }
@@ -158,6 +163,7 @@ void main() {
         (tester) async {
       _phoneView(tester);
       final fresh = AppState();
+      fresh.initialize(); // مسار bootHesabApp نفسه: التهيئة قبل التركيب.
       await tester.pumpWidget(HesabApp(appState: fresh));
       // الإطارة الأولى قبل اكتمال التهيئة: مؤشر تحميل + نص عربي ظاهران.
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
@@ -177,6 +183,7 @@ void main() {
       // حقن عطل حقيقي داخل خطوة البذرة في مسار الإقلاع نفسه — يمر عبر
       // نفس الالتقاط الذي يعرض شاشة الخطأ على الجهاز الحقيقي (لا محاكاة).
       final faulty = AppState(bootFaultForTest: 'seed');
+      faulty.initialize(); // مسار bootHesabApp نفسه: التهيئة قبل التركيب.
       await tester.pumpWidget(HesabApp(appState: faulty));
       await tester.pump();
       await tester.pumpAndSettle();
@@ -200,6 +207,7 @@ void main() {
         (tester) async {
       _phoneView(tester);
       final empty = AppState();
+      empty.initialize(); // مسار bootHesabApp نفسه: التهيئة قبل التركيب.
       // إقلاع عبر المشغلات نفسه مسار التطبيق (جسم الاختبار FakeAsync:
       // لا يُنتظر initialize مباشرة — الموقّت الصفري لا يُكتب إلا بمشغلة).
       await tester.pumpWidget(HesabApp(appState: empty));
@@ -515,9 +523,9 @@ void main() {
     });
   });
 
-  group('نقطة الإقلاع الجذرية — مسار APK الفعلي حرفياً', () {
+  group('نقطة الإقلاع الحقيقية bootHesabApp — المنطق الذي سيعود بعد عزل BOOT TEST', () {
     testWidgets(
-        'الجذر lib/main.dart يركّب التشخيص ويرسم لوحة القيادة كاملة على الهاتف 360×800',
+        'bootHesabApp يركّب التشخيص ويرسم لوحة القيادة كاملة على الهاتف 360×800',
         (tester) async {
       final originalBuilder = ErrorWidget.builder;
       final originalHandler = FlutterError.onError;
@@ -532,8 +540,9 @@ void main() {
       });
 
       _phoneView(tester);
-      // الاستدعاء الذي ينفذه APK الهاتف حرفياً: bootRootApp من lib/main.dart.
-      root_entry.bootRootApp();
+      // نقطة الإقلاع الحقيقية نفسها (bootHesabApp) — ستُستعاد main الجذرية
+      // إليها مباشرة بعد نجاح عزل BOOT TEST على الهاتف.
+      bootHesabApp();
       await tester.pump(); // تركيب الشجرة والإطار البدائي الأول.
 
       // الإطار البدائي ظاهر حرفياً كأول ما يُرسم: لا يعتمد على أي شيء،
@@ -644,6 +653,7 @@ void main() {
           at: DateTime(2025, 1, 1).toUtc(),
         );
       });
+      oldStore.initialize(); // مسار bootHesabApp نفسه: التهيئة قبل التركيب.
       await tester.pumpWidget(HesabApp(appState: oldStore));
       await tester.pump(); // إطارة التحميل.
       await tester.pumpAndSettle(); // اكتمال الإقلاع فوق المتجر القديم.
@@ -675,6 +685,7 @@ void main() {
       // أول تشغيل بلا جلسة مخزّنة إطلاقاً — RbacGuard لا يخفي اللوحة:
       final noSession = AppState(startWithoutSession: true);
       expect(noSession.dbStateAr, 'قيد التهيئة');
+      noSession.initialize(); // مسار bootHesabApp نفسه: التهيئة قبل التركيب.
       await tester.pumpWidget(HesabApp(appState: noSession));
       await tester.pump(); // إطارة التحميل الصريحة.
       await tester.pumpAndSettle();
@@ -729,6 +740,7 @@ void main() {
         (tester) async {
       _phoneView(tester);
       final fresh = AppState();
+      fresh.initialize(); // مسار bootHesabApp نفسه: التهيئة قبل التركيب.
       await tester.pumpWidget(HesabApp(appState: fresh));
       await tester.pump(); // الإطارة الأولى: تحميل صريح بخطوة مسمّاة.
 

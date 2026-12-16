@@ -1,23 +1,44 @@
-/// حساب+ — نقطة الإقلاع الجذرية لتطبيق واجهة 2026.
+/// حساب+ — اختبار إقلاع بدائي (Bare-Metal Boot Test) 6.0.5+53.
 ///
-/// الشاشات والمنطق يعيش في apps/hesab_app؛ هذا الجذر يجعل المستودع كله
-/// مشروع Flutter واحد قابل للبناء عبر خط CI الجذري (flutter build apk).
+/// هذه هي نقطة الإقلاع التي يُبنى منها APK الهاتف فعلياً (CI يبني من الجذر:
+/// `flutter { source = "../.." }`). على أندرويد 13 بقيت الشاشة بيضاء
+/// تماماً رغم كل طبقات التشخيص — لا شريط عنوان ولا DiagnosticBar ولا
+/// _BootLoadingScreen ولا الشاشة الحمراء، وهذا ينفي وجود أي رسم من Flutter
+/// إطلاقاً. لذا هذه الجولة تجربة عزل حاسمة: main() متزامن بسيط جداً لا
+/// يعتمد على أي شيء (بلا AppState ولا bootHesabApp ولا بيانات ولا شرط ولا
+/// انتظار) يرسم شاشة حمراء بنص ثابت:
 ///
-/// مهم جداً: هذه هي نقطة الإقلاع التي يُبنى منها APK الهاتف الفعلي.
-/// الإقلاع عبر [bootRootApp] يمسك معالجات كل استثناء غير ملتقط
-/// (PlatformDispatcher.onError + runZonedGuarded) ويعرض شاشة خطأ حمراء
-/// بنص الاستثناء وStackTrace بدل أي شاشة بيضاء، ثم ينتظر اكتمال تهيئة
-/// البيانات والجلسة (خطوات مسمّاة ظاهرة على الشاشة) قبل رسم اللوحة.
+///   BOOT TEST 6.0.5 — OK
+///
+/// تفسير النتيجة على الهاتف:
+/// - ظهرت الشاشة الحمراء والنص → المحرك والـ Manifest ونقطة الدخول
+///   سليمة قطعاً، والمشكلة في bootHesabApp/AppState — تُستعاد نقطة الإقلاع
+///   الحقيقية مباشرة في الجولة التالية.
+/// - لم تظهر (بقاء الأبيض حتى مع هذا الحد الأدنى) → المشكلة في الـ
+///   Manifest أو MainActivity أو مسار البناء أو المحرك نفسه، قبل أي Dart.
 library;
 
-import 'package:hesab_app/boot.dart' show bootHesabApp;
+import 'package:flutter/material.dart';
 
-/// إقلاع APK الحقيقي — نفس مسار حزمة التطبيق حرفياً بلا أي طبقة وسيطة.
-///
-/// دالة مسمّاة (لا مجرد جسم main) ليتمكن اختبار الواجهة من تمرير المسار
-/// الفعلي نفسه الذي يسلكه APK الهاتف حرفياً — الجذر والبذرة واللوحة.
-Future<void> bootRootApp() => bootHesabApp();
-
+/// اختبار الإقلاع البدائي — حرفياً كما طُلب: متزامن، بلا أي اعتماد.
 void main() {
-  bootRootApp();
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const Directionality(
+    textDirection: TextDirection.rtl,
+    child: MaterialApp(
+      home: Scaffold(
+        backgroundColor: Colors.red,
+        body: Center(
+          child: Text(
+            'BOOT TEST 6.0.5 — OK',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 28,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+      ),
+    ),
+  ));
 }
