@@ -2,6 +2,10 @@
 ///
 /// استجابية كاملة: بطاقات الأرصدة تنتظم في صفين على الهاتف وصف واحد على
 /// الشاشات العريضة، والأرقام داخل FittedBox فلا تفيض أبداً مهما طالت.
+/// حالات صريحة لا فراغ صامت أبداً: أثناء التهيئة مؤشر تحميل، وعند فشلها
+/// رسالة عربية مع زر إعادة المحاولة، وفي أعلى اللوحة سطر تشخيص حي يعرض:
+/// حالة مخزن البيانات، الجلسة والدور، عدد الأصناف والفواتير، واسم الخطوة
+/// التي ينتظرها التطبيق (مؤقت بحكم التشخيص — يُحذف بعد استقرار الإقلاع).
 library;
 
 import 'package:flutter/material.dart';
@@ -18,6 +22,14 @@ class DashboardScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // حالة التحميل الصريحة — لا فراغ صامت أثناء انتظار خطوات الإقلاع.
+    if (!state.ready) {
+      return _DashboardLoadingView(state: state);
+    }
+    // حالة الخطأ الصريحة — رسالة عربية + زر إعادة المحاولة.
+    if (state.bootError != null) {
+      return _DashboardErrorView(state: state);
+    }
     final registers = state.registers;
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -39,7 +51,27 @@ class DashboardScreen extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.bodySmall,
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
+            // سطر التشخيص الحي أعلى اللوحة (مؤقت): حالة المخزن، الدور،
+            // عدد الأصناف والفواتير، واسم الخطوة التي ينتظرها التطبيق.
+            _BootDiagnosticsLine(state: state),
+            const SizedBox(height: 12),
+            // بطاقة أول تشغيل: جلسة المدير الافتراضية والبذرة أُنشئتا محلياً.
+            if (state.firstRunSessionCreated || state.firstRunSeedCreated)
+              Card(
+                color: const Color(0xFFEFF6FF),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Text(
+                    'أول تشغيل: أُنشئ دور مدير افتراضي محلي وجلسة '
+                    '«${state.session.userId}» مع الفرع الرئيسي وصندوقي '
+                    'الليرة والدولار (عملة أساسية SYP). يمكنك البدء من '
+                    'نقطة البيع مباشرة.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+              ),
+            const SizedBox(height: 12),
             // حالة فارغة صريحة: قاعدة بلا صناديق تُشرح ولا تُترك صامتة.
             if (registers.isEmpty)
               Card(
@@ -125,6 +157,147 @@ class DashboardScreen extends StatelessWidget {
                 style: Theme.of(context).textTheme.bodySmall,
               ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// سطر التشخيص الحي أعلى اللوحة — حالة المخزن والجلسة والعدادات والخطوة.
+///
+/// مؤقت بحكم التشخيص: يُظهر على الجهاز الحقيقي حرفياً أين وصل الإقلاع،
+/// فلا تظل أي حالة عمياء. أي فشل في العدادات يظهر «؟» ولا يُسقط السطر.
+class _BootDiagnosticsLine extends StatelessWidget {
+  final AppState state;
+
+  const _BootDiagnosticsLine({required this.state});
+
+  @override
+  Widget build(BuildContext context) {
+    final (itemsCount, invoicesCount) = _counts;
+    return Card(
+      color: const Color(0xFF0F172A),
+      elevation: 0,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Row(
+              children: [
+                Icon(Icons.monitor_heart_outlined, size: 14, color: Color(0xFF7DD3FC)),
+                SizedBox(width: 6),
+                Text(
+                  'تشخيص الإقلاع:',
+                  style: TextStyle(
+                    color: Color(0xFF7DD3FC),
+                    fontWeight: FontWeight.bold,
+                    fontSize: 11,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'قاعدة البيانات: ${state.dbStateAr} — الدور: ${state.session.role.ar}'
+              ' — أصناف: ${itemsCount < 0 ? "؟" : itemsCount}'
+              ' — فواتير: ${invoicesCount < 0 ? "؟" : invoicesCount}',
+              style: const TextStyle(color: Color(0xFFE2E8F0), fontSize: 11),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              'الخطوة التي ينتظرها التطبيق: ${state.bootStep}',
+              style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// لقطة العدادات الحية — أي فشل يظهر «؟» ولا يُسقط السطر إطلاقاً.
+  (int, int) get _counts {
+    try {
+      return (state.items.length, state.invoices.length);
+    } catch (_) {
+      return (-1, -1);
+    }
+  }
+}
+
+/// حالة التحميل داخل اللوحة — مؤشر دوّار + الخطوة المنتظَرة بالعربية.
+class _DashboardLoadingView extends StatelessWidget {
+  final AppState state;
+
+  const _DashboardLoadingView({required this.state});
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const CircularProgressIndicator(),
+            const SizedBox(height: 16),
+            const Text('جارٍ تهيئة لوحة القيادة…'),
+            const SizedBox(height: 6),
+            Text(
+              'الخطوة: ${state.bootStep}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// حالة الخطأ داخل اللوحة — رسالة عربية + زر إعادة المحاولة، لا فراغ أبداً.
+class _DashboardErrorView extends StatelessWidget {
+  final AppState state;
+
+  const _DashboardErrorView({required this.state});
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Icon(Icons.error_outline, size: 56, color: Colors.red),
+              const SizedBox(height: 16),
+              const Text(
+                'تعذّر تهيئة لوحة القيادة',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'حدث خطأ أثناء تجهيز البيانات: ${state.bootError}',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              Text(
+                'الخطوة عند الفشل: ${state.bootStep}',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 20),
+              FilledButton.icon(
+                onPressed: () => state.retryBoot(),
+                icon: const Icon(Icons.refresh),
+                label: const Text('إعادة المحاولة'),
+              ),
+            ],
+          ),
         ),
       ),
     );

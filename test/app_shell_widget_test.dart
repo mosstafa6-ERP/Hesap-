@@ -4,10 +4,14 @@
 ///    Overflow على كل شاشة، ونافذة «حول» تعرض رقم الإصدار.
 library;
 
+import 'dart:ui' show PlatformDispatcher;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:governance/governance.dart' show RoleLabel;
 import 'package:hesab/main.dart' as root_entry;
 import 'package:hesab_app/app_state.dart';
+import 'package:hesab_app/boot.dart';
 import 'package:hesab_app/diagnostics.dart';
 import 'package:hesab_app/main.dart';
 import 'package:hesab_app/version.dart';
@@ -112,7 +116,8 @@ void main() {
 
       // (أ) محتوى فعلي لا مجرد غياب فيض: عنوان الهيكل + عنوان اللوحة + سطر الفرع.
       expect(find.text('لوحة القيادة 2026'), findsNWidgets(2));
-      expect(find.textContaining('الفرع الرئيسي'), findsOneWidget);
+      // سطر المستخدم أعلى اللوحة + بطاقة أول تشغيل (تحمل «الفرع الرئيسي» أيضًا).
+      expect(find.textContaining('الفرع الرئيسي'), findsNWidgets(2));
 
       // (ب) بطاقات KPI حقيقية من InMemoryDb حقيقية مهيأة كبذرة التطبيق نفسه
       //     (لا Mocks): صندوقا الليرة والدولار بأرصدتهما الافتتاحية.
@@ -124,7 +129,14 @@ void main() {
       expect(find.text('لا توجد صناديق نقدية بعد'), findsNothing);
 
       // (ج) زر نقطة البيع الضخم موجود ومرئي داخل حدود الهاتف تماماً
-      //     (لا مُدفوعاً خارج الشاشة ولا مخفياً).
+      //     (لا مُدفوعاً خارج الشاشة ولا مخفياً) — يُجلب بالتمرير لأن
+      //     اللوحة أطول الآن بسطر التشخيص وبطاقة أول تشغيل، والمحتوى
+      //     قابل للتمرير كاملاً لا مقصوصاً.
+      await tester.scrollUntilVisible(
+        find.byType(ElevatedButton),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       final btn = tester.getRect(find.byType(ElevatedButton));
       expect(btn.left, greaterThanOrEqualTo(0), reason: 'الزر خارج الشاشة يميناً/يساراً: $btn');
       expect(btn.top, greaterThanOrEqualTo(0), reason: 'الزر فوق نطاق الرؤية: $btn');
@@ -162,21 +174,10 @@ void main() {
     testWidgets('فشل التهيئة يعرض رسالة عربية وزر إعادة محاولة لا شاشة فارغة',
         (tester) async {
       _phoneView(tester);
-      // تعارض مقصود عبر الخدمة الحقيقية: صندوق بنفس معرّف البذرة قبل الإقلاع.
-      final conflicted = AppState();
-      conflicted.db.run('pre-conflict', (db) {
-        conflicted.cash.createRegister(
-          session: conflicted.session,
-          id: 'R-SYP',
-          name: 'تعارض مقصود للاختبار',
-          currencyCode: 'SYP',
-          openingBalanceMinor: 100,
-          branchId: 1,
-          warehouseId: 1,
-          at: DateTime.now().toUtc(),
-        );
-      });
-      await tester.pumpWidget(HesabApp(appState: conflicted));
+      // حقن عطل حقيقي داخل خطوة البذرة في مسار الإقلاع نفسه — يمر عبر
+      // نفس الالتقاط الذي يعرض شاشة الخطأ على الجهاز الحقيقي (لا محاكاة).
+      final faulty = AppState(bootFaultForTest: 'seed');
+      await tester.pumpWidget(HesabApp(appState: faulty));
       await tester.pump();
       await tester.pumpAndSettle();
 
@@ -186,7 +187,7 @@ void main() {
       expect(find.text('إعادة المحاولة'), findsOneWidget);
       _assertNoLayoutException(tester, 'شاشة الخطأ (هاتف)');
 
-      // إعادة المحاولة تعمل: التعارض باقٍ فتبقى الرسالة (سلوك محدد)،
+      // إعادة المحاولة تعمل: العطل المحقون باقٍ فتبقى الرسالة (سلوك محدد)،
       // ولا يُسرب أي استثناء إلى الجدار التالي.
       await tester.tap(find.text('إعادة المحاولة'));
       await tester.pump();
@@ -235,6 +236,13 @@ void main() {
       expect(find.text(kAppName), findsNothing); // القائمة أُغلقت
       expect(find.text('لوحة القيادة 2026'), findsNWidgets(2));
       expect(find.text('صندوق الليرة'), findsOneWidget);
+      // الزر الضخم أدنى اللوحة — يُجلب بالتمرير ثم تُفحص حدوده (الشاشة
+      // أطول الآن بسطر التشخيص وبطاقة أول تشغيل والمحتوى قابل للتمرير).
+      await tester.scrollUntilVisible(
+        find.byType(ElevatedButton),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       final btn = tester.getRect(find.byType(ElevatedButton));
       expect(btn.left, greaterThanOrEqualTo(0));
       expect(btn.right, lessThanOrEqualTo(360));
@@ -343,16 +351,24 @@ void main() {
   group('طبقة التشخيص — لا فراغ صامت إطلاقاً على الهاتف', () {
     testWidgets('شريط التشخيص يعرض رقم البناء وحالة الإقلاع والدور وعدد البيانات الحية',
         (tester) async {
+      // سجل أخطاء الواجهة عالمي مشترك بين اختبارات الملف الواحد — يُصفّر
+      // هنا وحصراً لهذا الاختبار حتى يثبت «لا أخطاء» من إقلاع نظيف.
+      kLastUiError.value = null;
+      addTearDown(() => kLastUiError.value = null);
+
       await _boot(tester);
       _assertNoLayoutException(tester, 'شريط التشخيص (هاتف)');
 
       // الشريط مبني من AppState الحقيقية المهيأة كبذرة التطبيق: صناديقان
       // (الليرة والدولار) وصفر فواتير قبل أي بيع، والإقلاع جاهز بدور مدير.
+      // شريحة الشريط + سطر التشخيص أعلى اللوحة — بنصين متطابقتين، فالعد 2.
       expect(find.textContaining('البناء $kAppBuild'), findsOneWidget);
       expect(find.textContaining('الحالة: جاهز'), findsOneWidget);
-      expect(find.textContaining('الدور: مدير'), findsOneWidget);
+      expect(find.textContaining('الدور: مدير'), findsNWidgets(2));
       expect(find.textContaining('صناديق: 2'), findsOneWidget);
-      expect(find.textContaining('فواتير: 0'), findsOneWidget);
+      expect(find.textContaining('فواتير: 0'), findsNWidgets(2));
+      expect(find.textContaining('الخطوة: اكتمل التهيئة'), findsOneWidget);
+      expect(find.textContaining('تشخيص الإقلاع'), findsOneWidget);
 
       // التوسيع بالنقر يكشف سطر المستخدم والقسم الحالي — ولا يكسر اللوحة.
       // («القسم:» خاص بالشريط، فلا يتعارض مع سطر اللوحة «المستخدم:»).
@@ -397,7 +413,7 @@ void main() {
       await tester.tap(find.text('لوحة القيادة 2026').last);
       await tester.pumpAndSettle();
       expect(find.textContaining('صناديق: 2'), findsOneWidget);
-      expect(find.textContaining('فواتير: 1'), findsOneWidget);
+      expect(find.textContaining('فواتير: 1'), findsNWidgets(2));
       _assertNoLayoutException(tester, 'الشريط بعد البيع (هاتف)');
     });
 
@@ -505,10 +521,14 @@ void main() {
         (tester) async {
       final originalBuilder = ErrorWidget.builder;
       final originalHandler = FlutterError.onError;
+      final originalPlatformHandler = PlatformDispatcher.instance.onError;
       addTearDown(() {
         ErrorWidget.builder = originalBuilder;
         FlutterError.onError = originalHandler;
+        PlatformDispatcher.instance.onError = originalPlatformHandler;
         kLastUiError.value = null;
+        kFatalError.value = null;
+        kFatalStack.value = null;
       });
 
       _phoneView(tester);
@@ -516,6 +536,9 @@ void main() {
       root_entry.bootRootApp();
       await tester.pump(); // تركيب الشجرة وإطارة التحميل.
 
+      // معالج الاستثناءات غير الملتقطة على المنصة مُركَّب فعلاً من الجذر —
+      // أي استثناء هارب يعرض الشاشة الحمراء ولا يبقى شاشة بيضاء أبداً.
+      expect(PlatformDispatcher.instance.onError, isNotNull);
       // التشخيص رُكِّب فعلاً من نقطة الإقلاع الجذرية — نفس الواجهة تُرجع
       // لوحة الخطأ العربية بدل الشاشة الرمادية/الفارغة على الجهاز الحقيقي.
       final probe = FlutterErrorDetails(
@@ -536,7 +559,185 @@ void main() {
       expect(find.textContaining('البناء $kAppBuild'), findsOneWidget);
       expect(find.textContaining('الحالة: جاهز'), findsOneWidget);
       expect(find.text('لا توجد صناديق نقدية بعد'), findsNothing);
+      // سطر التشخيص الحي أعلى اللوحة: حالة المخزن والدور والأصناف والخطوة.
+      expect(find.textContaining('تشخيص الإقلاع'), findsOneWidget);
+      expect(find.textContaining('قاعدة البيانات: جاهزة'), findsOneWidget);
+      expect(find.textContaining('أصناف: 2'), findsNWidgets(2));
+      expect(
+          find.textContaining('الخطوة التي ينتظرها التطبيق: اكتمل التهيئة'),
+          findsOneWidget);
       _assertNoLayoutException(tester, 'الجذر — إقلاع APK الفعلي (هاتف)');
+    });
+  });
+
+  group('الإقلاع الجذري المصلح — المتجر القديم والجلسة والشاشة الحمراء', () {
+    testWidgets('متجر قديم مرقّى: الإقلاع لا يكرر ولا يكتب فوق بياناته',
+        (tester) async {
+      _phoneView(tester);
+      // متجر يحمل بيانات سابقة كاملة عبر الخدمات الفعلية (لا Mocks):
+      // صناديق بأرصدة مختلفة + سعر صرف قديم + صنف بمخزون قديم.
+      final oldStore = AppState();
+      oldStore.db.run('old-store', (db) {
+        oldStore.cash.createRegister(
+          session: oldStore.session,
+          id: 'R-SYP',
+          name: 'صندوق الليرة القديم',
+          currencyCode: 'SYP',
+          openingBalanceMinor: 123456,
+          branchId: 1,
+          warehouseId: 1,
+          at: DateTime(2025, 1, 1).toUtc(),
+        );
+        oldStore.cash.createRegister(
+          session: oldStore.session,
+          id: 'R-USD',
+          name: 'صندوق الدولار القديم',
+          currencyCode: 'USD',
+          openingBalanceMinor: 9900,
+          branchId: 1,
+          warehouseId: 1,
+          at: DateTime(2025, 1, 1).toUtc(),
+        );
+        oldStore.cash.setExchangeRate(
+          session: oldStore.session,
+          fromCurrency: 'USD',
+          toCurrency: 'SYP',
+          rateMicro: 9999999999,
+          at: DateTime(2025, 1, 1).toUtc(),
+        );
+        oldStore.inventory.receive(
+          itemId: 'IT-1',
+          qty: 7,
+          unitCostMinor: 111,
+          currency: 'SYP',
+          branchId: 1,
+          warehouseId: 1,
+          actor: oldStore.session.userId,
+          at: DateTime(2025, 1, 1).toUtc(),
+          docRef: 'old-1',
+        );
+        oldStore.inventory.receive(
+          itemId: 'IT-2',
+          qty: 55,
+          unitCostMinor: 222,
+          currency: 'SYP',
+          branchId: 1,
+          warehouseId: 1,
+          actor: oldStore.session.userId,
+          at: DateTime(2025, 1, 1).toUtc(),
+          docRef: 'old-2',
+        );
+        oldStore.transfers.registerBarcode(
+          session: oldStore.session,
+          barcode: 'BC-100',
+          itemId: 'IT-1',
+          at: DateTime(2025, 1, 1).toUtc(),
+        );
+      });
+      await tester.pumpWidget(HesabApp(appState: oldStore));
+      await tester.pump(); // إطارة التحميل.
+      await tester.pumpAndSettle(); // اكتمال الإقلاع فوق المتجر القديم.
+
+      // بيانات المتجر القديم محفوظة حرفياً — لا استبدال ولا تكرار:
+      expect(find.text('صندوق الليرة القديم'), findsOneWidget);
+      expect(find.text('صندوق الدولار القديم'), findsOneWidget);
+      expect(find.text('1234.56'), findsOneWidget); // 123456 بالوحدة المصغرة
+      expect(find.text('99.00'), findsOneWidget); // 9900 بالوحدة المصغرة
+      // ولا نسخة بذرية فوق القديم:
+      expect(find.text('صندوق الليرة'), findsNothing);
+      expect(find.text('صندوق الدولار'), findsNothing);
+      // سعر صرف المتجر القديم لم يُكتب فوقه:
+      expect(oldStore.db.fxRates['USD:SYP'], 9999999999);
+      // مخزون الصنف القديم لم يُضاعف بحذر بذرة (7 وحدات كما كانت):
+      expect(oldStore.items.firstWhere((i) => i.id == 'IT-1').qty, 7);
+      // لم تُزرع أي بذرة جديدة: بطاقة أول تشغيل غائبة، والباركود لم يُكرر.
+      expect(find.textContaining('أول تشغيل: أُنشئ دور مدير'), findsNothing);
+      expect(oldStore.firstRunSeedCreated, isFalse);
+      // الباركود القديم بقي بحديثه الأصلي — لم يُكرره البذر:
+      expect(oldStore.db.itemBarcodes['BC-100'], 'IT-1');
+      expect(find.textContaining('تشخيص الإقلاع'), findsOneWidget);
+      _assertNoLayoutException(tester, 'المتجر القديم (هاتف)');
+    });
+
+    testWidgets('غياب الجلسة: جلسة مدير تُنشأ محلياً واللوحة تُرسم كاملة',
+        (tester) async {
+      _phoneView(tester);
+      // أول تشغيل بلا جلسة مخزّنة إطلاقاً — RbacGuard لا يخفي اللوحة:
+      final noSession = AppState(startWithoutSession: true);
+      expect(noSession.dbStateAr, 'قيد التهيئة');
+      await tester.pumpWidget(HesabApp(appState: noSession));
+      await tester.pump(); // إطارة التحميل الصريحة.
+      await tester.pumpAndSettle();
+
+      // جلسة المدير الافتراضية أُنشئت محلياً داخل خطوة الإقلاع.
+      expect(noSession.firstRunSessionCreated, isTrue);
+      expect(noSession.session.role.ar, 'مدير');
+      expect(noSession.session.userId, 'مالك-النظام');
+      // اللوحة كاملة الرسم — لا حجب محتوى عند غياب الجلسة:
+      expect(find.text('لوحة القيادة 2026'), findsNWidgets(2));
+      expect(find.text('صندوق الليرة'), findsOneWidget);
+      expect(find.text('صندوق الدولار'), findsOneWidget);
+      expect(find.text('5000000.00'), findsOneWidget);
+      // بطاقة أول تشغيل تُوجه المستخدم بما أُنشئ محلياً:
+      expect(find.textContaining('أول تشغيل: أُنشئ دور مدير'), findsOneWidget);
+      expect(find.textContaining('الدور: مدير'), findsWidgets);
+      _assertNoLayoutException(tester, 'غياب الجلسة (هاتف)');
+    });
+
+    testWidgets('الاستثناء غير الملتقط يعرض شاشة حمراء بنصه وStackTrace لا بيضاء',
+        (tester) async {
+      _phoneView(tester);
+      addTearDown(() {
+        kFatalError.value = null;
+        kFatalStack.value = null;
+      });
+
+      await _boot(tester); // اللوحة العادية أولاً.
+      expect(find.byType(FatalErrorScreen), findsNothing);
+
+      // محاكاة استثناء هارب عبر نفس نقطة الالتقاء التي يستدعيها
+      // PlatformDispatcher.onError وrunZonedGuarded معاً.
+      final stack = StackTrace.current;
+      reportFatalError(
+        StateError('عطل قاتل تجريبي غير ملتقط'),
+        stack,
+      );
+      await tester.pump(); // بوابة الخطأ القاتل تعيد البناء.
+
+      // الشاشة الحمراء الكاملة: العنوان ونص الاستثناء وبرموز المكدس.
+      expect(find.byType(FatalErrorScreen), findsOneWidget);
+      expect(find.text('تعذّر تشغيل التطبيق — حدث خطأ غير متوقع'),
+          findsOneWidget);
+      expect(find.text('نص الاستثناء:'), findsOneWidget);
+      expect(find.textContaining('عطل قاتل تجريبي غير ملتقط'), findsOneWidget);
+      expect(find.text('أثر المكدس (StackTrace):'), findsOneWidget);
+      expect(find.textContaining('main'), findsWidgets); // إطارات المكدس ظاهرة
+      _assertNoLayoutException(tester, 'الشاشة الحمراء القاتلة (هاتف)');
+    });
+
+    testWidgets('خطوات الإقلاع مسمّاة ظاهرة أثناء التهيئة قبل اكتمالها',
+        (tester) async {
+      _phoneView(tester);
+      final fresh = AppState();
+      await tester.pumpWidget(HesabApp(appState: fresh));
+      await tester.pump(); // الإطارة الأولى: تحميل صريح بخطوة مسمّاة.
+
+      // أثناء التهيئة: مؤشر دوّار + نص عربي صريح، واسم الخطوة الحية
+      // على كائن الحالة نفسه (يظهر على الشاشة في شريط التشخيص وسطر اللوحة).
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.textContaining('جارٍ تهيئة النظام'), findsOneWidget);
+      expect(fresh.bootStep, isNot('لم تبدأ'));
+
+      await tester.pump();
+      await tester.pumpAndSettle();
+      // بعد الاكتمال: الخطوة النهائية ظاهرة في سطر التشخيص أعلى اللوحة.
+      expect(fresh.bootStep, 'اكتمل التهيئة');
+      expect(fresh.dbStateAr, 'جاهزة');
+      expect(
+          find.textContaining('الخطوة التي ينتظرها التطبيق: اكتمل التهيئة'),
+          findsOneWidget);
+      expect(fresh.firstRunSeedCreated, isTrue);
+      _assertNoLayoutException(tester, 'خطوات الإقلاع (هاتف)');
     });
   });
 }

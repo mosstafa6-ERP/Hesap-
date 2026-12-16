@@ -148,17 +148,21 @@ class _DiagnosticBarState extends State<DiagnosticBar> {
   }
 
   /// لقطة العدادات الحية — آمنة: أي فشل يظهر كعلامة «؟» ولا يُسقط الشريط.
-  (int, int) get _counts {
+  (int, int, int) get _counts {
     try {
-      return (widget.state.registers.length, widget.state.invoices.length);
+      return (
+        widget.state.registers.length,
+        widget.state.items.length,
+        widget.state.invoices.length,
+      );
     } catch (_) {
-      return (-1, -1);
+      return (-1, -1, -1);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final (registersCount, invoicesCount) = _counts;
+    final (registersCount, itemsCount, invoicesCount) = _counts;
     final bootError = widget.state.bootError;
     return Material(
       color: const Color(0xFF0F172A),
@@ -186,7 +190,9 @@ class _DiagnosticBarState extends State<DiagnosticBar> {
                         _chip('الحالة: $_bootStateAr'),
                         _chip('الدور: ${widget.state.session.role.ar}'),
                         _chip('صناديق: ${registersCount < 0 ? "؟" : registersCount}'),
+                        _chip('أصناف: ${itemsCount < 0 ? "؟" : itemsCount}'),
                         _chip('فواتير: ${invoicesCount < 0 ? "؟" : invoicesCount}'),
+                        _chip('الخطوة: ${widget.state.bootStep}'),
                         Icon(
                           _expanded
                               ? Icons.expand_less

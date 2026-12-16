@@ -10,6 +10,7 @@ library;
 import 'package:flutter/material.dart';
 
 import 'app_state.dart';
+import 'boot.dart';
 import 'diagnostics.dart';
 import 'screens/ai_chat_screen.dart';
 import 'screens/cash_registers_screen.dart';
@@ -23,13 +24,9 @@ import 'widgets/app_sidebar.dart';
 /// نقطة كسر الهاتف/السطح المكتب — تحت العتبة: Drawer؛ فوقها: شريط ثابت.
 const double kNarrowBreakpoint = 700;
 
-void main() {
-  // طبقة التشخيص المؤقتة: أي خطأ واجهة يظهر نصّه العربي على الشاشة بدل
-  // الشاشة الرمادية/الفارغة، والشريط التشخيصي في الهيكل يعرض حالة الإقلاع
-  // والدور وعدد البيانات ورقم البناء لحظياً على الجهاز الحقيقي.
-  installDiagnostics();
-  runApp(const HesabApp());
-}
+/// نقطة إقلاع حزمة التطبيق — نفس مسار APK الجذري بالضبط: معالجات الأخطاء
+/// غير الملتقطة أولاً، ثم الشجرة بحالات تحميل/خطأ صريحة.
+Future<void> main() => bootHesabApp();
 
 class HesabApp extends StatelessWidget {
   /// حالة التطبيق المحقونة — للاختبارات؛ null يعني إنشاء حالة حقيقية.
@@ -47,6 +44,9 @@ class HesabApp extends StatelessWidget {
         useMaterial3: true,
         fontFamily: 'Roboto',
       ),
+      // بوابة الخطأ القاتل: أي استثناء غير ملتقط يعرض شاشة حمراء بنص
+      // الاستثناء وStackTrace بدل أي شاشة بيضاء/رمادية في أي وضع بناء.
+      builder: (context, child) => FatalErrorGate(child: child!),
       home: RootShell(appState: appState),
     );
   }

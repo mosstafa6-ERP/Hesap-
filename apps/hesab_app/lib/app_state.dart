@@ -57,9 +57,29 @@ class AppState extends ChangeNotifier {
 
   /// الجلسة الحالية — قابلة للتبديل من القائمة الجانبية (عرض أدوار RBAC).
   ///
-  /// الافتراضي «مدير» منذ لحظة الإنشاء — لا يمنع RbacGuard عرض اللوحة أبداً:
-  /// الحواجز تُقيّم العمليات المالية فقط من طبقة الخدمة، والتنقل مفتوح.
-  UserSession session;
+  /// قد تبدأ فارغة تماماً (أول تشغيل بلا جلسة مخزّنة) — الوصول عبر [session]
+  /// يضمن جلسة مدير افتراضية محلية فوراً، فلا يخفي أي حاجز محتوى اللوحة
+  /// عند غياب الجلسة/الدور إطلاقاً.
+  UserSession? _session;
+
+  /// الجلسة المضمونة — تُنشأ مديراً محلياً عند غيابها ولا ترجع فارغة أبداً.
+  UserSession get session {
+    ensureSession();
+    return _session!;
+  }
+
+  /// ضمان وجود جلسة صالحة — إنشاء دور مدير افتراضي محلي عند غيابها.
+  ///
+  /// هذا هو «إنشاء دور المدير الافتراضي عند أول تشغيل»: لا شاشة دخول على
+  /// هذا المسار، وغياب الجلسة لا يخفي أي محتوى من اللوحة أبداً.
+  void ensureSession() {
+    if (_session != null) return;
+    _session = const UserSession(
+      userId: 'مالك-النظام',
+      role: Role.manager,
+      branchId: 1,
+    );
+  }
 
   AppSection selectedSection = AppSection.dashboard;
 
@@ -69,15 +89,49 @@ class AppState extends ChangeNotifier {
   /// فشل التهيئة — يظهر كرسالة عربية وزر إعادة محاولة بدل شاشة فارغة.
   Object? bootError;
 
+  /// اسم الخطوة التي ينتظرها التطبيق الآن — يظهر في شريط التشخيص وسطر
+  /// تشخيص أعلى اللوحة، فلا بقاء في مسار غير مرئي أبداً.
+  String bootStep = 'لم تبدأ';
+
+  /// حالة مخزن البيانات للعرض — محدثة أثناء خطوات الإقلاع.
+  String get dbStateAr {
+    if (bootError != null) return 'فشل التهيئة';
+    if (!ready) return 'قيد التهيئة';
+    return 'جاهزة';
+  }
+
+  /// أُنشئت الجلسة محلياً في هذا الإقلاع (أول تشغيل بلا جلسة).
+  bool firstRunSessionCreated = false;
+
+  /// زُرعت البيانات الأولية في هذا الإقلاع (أول تشغيل على متجر فارغ).
+  bool firstRunSeedCreated = false;
+
+  /// خطوة يُعطل فيها الإقلاع عمداً للاختبارات — حقن عطل حقيقي داخل مسار
+  /// الإقلاع نفسه (لا محاكاة خارجية): يمر عبر نفس try/catch الذي يعرض
+  /// شاشة الخطأ على الجهاز الحقيقي.
+  @visibleForTesting
+  final String? bootFaultForTest;
+
+  /// بدء الإقلاع بلا جلسة مخزّنة (أول تشغيل بلا جلسة) — الإقلاع يضمن
+  /// جلسة مدير محلية عبر خطوة `session` فلا تُخفى اللوحة أبداً.
+  @visibleForTesting
+  final bool startWithoutSession;
+
   /// تتبع الجلسة داخل البذرة قبل اكتمالها — للسجل والتدقيق فقط.
   bool _initializing = false;
 
-  AppState({Role initialRole = Role.manager})
-      : session = UserSession(
-          userId: 'مالك-النظام',
-          role: initialRole,
-          branchId: 1,
-        ) {
+  AppState({
+    Role initialRole = Role.manager,
+    this.bootFaultForTest,
+    this.startWithoutSession = false,
+  }) {
+    if (!startWithoutSession) {
+      _session = UserSession(
+        userId: 'مالك-النظام',
+        role: initialRole,
+        branchId: 1,
+      );
+    }
     cash = CashRegisterService(db);
     inventory = InventoryService(db);
     sales = SalesService(db, inventory, cash);
@@ -86,20 +140,54 @@ class AppState extends ChangeNotifier {
     agent = AiAgentService(db, cash);
   }
 
-  /// تهيئة التطبيق: بذرة البيانات الأولية داخل معاملة ذرّية.
+  /// تهيئة التطبيق — خطوات إقلاع مسمّاة ينتظرها التطبيق فعلياً.
   ///
-  /// لا تُلقي أبداً: أي فشل يُسجّل في [bootError] وتظل الواجهة قادرة على
-  /// الرسم (رسالة خطأ + إعادة محاولة). آمنة للاستدعاء المتكرر: التهيئة
-  /// الناجحة تُتخطى، والفاشلة يعاد محاولتها عبر [retryBoot].
+  /// الخطوات بالترتيب (كل اسم يظهر على الشاشة أثناء انتظارها):
+  /// 1. `db-open`: فحص مخزن البيانات الحقيقي وقراءة الجداول.
+  /// 2. `session`: ضمان جلسة مدير محلية (تُنشأ افتراضياً عند غيابها —
+  ///    غياب الجلسة لا يمنع رسم اللوحة أبداً).
+  /// 3. `seed`: بذر أول تشغيل على متجر فارغ (الفرع الرئيسي + صناديق
+  ///    العملة الأساسية + أصناف البذرة) — ولا يكرر متجراً قديماً أبداً.
+  ///
+  /// لا تُلقي أبداً: أي فشل يُسجّل في [bootError] مع اسم الخطوة الفاشلة
+  /// وتظل الواجهة قادرة على الرسم (رسالة خطأ + إعادة محاولة). آمنة
+  /// للاستدعاء المتكرر: الناجحة تُتخطى، والفاشلة يعاد محاولتها عبر
+  /// [retryBoot]، والمتزامنة مع إقلاع آخر تُتخطى [_initializing].
   Future<void> initialize() async {
     if (ready || _initializing) return;
     _initializing = true;
     bootError = null;
+    bootStep = 'تهيئة مسار الإقلاع';
     notifyListeners();
     // إطارة غير متزامنة صغيرة تسمح برسم حالة التحميل قبل العمل الثقيل.
     await Future<void>.delayed(Duration.zero);
     try {
-      _seedDemo();
+      await _bootStep('db-open', () {
+        // فحص فتح مخزن البيانات الحقيقي: قراءة فعّالة للجداول الأساسية —
+        // أي فشل وصول هنا يظهر على الشاشة باسم هذه الخطوة تحديداً.
+        db.run('boot-open-db', (db) {
+          final tableCounts = <String, int>{
+            'registers': db.cashRegisters.length,
+            'items': db.items.length,
+            'audit': db.audit.length,
+          };
+          assert(tableCounts.isNotEmpty);
+        });
+      });
+
+      await _bootStep('session', () {
+        // ضمان الجلسة: غيابها لا يخفي اللوحة — جلسة مدير افتراضية محلية.
+        if (_session == null) {
+          firstRunSessionCreated = true;
+          ensureSession();
+        }
+      });
+
+      await _bootStep('seed', () {
+        _seedFirstRun();
+      });
+
+      bootStep = 'اكتمل التهيئة';
       ready = true;
     } catch (error) {
       bootError = error;
@@ -108,6 +196,28 @@ class AppState extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  /// تشغيل خطوة إقلاع واحدة مسمّاة — تحديث العرض قبل الانتظار، وحقن العطل
+  /// الاختباري داخل مسار الإقلاع الحقيقي نفسه (نفس الالتقاط الذي يعرض
+  /// شاشة الخطأ على الجهاز)، وانتظر غير متزامن فعلي لكل خطوة.
+  Future<void> _bootStep(String key, void Function() body) async {
+    bootStep = _bootStepNameAr(key);
+    notifyListeners();
+    // حدّ غير متزامن حقيقي: خطوة الإقلاع تُنتظر فعلياً — لا إطار للوحة قبلها.
+    await Future<void>.delayed(Duration.zero);
+    if (bootFaultForTest == key) {
+      throw StateError('عطل مقصود للاختبار داخل خطوة "${_bootStepNameAr(key)}"');
+    }
+    body();
+  }
+
+  /// الاسم العربي المعروض لكل خطوة إقلاع — يظهر في التشخيص على الجهاز.
+  static String _bootStepNameAr(String key) => switch (key) {
+        'db-open' => 'فتح مخزن البيانات والتحقق من الجداول',
+        'session' => 'ضمان جلسة المدير المحلية',
+        'seed' => 'بذر البيانات الأولية للفرع الرئيسي',
+        _ => key,
+      };
 
   /// إعادة المحاولة بعد فشل تهيئة — يُظهر زرها شاشة الخطأ.
   Future<void> retryBoot() async {
@@ -123,7 +233,7 @@ class AppState extends ChangeNotifier {
   }
 
   void switchRole(Role role) {
-    session = UserSession(
+    _session = UserSession(
       userId: 'مالك-النظام',
       role: role,
       branchId: 1,
@@ -192,67 +302,95 @@ class AppState extends ChangeNotifier {
     return List.unmodifiable(list);
   }
 
-  /// بيانات تجريبية أولية — تُعطى مرة واحدة عند الإقلاع داخل [initialize].
+  /// بذر أول تشغيل — على متجر فارغ حصراً، ولا يكرر متجراً قديماً أبداً.
   ///
-  /// أي فشل هنا لا يقتل التطبيق: يلتقطه [initialize] ويعرضه على الشاشة.
-  void _seedDemo() {
-    db.run('seed-demo', (db) {
+  /// دلالة «الترحيل من متجر سابق»: متجر يحمل بيانات سابقة (صناديق/أصناف/
+  /// باركود/سعر صرف) يُترك كما هو حرفياً — لا استبدال ولا تكرار ولا كتابة
+  /// فوق قيمه، فتحفظ أرصدته القديمة كما قُيّدت. الفحص لكل عنصر على حدة
+  /// مع كشف ما أُنشئ فعلاً في [firstRunSeedCreated] لبطاقة أول تشغيل.
+  void _seedFirstRun() {
+    db.run('seed-first-run', (db) {
       final at = DateTime.now().toUtc();
-      cash.createRegister(
-        session: session,
-        id: 'R-SYP',
-        name: 'صندوق الليرة',
-        currencyCode: 'SYP',
-        openingBalanceMinor: 500000000,
-        branchId: 1,
-        warehouseId: 1,
-        at: at,
-      );
-      cash.createRegister(
-        session: session,
-        id: 'R-USD',
-        name: 'صندوق الدولار',
-        currencyCode: 'USD',
-        openingBalanceMinor: 15000,
-        branchId: 1,
-        warehouseId: 1,
-        at: at,
-      );
-      cash.setExchangeRate(
-        session: session,
-        fromCurrency: 'USD',
-        toCurrency: 'SYP',
-        rateMicro: 14500000000,
-        at: at,
-      );
-      inventory.receive(
-        itemId: 'IT-1',
-        qty: 100,
-        unitCostMinor: 900,
-        currency: 'SYP',
-        branchId: 1,
-        warehouseId: 1,
-        actor: session.userId,
-        at: at,
-        docRef: 'seed-1',
-      );
-      inventory.receive(
-        itemId: 'IT-2',
-        qty: 80,
-        unitCostMinor: 500,
-        currency: 'SYP',
-        branchId: 1,
-        warehouseId: 1,
-        actor: session.userId,
-        at: at,
-        docRef: 'seed-2',
-      );
-      transfers.registerBarcode(
-        session: session,
-        barcode: 'BC-100',
-        itemId: 'IT-1',
-        at: at,
-      );
+      var created = false;
+
+      // الفرع الرئيسي (branchId: 1) وصندوقا العملة الأساسية: ل.س والدولار.
+      if (!db.cashRegisters.containsKey('R-SYP')) {
+        cash.createRegister(
+          session: session,
+          id: 'R-SYP',
+          name: 'صندوق الليرة',
+          currencyCode: 'SYP',
+          openingBalanceMinor: 500000000,
+          branchId: 1,
+          warehouseId: 1,
+          at: at,
+        );
+        created = true;
+      }
+      if (!db.cashRegisters.containsKey('R-USD')) {
+        cash.createRegister(
+          session: session,
+          id: 'R-USD',
+          name: 'صندوق الدولار',
+          currencyCode: 'USD',
+          openingBalanceMinor: 15000,
+          branchId: 1,
+          warehouseId: 1,
+          at: at,
+        );
+        created = true;
+      }
+      // سعر صرف افتراضي فقط إن غاب عن المتجر القديم — لا كتابة فوقه.
+      if (!db.fxRates.containsKey('USD:SYP')) {
+        cash.setExchangeRate(
+          session: session,
+          fromCurrency: 'USD',
+          toCurrency: 'SYP',
+          rateMicro: 14500000000,
+          at: at,
+        );
+        created = true;
+      }
+      // أصناف البذرة — لا تُلمس إن وُجدت في المتجر القديم.
+      if (!db.items.containsKey('IT-1')) {
+        inventory.receive(
+          itemId: 'IT-1',
+          qty: 100,
+          unitCostMinor: 900,
+          currency: 'SYP',
+          branchId: 1,
+          warehouseId: 1,
+          actor: session.userId,
+          at: at,
+          docRef: 'seed-1',
+        );
+        created = true;
+      }
+      if (!db.items.containsKey('IT-2')) {
+        inventory.receive(
+          itemId: 'IT-2',
+          qty: 80,
+          unitCostMinor: 500,
+          currency: 'SYP',
+          branchId: 1,
+          warehouseId: 1,
+          actor: session.userId,
+          at: at,
+          docRef: 'seed-2',
+        );
+        created = true;
+      }
+      if (!db.itemBarcodes.containsKey('BC-100')) {
+        transfers.registerBarcode(
+          session: session,
+          barcode: 'BC-100',
+          itemId: 'IT-1',
+          at: at,
+        );
+        created = true;
+      }
+
+      firstRunSeedCreated = created;
     });
   }
 }
