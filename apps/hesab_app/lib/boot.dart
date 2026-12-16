@@ -12,9 +12,10 @@
 /// 3. [FatalErrorGate]: بوابة داخل شجرة الواجهة عبر `MaterialApp.builder`
 ///    تُبدّل كامل الشاشة باللوحة الحمراء لحظة تسجيل خطأ قاتل.
 ///
-/// كذلك [bootHesabApp] ينتظر اكتمال تهيئة البيانات والجلسة (خطوات مسمّاة
-/// في [AppState.initialize]) قبل أن ترسم اللوحة محتواها — أثناءه يظهر مؤشر
-/// تحميل صريح، وعند الفشل رسالة عربية مع إعادة محاولة.
+/// كذلك [bootHesabApp] يرسم **أول إطار بدائي** لا يعتمد على أي شيء («تشخيص:
+/// بدأ الإقلاع») قبل أي انتظار، ثم ينتظر اكتمال تهيئة البيانات والجلسة
+/// (خطوات مسمّاة في [AppState.initialize]) قبل تركيب التطبيق الحقيقي —
+/// أثناءه يظهر مؤشر تحميل صريح، وعند الفشل رسالة عربية مع إعادة محاولة.
 library;
 
 import 'dart:async';
@@ -46,9 +47,13 @@ void reportFatalError(Object error, StackTrace stack) {
 /// 2. `runZonedGuarded` يغلف التهيئة والتشغيل معاً.
 /// 3. `WidgetsFlutterBinding.ensureInitialized` قبل أي واجهة.
 /// 4. تركيب طبقة التشخيص (FlutterError.onError + ErrorWidget.builder).
-/// 5. `runApp` بأول إطار من حالة التحميل الصريحة — لا فراغ أبداً.
+/// 5. `runApp` بأول إطار **بدائي** [PrimitiveBootScreen] — بلا MaterialApp
+///    ولا حالة ولا بيانات ولا شرط ولا انتظار قبله؛ إن ظهر نصه على الهاتف
+///    فمحرك العرض وrunApp يعملان قطعاً.
 /// 6. `await initialize()` — التهيئة والجلسة والبذرة مُنتظَرة فعلياً؛
-///    أول إطار للوحة لا يُرسم قبل اكتمالها.
+///    فشلها لا يجمّد الإطار البدائي: يُسجَّل قاتلاً ثم يُركَّب التطبيق
+///    الحقيقي الذي يعرض شاشة الخطأ العربية مع إعادة المحاولة.
+/// 7. `runApp` ثانٍ يركّب التطبيق الحقيقي فوق الحالة المكتملة.
 Future<void> bootHesabApp() async {
   // الطبقة 1: أي استثناء هارب على المنصة يعرض الشاشة الحمراء فوراً.
   // إعادة التركيب المتكررة آمنة — نفس الدالة تُعين ولا تُكدِّس.
@@ -64,16 +69,77 @@ Future<void> bootHesabApp() async {
     // الحالة الحقيقية فوق مخزن البيانات الفعلي للتطبيق — لا Mocks.
     final AppState state = AppState();
 
-    // الإطار الأول: شاشة تحميل صريحة داخل بوابات RootShell الصريحة.
-    runApp(HesabApp(appState: state));
+    // الإطار الأول البدائي فوراً وبلا أي شرط أو انتظار قبله: لا يعتمد
+    // إلا على المحرك نفسه. إن ظهر نصه على الهاتف فالمحرك وrunApp يعملان
+    // والعطل إن وُجد في التهيئة بعدهما؛ وإن لم يظهر إطلاقاً (شاشة بيضاء
+    // صرفة) فالعطل في المحرك/نقطة الدخول لا في منطق Dart إطلاقاً.
+    runApp(const PrimitiveBootScreen());
 
-    // انتظار التهيئة الفعلي: خطوات مسمّاة (مخزن → جلسة → بذر) — أول إطار
-    // للوحة لا يُرسم قبل اكتمالها. الفشل يعرض رسالة عربية + إعادة محاولة.
-    await state.initialize();
+    // انتظار التهيئة الفعلي: خطوات مسمّاة (مخزن → جلسة → بذر). الفشل
+    // يُسجَّل قاتلاً ثم يُركَّب التطبيق الحقيقي على أي حال — حالة bootError
+    // تعرض شاشة الخطأ العربية مع زر إعادة المحاولة عبر نفس مساراتها.
+    try {
+      await state.initialize();
+    } catch (error, stack) {
+      reportFatalError(error, stack);
+    }
+
+    // التطبيق الحقيقي فوق الحالة: جاهز → اللوحة الكاملة؛ فاشل → شاشة
+    // الخطأ مع إعادة المحاولة؛ أي استثناء قاتل لاحق → الشاشة الحمراء
+    // عبر FatalErrorGate داخل بوابات التطبيق نفسها.
+    runApp(HesabApp(appState: state));
   }, (Object error, StackTrace stack) {
     // الطبقة 2: ما هرب من النطاق يعرض الشاشة الحمراء نفسها.
     reportFatalError(error, stack);
   });
+}
+
+/// أول إطار بدائي على الإطلاق — لا يعتمد على أي شيء في التطبيق كله.
+///
+/// Scaffold ونص ثابت فقط: بلا MaterialApp ولا Theme ولا AppState ولا
+/// قاعدة بيانات ولا أي حالة. وظيفته التشخيصية الحاسمة على الجهاز الحقيقي:
+/// إن ظهر «تشخيص: بدأ الإقلاع» فمحرك العرض وrunApp يعملان والعطل إن وُجد
+/// في التهيئة بعدهما؛ وإن لم يظهر إطلاقاً (شاشة بيضاء صرفة) فالعطل في
+/// محرك الرسم (Impeller/Vulkan) أو نقطة الدخول لا في منطق Dart — وهذا
+/// يميز الحالتين بدقة من أول نظرة على الهاتف.
+class PrimitiveBootScreen extends StatelessWidget {
+  const PrimitiveBootScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: const Color(0xFF0F172A),
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: const [
+              Icon(
+                Icons.power_settings_new,
+                color: Color(0xFF7DD3FC),
+                size: 40,
+              ),
+              SizedBox(height: 12),
+              Text(
+                'تشخيص: بدأ الإقلاع',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              SizedBox(height: 6),
+              Text(
+                'محرك العرض يعمل — تُركَّب الواجهة الكاملة بعد لحظات…',
+                style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// بوابة الخطأ القاتل داخل الشجرة — تلفّ كل ما يرسمه `MaterialApp`.

@@ -30,6 +30,14 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- تعطيل Impeller مؤقتاً (v6.0.4+52): على أندرويد 14/15 وبعض أجهزة
+             MediaTek/PowerVR يفشل محرك Impeller (Vulkan) في تقديم أول إطار
+             فتظهر شاشة بيضاء كاملة رغم نجاح البناء وسلامة منطق Dart كله —
+             العودة لمحرك Skia المجرَّب تجعل الواجهة تُرسم فعلاً على هذه
+             الأجهزة. يُعاد تمكينه فقط بعد تأكيد ظهور الإطارات على الجهاز. -->
+        <meta-data
+            android:name="io.flutter.embedding.android.EnableImpeller"
+            android:value="false" />
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and
