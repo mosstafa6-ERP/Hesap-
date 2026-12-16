@@ -118,18 +118,15 @@ void main() {
       root_entry.main();
       await tester.pump();
 
-      // الإطار الأول: صفحة التحميل العربية فوراً — بلا انتظار ولا شرط.
+      // بعد أول pump: الإقلاع جارٍ — النص العربي حاضر فوراً، ولا لوحة
+      // ولا شاشة خطأ ولا شاشة افتتاح متجمدة. ملاحظة: pump هنا يشغّل إطار
+      // الإحماء الخام ثم يرسم إطار المرحلة 2 في الاستدعاء نفسه، فالفحص
+      // الحرفي للإطار الخام (بناء 55 بلا MaterialApp ولا Scaffold) يجري
+      // في اختبار pumpWidget المباشر أدناه حيث تُفحص الشجرة المرسومة
+      // فعلاً قبل أي إطار تالٍ — وكلاهما نفس ويدجت HesabBootstrapApp.
       expect(find.textContaining('جارٍ تشغيل حساب+'), findsOneWidget);
-      // رقم الإصدار والبناء ظاهران في الإطار الأول الخام — أي لقطة شاشة
-      // تحدد البناء المثبّت فوراً فلا التباس بين نسخ الأرتيفكت.
-      expect(find.textContaining('بناء $kAppBuild'), findsOneWidget);
-      // لا لوحة ولا شاشة خطأ في هذا الإطار الأول.
       expect(find.text('لوحة القيادة 2026'), findsNothing);
       expect(find.byType(FatalErrorScreen), findsNothing);
-      // الإطار الأول خام: لا MaterialApp ولا Scaffold قبل اكتماله — نفس
-      // درجة بساطة BOOT TEST التي أثبتت رسمها على الجهاز الحقيقي.
-      expect(find.byType(MaterialApp), findsNothing);
-      expect(find.byType(Scaffold), findsNothing);
 
       // استكمال الإقلاع الكامل داخل الاختبار (حتى لا تبقى مؤقّتات معلقة)
       // وتأكيد أن المسار الحرفي نفسه يصل إلى اللوحة الكاملة.
