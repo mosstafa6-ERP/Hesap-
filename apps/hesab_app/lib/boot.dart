@@ -1,24 +1,32 @@
-/// بوابة الإقلاع الجذرية — كل استثناء غير ملتقط يظهر شاشة حمراء لا بيضاء.
+/// الإقلاع الآمن 6.0.6+54 — القاعدة الذهبية: الإطار الأول قبل كل شيء.
 ///
-/// الخلفية الموثقة: على الجهاز الحقيقي ظلّت لوحة القيادة بيضاء تحت شريط
-/// العنوان بينما كل الاختبارات خضراء. أي استثناء غير ملتقط في مسار الإقلاع
-/// (مهام غير متزامنة، مستمعون، مؤقّتات) كان يبتلع بإطار الرسم صامتاً —
-/// هذا الملف يسدّ الباب بالكامل عبر ثلاث طبقات إلزامية:
+/// الدليل الحاسم من الجهاز الحقيقي (أندرويد 13): الشاشة الحمراء البدائية
+/// «BOOT TEST 6.0.5 — OK» ظهرت بنجاح — فالمحرك والـ Manifest و
+/// MainActivity ونقطة الدخول ومسار البناء سليمة قطعاً، والشاشة البيضاء
+/// السابقة سببها كود Dart قبل/أثناء تركيب أول إطار في المسار القديم
+/// (runApp داخل نطاق `runZonedGuarded` مخصص — تعلّق جدولة الجذر قبل
+/// بناء أي إطار). القاعدة الذهبية الجديدة تُلغي هذا المسار كلياً:
 ///
-/// 1. `PlatformDispatcher.instance.onError`: أي استثناء غير متزامن هارب من
-///    التطبيق يُلتقط ويعرض [FatalErrorScreen] الحمراء بنص الاستثناء
-///    وStackTrace الكامل — لا شاشة بيضاء في أي وضع بناء.
-/// 2. `runZonedGuarded`: يغلف نقطة الإقلاع نفسها فيلتقط ما يهرب من النطاق.
-/// 3. [FatalErrorGate]: بوابة داخل شجرة الواجهة عبر `MaterialApp.builder`
-///    تُبدّل كامل الشاشة باللوحة الحمراء لحظة تسجيل خطأ قاتل.
-///
-/// كذلك [bootHesabApp] يرسم **أول إطار بدائي** لا يعتمد على أي شيء («تشخيص:
-/// بدأ الإقلاع») قبل أي انتظار، ثم ينتظر اكتمال تهيئة البيانات والجلسة
-/// (خطوات مسمّاة في [AppState.initialize]) قبل تركيب التطبيق الحقيقي —
-/// أثناءه يظهر مؤشر تحميل صريح، وعند الفشل رسالة عربية مع إعادة محاولة.
+/// 1. main() متزامن من سطرين: `ensureInitialized` ثم `runApp(
+///    HesabBootstrapApp())` فوراً — نفس مسار BOOT TEST الناجح حرفياً
+///    (النطاق الجذري، بلا runZonedGuarded حول الإطار الأول).
+/// 2. [HesabBootstrapApp] يرسم في الإطار الأول MaterialApp بصفحة تحميل
+///    عربية بسيطة — لا AppState ولا بيانات ولا انتظار قبل هذا الإطار.
+/// 3. كل التهيئة تتم في `initState` بعد أول إطار حصراً عبر
+///    `addPostFrameCallback`: تركيب معالجات الأخطاء
+///    (PlatformDispatcher.onError + FlutterError.onError)، ثم
+///    installDiagnostics، ثم AppState، ثم `await state.initialize()` —
+///    كل خطوة داخل try/catch خاص بها.
+/// 4. النجاح → `setState` لعرض [RootShell] فوق الحالة المكتملة. أي
+///    استثناء في أي خطوة → `setState` لعرض [FatalErrorScreen] الحمراء
+///    بنص الاستثناء وStackTrace — لا تعتمد على runApp ثانية ولا على
+///    ValueNotifier لتوصيل خطأ الإقلاع نفسه (الشجرة موجودة فالـ setState
+///    كافٍ ومضمون)، فلا شاشة بيضاء في أي مسار مهما فشل.
+/// 5. بوابة [FatalErrorGate] داخل `MaterialApp.builder` تلتقط أي خطأ
+///    قاتل لاحق (بعد الإقلاع) عبر مُسجّلات [kFatalError] — الشجرة
+///    موجودة منذ الإطار الأول فهذا الاستخدام مشروع ومضمون.
 library;
 
-import 'dart:async';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/foundation.dart';
@@ -26,99 +34,150 @@ import 'package:flutter/material.dart';
 
 import 'app_state.dart';
 import 'diagnostics.dart';
-import 'main.dart' show HesabApp;
+import 'main.dart' show RootShell, buildHesabMaterialApp;
 
-/// آخر خطأ قاتل غير ملتقط — يشغّل [FatalErrorGate].
+/// آخر خطأ قاتل غير ملتقط — يشغّل [FatalErrorGate] بعد وجود الشجرة.
 final ValueNotifier<Object?> kFatalError = ValueNotifier<Object?>(null);
 
 /// تتبّع الاستثناء القاتل الأخير — يُعرض كاملاً في [FatalErrorScreen].
 final ValueNotifier<StackTrace?> kFatalStack = ValueNotifier<StackTrace?>(null);
 
-/// تسجيل خطأ قاتل — نقطة التقاء المعالجين الثلاثة كلهم.
+/// تسجيل خطأ قاتل — نقطة التقاء المعالجات كلها.
 void reportFatalError(Object error, StackTrace stack) {
   kFatalError.value = error;
   kFatalStack.value = stack;
 }
 
-/// نقطة الإقلاع الوحيدة للتطبيق — يفوق APK الهاتف والاختبار الجذري.
+/// نص صفحة التحميل العربية الأولى — ثابت للاختبارات.
+const String kBootLoadingText = 'جارٍ تشغيل حساب+';
+
+/// نقطة الإقلاع الآمنة الوحيدة للتطبيق — يركّبها main الجذري وmain حزمة
+/// التطبيق مباشرة بعد `ensureInitialized`.
 ///
-/// الترتيب حرفياً (6.0.5+53 — لا شاشة بيضاء أبداً):
-/// 1. معالج `PlatformDispatcher.instance.onError` — قبل أي شيء آخر.
-/// 2. `runZonedGuarded` يغلف التهيئة والتشغيل معاً.
-/// 3. `WidgetsFlutterBinding.ensureInitialized` قبل أي واجهة.
-/// 4. `runApp` بأول إطار بدائي [PrimitiveBootScreen] **قبل أي تهيئة**
-///    — بلا MaterialApp ولا حالة ولا بيانات ولا شرط ولا انتظار قبله؛
-///    إن ظهر نصه على الهاتف فمحرك العرض وrunApp يعملان قطعاً.
-/// 5. try/catch يلف كل خطوات التهيئة (installDiagnostics، AppState،
-///    `await state.initialize()`) — وعند أي خطأ يُعرض عبر `runApp`
-///    مباشرة شاشة حمراء كاملة [FatalErrorScreen] بنص الخطأ وStackTrace
-///    (بلا اعتماد على ValueNotifier قبل وجود شجرة واجهة).
-/// 6. `runApp` ثانٍ يركّب التطبيق الحقيقي فوق الحالة المكتملة — التهيئة
-///    الوحيدة تجري هنا، وRootShell لا يستدعي initialize مرة ثانية.
-Future<void> bootHesabApp() async {
-  // الطبقة 1: أي استثناء هارب على المنصة يعرض الشاشة الحمراء فوراً.
-  // إعادة التركيب المتكررة آمنة — نفس الدالة تُعين ولا تُكدِّس.
-  PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
-    reportFatalError(error, stack);
-    return true; // تمت المعالجة والعرض — لا شاشة بيضاء بعد الآن.
-  };
+/// الإطار الأول: صفحة تحميل عربية عبر [buildHesabMaterialApp] — بلا
+/// AppState ولا بيانات ولا انتظار. البدء الفعلي للتهيئة يجرى بعد أول
+/// إطار مكتمل (addPostFrameCallback) حتى لا يؤخر أي عمل الإطار الأول.
+class HesabBootstrapApp extends StatefulWidget {
+  /// حالة محقونة من الخارج (الاختبارات) — أو إنشاء حالة حقيقية.
+  final AppState? appState;
 
-  runZonedGuarded(() async {
-    WidgetsFlutterBinding.ensureInitialized();
+  const HesabBootstrapApp({super.key, this.appState});
 
-    // الإطار الأول البدائي فوراً وقبل أي تهيئة وبلا أي شرط أو انتظار
-    // قبله: لا يعتمد إلا على المحرك نفسه. إن ظهر نصه على الهاتف فالمحرك
-    // وrunApp يعملان والعطل إن وُجد في التهيئة بعدهما؛ وإن لم يظهر إطلاقاً
-    // (شاشة بيضاء صرفة) فالعطل في المحرك/نقطة الدخول لا في منطق Dart.
-    runApp(const PrimitiveBootScreen());
-
-    try {
-      // كل خطوات التهيئة داخل try/catch واحد — أي فشل فيها يعرض عبر
-      // runApp مباشرة الشاشة الحمراء الكاملة بنص الاستثناء وStackTrace.
-      installDiagnostics();
-
-      // الحالة الحقيقية فوق مخزن البيانات الفعلي للتطبيق — لا Mocks.
-      final AppState state = AppState();
-
-      // انتظار التهيئة الفعلي: خطوات مسمّاة (مخزن → جلسة → بذر). هذه
-      // هي التهيئة الوحيدة في التطبيق كله — RootShell لا يكررها.
-      await state.initialize();
-
-      // التطبيق الحقيقي فوق الحالة: جاهز → اللوحة الكاملة؛ فاشل → شاشة
-      // الخطأ العربية مع إعادة المحاولة؛ أي استثناء قاتل لاحق → الشاشة
-      // الحمراء عبر FatalErrorGate داخل بوابات التطبيق نفسها.
-      runApp(HesabApp(appState: state));
-    } catch (error, stack) {
-      // شاشة حمراء كاملة عبر runApp مباشرة — لا اعتماد على ValueNotifier
-      // قبل وجود شجرة واجهة، ولا شاشة بيضاء في أي حال.
-      runApp(FatalErrorScreen(error: error, stackTrace: stack));
-    }
-  }, (Object error, StackTrace stack) {
-    // الطبقة 2: ما هرب من النطاق يُسجَّل قاتلاً — وبما أن أول runApp
-    // يجري قبل أي تهيئة فالشجرة موجودة غالباً وFatalErrorGate يعرض
-    // الشاشة الحمراء عبر المُسجِّلات. وللأمان قبل وجود أي شجرة أيضاً
-    // يُحاول تركيب الشاشة الحمراء مباشرة عبر runApp (لا يضر إن كانت
-    // الشجرة موجودة — نفس النتيجة بصرياً).
-    reportFatalError(error, stack);
-    try {
-      runApp(FatalErrorScreen(error: error, stackTrace: stack));
-    } catch (_) {
-      // لا binding بعد أو runApp ممنوع في هذا السياق — التسجيل أعلاه
-      // يكفي لأن الشجرة إن وُجدت تعرض الخطأ عبر FatalErrorGate.
-    }
-  });
+  @override
+  State<HesabBootstrapApp> createState() => _HesabBootstrapAppState();
 }
 
-/// أول إطار بدائي على الإطلاق — لا يعتمد على أي شيء في التطبيق كله.
+class _HesabBootstrapAppState extends State<HesabBootstrapApp> {
+  /// استثناء خطوة إقلاع — يعرض [FatalErrorScreen] عند عدم تساويه null.
+  Object? _bootError;
+
+  /// أثر مكدس استثناء الإقلاع — يُعرض كاملاً في الشاشة الحمراء.
+  StackTrace? _bootStack;
+
+  /// الحالة التي بُنيت خلال الإقلاع — تُمرَّر إلى RootShell عند النجاح.
+  AppState? _state;
+
+  /// اكتمل الإقلاع بنجاح — الشاشة الرئيسية [RootShell].
+  bool _booted = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // التقاط أخطاء الواجهة فوراً (بعد وجود الشجرة — main ركّبنا قبل هذا
+    // الصف): آمن داخل الاختبارات لأنه لا يلمس ErrorWidget.builder.
+    installErrorCapture();
+    // الطبقة 1: أي استثناء هارب على المنصة يعرض الشاشة الحمراء فوراً.
+    // إعادة التعيين آمنة — نفس الدالة تُعين ولا تُكدِّس طبقات.
+    PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
+      _reportFatal(error, stack);
+      return true; // تمت المعالجة والعرض — لا شاشة بيضاء أبداً.
+    };
+    // التهيئة بعد أول إطار مكتمل حصراً: الإطار الأول (صفحة التحميل)
+    // يُرسم ويُقدَّم للشاشة قبل أي عمل فعلي مهما كان.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _runBootSteps());
+  }
+
+  /// تسجيل خطأ قاتل عبر الشجرة الموجودة — setState إن كان الهيكل حياً،
+  /// والمُسجِّلات [kFatalError] دائماً (بوابة FatalErrorGate تلتقطها).
+  void _reportFatal(Object error, StackTrace stack) {
+    reportFatalError(error, stack);
+    if (mounted) {
+      setState(() {
+        _bootError = error;
+        _bootStack = stack;
+      });
+    }
+  }
+
+  /// خطوات الإقلاع الفعلية — بعد أول إطار، كل خطوة في try/catch خاص.
+  Future<void> _runBootSteps() async {
+    try {
+      // الطبقة 2: التشخيص الكامل (يشمل استبدال ErrorWidget.builder
+      // بلوحة الخطأ العربية — فلا شاشة رمادية/فارغة في أي وضع بناء).
+      installDiagnostics();
+    } catch (error, stack) {
+      _reportFatal(error, stack);
+      return;
+    }
+
+    try {
+      // الحالة الحقيقية فوق مخزن البيانات الفعلي — المنشئ يربط الخدمات
+      // فقط ولا يرمي أبداً، والالتقاط هنا ضمانة إن تغيّر ذلك مستقبلاً.
+      _state = widget.appState ?? AppState();
+    } catch (error, stack) {
+      _reportFatal(error, stack);
+      return;
+    }
+
+    try {
+      // انتظار التهيئة الفعلي (خطوات مسمّاة: مخزن → جلسة → بذر). هذه
+      // هي التهيئة الوحيدة في التطبيق كله — RootShell لا يكررها، و
+      // initialize نفسها idempotent فلا تُنفَّذ مرتين ولو استُدعيت مجدداً.
+      await _state!.initialize();
+    } catch (error, stack) {
+      _reportFatal(error, stack);
+      return;
+    }
+
+    // initialize تلتقط أخطاءها الداخلية في bootError ولا تُلقي — الفشل
+    // الداخلي يُعرض بنفس الشاشة الحمراء الكاملة بنصه وأثره.
+    final Object? internalError = _state!.bootError;
+    if (internalError != null) {
+      _reportFatal(internalError, _state!.bootErrorStack ?? StackTrace.empty);
+      return;
+    }
+
+    if (mounted) {
+      setState(() => _booted = true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return buildHesabMaterialApp(_home);
+  }
+
+  /// الشاشة الحالية: نجاح → الهيكل؛ خطأ → الشاشة الحمراء الكاملة؛
+  /// ما دام الإقلاع جارياً → صفحة التحميل العربية (الإطار الأول).
+  Widget get _home {
+    if (_booted) {
+      return RootShell(appState: _state);
+    }
+    final Object? error = _bootError;
+    if (error != null) {
+      return FatalErrorScreen(error: error, stackTrace: _bootStack);
+    }
+    return const BootstrapLoadingPage();
+  }
+}
+
+/// صفحة التحميل العربية الأولى — الإطار الأول المضمون على كل الجهازات.
 ///
-/// Scaffold ونص ثابت فقط: بلا MaterialApp ولا Theme ولا AppState ولا
-/// قاعدة بيانات ولا أي حالة. وظيفته التشخيصية الحاسمة على الجهاز الحقيقي:
-/// إن ظهر «تشخيص: بدأ الإقلاع» فمحرك العرض وrunApp يعملان والعطل إن وُجد
-/// في التهيئة بعدهما؛ وإن لم يظهر إطلاقاً (شاشة بيضاء صرفة) فالعطل في
-/// محرك الرسم (Impeller/Vulkan) أو نقطة الدخول لا في منطق Dart — وهذا
-/// يميز الحالتين بدقة من أول نظرة على الهاتف.
-class PrimitiveBootScreen extends StatelessWidget {
-  const PrimitiveBootScreen({super.key});
+/// Scaffold ونص ثابت ومؤشر دوّار فقط: لا AppState ولا بيانات ولا أي
+/// اعتماد آخر — نفس درجة البساطة التي أثبتت عملها على الجهاز الحقيقي
+/// في اختبار الإقلاع البدائي.
+class BootstrapLoadingPage extends StatelessWidget {
+  const BootstrapLoadingPage({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -131,23 +190,32 @@ class PrimitiveBootScreen extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: const [
               Icon(
-                Icons.power_settings_new,
+                Icons.account_balance_wallet,
                 color: Color(0xFF7DD3FC),
-                size: 40,
+                size: 44,
               ),
-              SizedBox(height: 12),
+              SizedBox(height: 16),
               Text(
-                'تشخيص: بدأ الإقلاع',
+                kBootLoadingText,
                 style: TextStyle(
                   color: Colors.white,
-                  fontSize: 18,
+                  fontSize: 20,
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              SizedBox(height: 6),
+              SizedBox(height: 8),
               Text(
-                'محرك العرض يعمل — تُركَّب الواجهة الكاملة بعد لحظات…',
+                'يُهيّأ المخزن والجلسة والبذرة الأولى…',
                 style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+              ),
+              SizedBox(height: 24),
+              SizedBox(
+                width: 28,
+                height: 28,
+                child: CircularProgressIndicator(
+                  color: Color(0xFF7DD3FC),
+                  strokeWidth: 2.5,
+                ),
               ),
             ],
           ),
@@ -178,7 +246,7 @@ class FatalErrorGate extends StatelessWidget {
   }
 }
 
-/// الشاشة الحمراء الكاملة — بديل أي شاشة بيضاء/رمادية عند خطأ غير ملتقط.
+/// الشاشة الحمراء الكاملة — بديل أي شاشة بيضاء/رمادية عند أي خطأ.
 ///
 /// تعرض نص الاستثناء وStackTrace كاملين قابلين للتمرير والتحديد، في أي
 /// وضع بناء (debug/profile/release) — المستخدم يصوّرها ويُرسلها للمطوّر.

@@ -89,6 +89,9 @@ class AppState extends ChangeNotifier {
   /// فشل التهيئة — يظهر كرسالة عربية وزر إعادة محاولة بدل شاشة فارغة.
   Object? bootError;
 
+  /// أثر مكدس فشل التهيئة — يُعرض كاملاً في الشاشة الحمراء عند فشل الإقلاع.
+  StackTrace? bootErrorStack;
+
   /// اسم الخطوة التي ينتظرها التطبيق الآن — يظهر في شريط التشخيص وسطر
   /// تشخيص أعلى اللوحة، فلا بقاء في مسار غير مرئي أبداً.
   String bootStep = 'لم تبدأ';
@@ -157,6 +160,7 @@ class AppState extends ChangeNotifier {
     if (ready || _initializing) return;
     _initializing = true;
     bootError = null;
+    bootErrorStack = null;
     bootStep = 'تهيئة مسار الإقلاع';
     notifyListeners();
     // إطارة غير متزامنة صغيرة تسمح برسم حالة التحميل قبل العمل الثقيل.
@@ -189,8 +193,9 @@ class AppState extends ChangeNotifier {
 
       bootStep = 'اكتمل التهيئة';
       ready = true;
-    } catch (error) {
+    } catch (error, stackTrace) {
       bootError = error;
+      bootErrorStack = stackTrace;
     } finally {
       _initializing = false;
       notifyListeners();
@@ -223,6 +228,7 @@ class AppState extends ChangeNotifier {
   Future<void> retryBoot() async {
     ready = false;
     bootError = null;
+    bootErrorStack = null;
     notifyListeners();
     await initialize();
   }

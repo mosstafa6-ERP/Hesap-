@@ -1,25 +1,24 @@
 /// بوابة الاختبارات ضد عودة الشاشة البيضاء الصرفة على الهاتف.
 ///
-/// الشاشة البيضاء الكاملة (بلا شريط عنوان ولا DiagnosticBar ولا شاشة خطأ)
-/// تعني أن شجرة التطبيق بأكملها لم تُرسم: إما أن `runApp` لم يُنفَّذ أو أن
-/// محرك العرض فشل في تقديم الإطار الأول. الجولة 6.0.5+53 تجربة عزل حاسمة
-/// (Bare-Metal Boot Test): main() الجذري متزامن بسيط جداً يرسم شاشة حمراء
-/// بنص «BOOT TEST 6.0.5 — OK» بلا أي اعتماد. هذه الملف يقفل الأبواب كلها:
+/// الدليل الحاسم من أندرويد 13: الشاشة الحمراء البدائية «BOOT TEST
+/// 6.0.5 — OK» ظهرت بنجاح — المحرك والـ Manifest وMainActivity ومسار
+/// البناء سليمة قطعاً، والسبب كان كود Dart قبل/أثناء تركيب أول إطار في
+/// المسار القديم. القاعدة الذهبية 6.0.6+54 تقفل الأبواب كلها:
 ///
-/// 1. **نقطة الدخول البدائية حرفياً:** main() الجذري وmain حزمة التطبيق
-///    يستدعيان `runApp` مباشرة بعد `ensureInitialized` بلا شرط ولا انتظار
-///    ولا عودة ولا أي اعتماد على AppState/bootHesabApp.
-/// 2. **مسار البناء الوحيد:** الـ APK يبني من الجذر حصراً
-///    (`flutter { source = "../.." }`) والـ workflow يعمل من الجذر بلا
-///    working-directory ولا cd إلى apps — فالإصلاح يصل إلى الهاتف فعلاً.
-/// 3. **تعطيل Impeller:** الـ AndroidManifest يحمل `EnableImpeller=false`
-///    إلزامياً — عودة العلامة تعيد عطل الشاشة البيضاء.
-/// 4. **تحصين الإقلاع الحقيقي:** bootHesabApp يركّب الإطار البدائي قبل أي
-///    تهيئة، ويلف كل خطوات التهيئة في try/catch يعرض الشاشة الحمراء عبر
-///    runApp مباشرة، والتهيئة الوحيدة عنده (لا initialize مزدوج).
-/// 5. **اختبار واجهة للإقلاع البدائي نفسه:** استدعاء main() الحرفي (نفس ما
-///    ينفذه APK الهاتف) يؤكد ظهور نص BOOT TEST 6.0.5 — OK وشاشة حمراء
-///    بلا أي استثناء.
+/// 1. **main من سطرين:** الجذر وحزمة التطبيق: `ensureInitialized` ثم
+///    `runApp(HesabBootstrapApp())` فوراً — النطاق الجذري نفسه الذي نجح
+///    في BOOT TEST، بلا runZonedGuarded حول الإطار الأول ولا انتظار ولا
+///    شرط ولا عودة ولا اعتماد على AppState/bootHesabApp قبل runApp.
+/// 2. **HesabBootstrapApp:** الإطار الأول صفحة تحميل عربية، والتهيئة
+///    كلها بعد أول إطار (addPostFrameCallback) داخل try/catch لكل خطوة،
+///    وأي فشل يعرض FatalErrorScreen الحمراء بنص الاستثناء وStackTrace
+///    عبر setState (الشجرة موجودة) — لا runApp ثانية ولا ValueNotifier
+///    لتوصيل خطأ الإقلاع.
+/// 3. **مسار البناء الوحيد:** الـ APK يبني من الجذر حصراً والـ workflow
+///    من الجذر بلا working-directory ولا cd إلى apps.
+/// 4. **تعطيل Impeller:** EnableImpeller=false في الـ Manifest إلزامياً.
+/// 5. **التهيئة الوحيدة:** RootShell لا يستدعي initialize، وinitialize
+///    idempotent — استدعاء مزدوج غير ممكن ومؤكَّد بالاختبار.
 library;
 
 import 'dart:io';
@@ -28,8 +27,10 @@ import 'dart:ui' show PlatformDispatcher;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hesab/main.dart' as root_entry;
+import 'package:hesab_app/app_state.dart';
 import 'package:hesab_app/boot.dart';
 import 'package:hesab_app/diagnostics.dart';
+import 'package:hesab_app/version.dart' show kAppBuild;
 
 /// منفذ الاختبار الهاتفي — 360×800 منطقية حرفياً كما طُلب.
 void _phoneView(WidgetTester tester) {
@@ -38,13 +39,19 @@ void _phoneView(WidgetTester tester) {
   addTearDown(tester.view.reset);
 }
 
-/// نص اختبار الإقلاع البدائي — يجب أن يطابق نص main() حرفياً.
-const String kBootTestText = 'BOOT TEST 6.0.5 — OK';
+/// يزيل التعليقات التوثيقية من نص الكود حتى لا يطارد الفحص شرحاً.
+String _codeOnly(String src) => src
+    .split('\n')
+    .map((line) => line.contains('//')
+        ? line.substring(0, line.indexOf('//'))
+        : line)
+    .join('\n');
 
 void main() {
-  group('بوابة الإقلاع البدائي — main() يرسم شاشة حمراء بلا أي اعتماد', () {
-    test('main() الجذري بدائي متزامن: runApp مباشرة بلا شرط ولا انتظار '
-        'ولا عودة ولا اعتماد على الإقلاع الحقيقي', () {
+  group('بوابة القاعدة الذهبية — main() من سطرين يرسم الإطار الأول فوراً',
+      () {
+    test('main() الجذري: ensureInitialized ثم runApp(HesabBootstrapApp) '
+        'بلا شرط ولا انتظار ولا عودة ولا اعتماد قبل الرسم', () {
       final src = File('lib/main.dart').readAsStringSync();
       final bodyStart = src.indexOf('void main()');
       expect(bodyStart, greaterThan(0),
@@ -63,62 +70,86 @@ void main() {
           reason: 'لا انتظار يؤجّل الرسم قبل runApp');
       expect(beforeRunApp.contains('return'), isFalse,
           reason: 'لا عودة مبكرة تلغي الرسم');
-      // لا اعتماد إطلاقاً على الإقلاع الحقيقي أو الحالة — عزل كامل.
-      // الفحص على جسم main() حصراً (بعد إزالة التعليقات التوثيقية التي
-      // قد تذكر الأسماء شرحاً) لا على الملف كله.
-      final codeBody = body
-          .split('\n')
-          .map((line) => line.contains('//')
-              ? line.substring(0, line.indexOf('//'))
-              : line)
-          .join('\n');
-      expect(codeBody.contains('bootRootApp'), isFalse,
-          reason: 'نقطة الإقلاع البدائية لا تستدعي bootRootApp');
-      expect(codeBody.contains('bootHesabApp'), isFalse,
-          reason: 'نقطة الإقلاع البدائية لا تستدعي bootHesabApp');
+      final codeBody = _codeOnly(body);
+      expect(codeBody.contains('HesabBootstrapApp'), isTrue,
+          reason: 'الإطار الأول هو الإقلاع الآمن HesabBootstrapApp');
       expect(codeBody.contains('AppState'), isFalse,
-          reason: 'نقطة الإقلاع البدائية لا تعتمد على AppState');
-      expect(src.contains(kBootTestText), isTrue,
-          reason: 'نص BOOT TEST حرفياً في main الجذري الذي يبنيه CI');
+          reason: 'نقطة الدخول لا تعتمد على AppState');
+      expect(codeBody.contains('runZonedGuarded'), isFalse,
+          reason: 'لا نطاق مخصص حول الإطار الأول — النطاق الجذري نفسه '
+              'الذي نجح في BOOT TEST على الجهاز الحقيقي');
     });
 
-    test('main() حزمة التطبيق بدائي مطابق للجذر حرفياً', () {
+    test('main() حزمة التطبيق مطابق للجذر: سطران متزامنان يركّبان '
+        'HesabBootstrapApp فوراً', () {
       final src =
           File('apps/hesab_app/lib/main.dart').readAsStringSync();
       final bodyStart = src.indexOf('void main()');
       expect(bodyStart, greaterThan(0));
       final body = src.substring(bodyStart);
       expect(body.contains('WidgetsFlutterBinding.ensureInitialized'), isTrue);
-      expect(body.indexOf('runApp('), greaterThan(0));
-      expect(body.contains(kBootTestText), isTrue,
-          reason: 'نص BOOT TEST حرفياً في main التطبيق أيضاً');
-      // لا استدعاء للإقلاع الحقيقي من نقطة الدخول — العزل كامل هنا أيضاً.
-      final beforeRunApp = body.substring(0, body.indexOf('runApp('));
-      expect(beforeRunApp.contains('bootHesabApp'), isFalse,
-          reason: 'main التطبيق لا يستدعي bootHesabApp في وضع العزل');
+      final runAppPos = body.indexOf('runApp(');
+      expect(runAppPos, greaterThan(0));
+      final codeBody = _codeOnly(body);
+      expect(
+          codeBody.indexOf('HesabBootstrapApp', runAppPos), greaterThan(0),
+          reason: 'runApp(HesabBootstrapApp) في نقطة دخول الحزمة أيضاً');
+      final beforeRunApp = body.substring(0, runAppPos);
+      expect(beforeRunApp.contains('await '), isFalse,
+          reason: 'لا انتظار قبل الرسم في main الحزمة');
     });
 
-    testWidgets('استدعاء main() الجذري الحرفي (مسار APK نفسه) يرسم شاشة '
-        'حمراء بنص BOOT TEST داخل حدود هاتف 360×800', (tester) async {
+    testWidgets('استدعاء main() الجذري الحرفي (مسار APK نفسه) يرسم صفحة '
+        'التحميل العربية في الإطار الأول داخل هاتف 360×800', (tester) async {
       _phoneView(tester);
+      final originalBuilder = ErrorWidget.builder;
+      final originalHandler = FlutterError.onError;
+      final originalPlatformHandler = PlatformDispatcher.instance.onError;
+      addTearDown(() {
+        ErrorWidget.builder = originalBuilder;
+        FlutterError.onError = originalHandler;
+        PlatformDispatcher.instance.onError = originalPlatformHandler;
+        kLastUiError.value = null;
+        kFatalError.value = null;
+        kFatalStack.value = null;
+      });
 
       // الاستدعاء الذي ينفذه APK الهاتف حرفياً.
       root_entry.main();
       await tester.pump();
 
-      // الشاشة الحمراء والنص الثابت ظاهران في الإطار الأول: runApp يعمل
-      // والمحرك يرسم بلا أي شرط أو انتظار أو اعتماد.
-      expect(find.text(kBootTestText), findsOneWidget);
-      expect(find.byType(Scaffold), findsOneWidget);
-      final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
-      expect(scaffold.backgroundColor, Colors.red,
-          reason: 'خلفية اختبار الإقلاع البدائي حمراء تماماً');
-      expect(find.byType(PrimitiveBootScreen), findsNothing,
-          reason: 'وضع العزل لا يركّب أي شاشة من الإقلاع الحقيقي');
+      // الإطار الأول: صفحة التحميل العربية فوراً — بلا انتظار ولا شرط.
+      expect(find.textContaining('جارٍ تشغيل حساب+'), findsOneWidget);
+      // لا لوحة ولا شاشة خطأ في هذا الإطار الأول.
       expect(find.text('لوحة القيادة 2026'), findsNothing);
+      expect(find.byType(FatalErrorScreen), findsNothing);
+
+      // استكمال الإقلاع الكامل داخل الاختبار (حتى لا تبقى مؤقّتات معلقة)
+      // وتأكيد أن المسار الحرفي نفسه يصل إلى اللوحة الكاملة.
+      await tester.pumpAndSettle();
+      expect(find.text('لوحة القيادة 2026'), findsNWidgets(2));
+      expect(find.text('صندوق الليرة'), findsOneWidget);
 
       final ex = tester.takeException();
-      expect(ex, isNull, reason: 'لا فيض تخطيط في الإطار البدائي: $ex');
+      expect(ex, isNull, reason: 'لا فيض تخطيط في الإطار الأول: $ex');
+    });
+
+    test('MaterialApp الموحّد يحمل التوطين العربي والاتجاه RTL وبوابة '
+        'الخطأ القاتل', () {
+      final src =
+          File('apps/hesab_app/lib/main.dart').readAsStringSync();
+      final fnStart = src.indexOf('MaterialApp buildHesabMaterialApp');
+      expect(fnStart, greaterThan(0));
+      final fn = src.substring(fnStart, src.indexOf('}', fnStart));
+      expect(fn.contains("locale: const Locale('ar')"), isTrue,
+          reason: 'لغة التطبيق عربية صراحةً');
+      expect(fn.contains("Locale('ar')"), isTrue,
+          reason: 'العربية في supportedLocales');
+      expect(fn.contains('localizationsDelegates'), isTrue,
+          reason: 'مفوّضات التوطين الرسمية مركّبة');
+      expect(fn.contains('GlobalMaterialLocalizations.delegates'), isTrue);
+      expect(fn.contains('FatalErrorGate'), isTrue,
+          reason: 'بوابة الخطأ القاتل داخل MaterialApp.builder');
     });
   });
 
@@ -135,7 +166,6 @@ void main() {
         () {
       final raw = File('.github/workflows/build_and_test.yml')
           .readAsStringSync();
-      // الفحص البنيوي: التعليقات (#) مستبعدة حتى لا يطارد النص شرحه لنفسه.
       final wf = raw
           .split('\n')
           .where((line) => !line.trimLeft().startsWith('#'))
@@ -158,7 +188,6 @@ void main() {
           manifest.indexOf('io.flutter.embedding.android.EnableImpeller');
       expect(namePos, greaterThan(0),
           reason: 'علامة Impeller موجودة في الـ manifest');
-      // العنصر ذاتي الإغلاق (/>): القيمة تسبق نهايته مباشرة.
       final metaEnd = manifest.indexOf('/>', namePos);
       expect(metaEnd, greaterThan(namePos));
       final metaElement = manifest.substring(namePos, metaEnd);
@@ -167,52 +196,59 @@ void main() {
     });
   });
 
-  group('بوابة تحصين الإقلاع الحقيقي — bootHesabApp لا شاشة بيضاء فيه', () {
-    test('الإطار البدائي قبل أي تهيئة، وكل التهيئة في try/catch يعرض '
-        'الشاشة الحمراء عبر runApp مباشرة', () {
+  group('بوابة HesabBootstrapApp — الإقلاع الآمن بعد أول إطار', () {
+    test('بنية الإقلاع الآمن: التهيئة بعد أول إطار حصراً، وكل خطوة في '
+        'try/catch، والفشل يعرض الشاشة الحمراء عبر setState', () {
       final src = File('apps/hesab_app/lib/boot.dart').readAsStringSync();
-      final fnStart = src.indexOf('Future<void> bootHesabApp()');
-      expect(fnStart, greaterThan(0));
-      final zoneStart = src.indexOf('runZonedGuarded(', fnStart);
-      expect(zoneStart, greaterThan(fnStart));
-      final runAppPos = src.indexOf('runApp(', zoneStart);
-      expect(runAppPos, greaterThan(zoneStart),
-          reason: 'runApp داخل نطاق الإقلاع');
-      final installPos = src.indexOf('installDiagnostics()', zoneStart);
-      final statePos = src.indexOf('AppState()', zoneStart);
-      final firstAwait = src.indexOf('await ', zoneStart);
-      final firstIf = src.indexOf('if (', zoneStart);
-      expect(runAppPos, lessThan(installPos),
-          reason: 'الإطار البدائي يُركَّب قبل تركيب طبقة التشخيص');
-      expect(runAppPos, lessThan(statePos),
-          reason: 'الإطار البدائي يُركَّب قبل إنشاء الحالة');
-      expect(runAppPos, lessThan(firstAwait),
-          reason: 'الإطار البدائي يُركَّب قبل أي انتظار');
-      expect(runAppPos, lessThan(firstIf),
-          reason: 'الإطار البدائي يُركَّب بلا شرط قبله');
-      final firstRunAppArg =
-          src.substring(runAppPos, src.indexOf(');', runAppPos));
-      expect(firstRunAppArg, contains('PrimitiveBootScreen'),
-          reason: 'أول إطار هو الشاشة البدائية لا التطبيق الكامل');
+      final stateStart = src.indexOf('class _HesabBootstrapAppState');
+      expect(stateStart, greaterThan(0));
+      final initStateStart = src.indexOf('void initState()', stateStart);
+      // النافذة تمتد إلى بداية _runBootSteps — جسم initState يحوي لامبدا
+      // معالج المنصة ذات أقواس، فالاقتطاع بأول '}' يقطع نصفه.
+      final initStateEnd = src.indexOf('Future<void> _runBootSteps()');
+      expect(initStateEnd, greaterThan(initStateStart));
+      final initStateBody = src.substring(initStateStart, initStateEnd);
+      expect(initStateBody.contains('addPostFrameCallback'), isTrue,
+          reason: 'التهيئة بعد أول إطار حصراً');
+      expect(initStateBody.contains('runApp'), isFalse,
+          reason: 'لا runApp ثانية — الإطار الأول رُكِّب من main نفسه');
+      final initStateCode = _codeOnly(initStateBody);
+      expect(initStateCode.contains('installErrorCapture'), isTrue,
+          reason: 'التقاط أخطاء الواجهة فوراً بعد وجود الشجرة');
+      expect(initStateCode.contains('PlatformDispatcher.instance.onError'),
+          isTrue,
+          reason: 'معالج الاستثناءات الهاربة على المنصة مركّب من الإقلاع');
+      final initStateToRunBoot =
+          src.indexOf('_runBootSteps()', initStateStart);
+      expect(initStateToRunBoot, greaterThan(0));
 
-      // try/catch واحد يلف كل خطوات التهيئة، وأي فشل يعرض الشاشة الحمراء
-      // عبر runApp مباشرة (لا ValueNotifier قبل وجود شجرة واجهة).
-      final tryPos = src.indexOf('try {', zoneStart);
-      final catchPos = src.indexOf('} catch', tryPos);
-      expect(tryPos, greaterThan(runAppPos), reason: 'try يلف التهيئة');
-      expect(catchPos, greaterThan(tryPos));
-      final initInTry = src.indexOf('await state.initialize()', tryPos);
-      expect(initInTry, greaterThan(tryPos));
-      expect(initInTry, lessThan(catchPos),
-          reason: 'state.initialize داخل try/catch الإقلاع');
-      final catchBody = src.substring(
-          catchPos, src.indexOf('}', src.indexOf('runApp(FatalErrorScreen', catchPos)));
-      expect(catchBody, contains('runApp(FatalErrorScreen'),
-          reason: 'الفشل يعرض شاشة حمراء عبر runApp مباشرة');
+      // خطوات الإقلاع: كل خطوة داخل try/catch يعرض الشاشة الحمراء.
+      // النافذة من تعريف _runBootSteps إلى أول @override بعدها (build).
+      final fnStart = src.indexOf('Future<void> _runBootSteps()');
+      expect(fnStart, greaterThan(0));
+      final fnEnd = src.indexOf('@override', fnStart);
+      expect(fnEnd, greaterThan(fnStart));
+      final fnBody = src.substring(fnStart, fnEnd);
+      final fnCode = _codeOnly(fnBody);
+      final installPos = fnCode.indexOf('installDiagnostics()');
+      final newStatePos = fnCode.indexOf('AppState()');
+      final initPos = fnCode.indexOf('await _state!.initialize()');
+      expect(installPos, greaterThan(0));
+      expect(newStatePos, greaterThan(installPos),
+          reason: 'الترتيب: تشخيص ← حالة ← تهيئة');
+      expect(initPos, greaterThan(newStatePos));
+      expect(fnCode.indexOf('try {'), greaterThan(0));
+      expect(fnCode.contains('setState'), isTrue,
+          reason: 'النتيجة تُعرض عبر setState — الشجرة موجودة منذ الإطار 1');
+      expect(fnCode.contains('runApp('), isFalse,
+          reason: 'لا runApp داخل خطوات الإقلاع إطلاقاً');
+      // استدعاء التهيئة الوحيد في التطبيق كله.
+      expect(fnCode.split('initialize()').length - 1, 1,
+          reason: 'initialize تُستدعى مرة واحدة حصراً في الإقلاع');
     });
 
-    test('التهيئة الوحيدة في bootHesabApp — لا استدعاء initialize مزدوج '
-        'من RootShell.initState', () {
+    test('التهيئة الوحيدة — RootShell لا يستدعي initialize وinitialize '
+        'idempotent', () {
       final shellSrc =
           File('apps/hesab_app/lib/main.dart').readAsStringSync();
       final initStateStart = shellSrc.indexOf('void initState()');
@@ -222,15 +258,16 @@ void main() {
           shellSrc.substring(initStateStart, initStateEnd);
       expect(initStateBody.contains('state.initialize()'), isFalse,
           reason: 'RootShell لا يستدعي initialize — التهيئة الوحيدة في '
-              'bootHesabApp (كانت مزدوجة: إقلاع + هيكل)');
-      final bootSrc = File('apps/hesab_app/lib/boot.dart').readAsStringSync();
-      expect(bootSrc, contains('await state.initialize()'),
-          reason: 'التهيئة الوحيدة موجودة في نقطة الإقلاع');
+              'HesabBootstrapApp');
+      final stateSrc =
+          File('apps/hesab_app/lib/app_state.dart').readAsStringSync();
+      expect(
+          stateSrc.contains('if (ready || _initializing) return;'), isTrue,
+          reason: 'initialize idempotent — استدعاء ثانٍ لا يفعل شيئاً');
     });
 
-    testWidgets('مسار الإقلاع الحقيقي: الإطار البدائي أولاً ثم اللوحة '
-        'الكاملة على هاتف 360×800 (يُستعاد بعد نجاح عزل BOOT TEST)',
-        (tester) async {
+    testWidgets('الإقلاع الآمن على هاتف 360×800: تحميل عربي فوري ← لوحة '
+        'القيادة الكاملة RTL مع DiagnosticBar وزر نقطة البيع', (tester) async {
       _phoneView(tester);
       final originalBuilder = ErrorWidget.builder;
       final originalHandler = FlutterError.onError;
@@ -244,51 +281,172 @@ void main() {
         kFatalStack.value = null;
       });
 
-      // الاستدعاء الحرفي لنقطة الإقلاع الحقيقية (ستعود main بعد نجاح العزل).
-      bootHesabApp();
+      await tester.pumpWidget(const HesabBootstrapApp());
       await tester.pump();
 
-      // النص البدائي ظاهر في الإطار الأول — runApp يعمل والمحرك يرسم.
-      expect(find.text('تشخيص: بدأ الإقلاع'), findsOneWidget);
-      expect(find.byType(PrimitiveBootScreen), findsOneWidget);
-      // لا لوحة ولا شاشة خطأ في هذا الإطار الأول البدائي.
+      // الإطار الأول: صفحة التحميل العربية فوراً قبل أي تهيئة.
+      expect(find.textContaining('جارٍ تشغيل حساب+'), findsOneWidget);
       expect(find.text('لوحة القيادة 2026'), findsNothing);
       expect(find.byType(FatalErrorScreen), findsNothing);
+      // معالج الاستثناءات الهاربة مُركَّب من الإقلاع الآمن نفسه.
+      expect(PlatformDispatcher.instance.onError, isNotNull);
 
-      // اكتمال التهيئة (مخزن → جلسة → بذر) ثم تركيب التطبيق الحقيقي.
-      for (var i = 0; i < 6; i++) {
-        await tester.pump();
-      }
+      // اكتمال التهيئة (مخزن → جلسة → بذر) ثم تركيب الهيكل الكامل.
       await tester.pumpAndSettle();
 
-      // الإطار البدائي استُبدل باللوحة الكاملة من نفس مسار الإقلاع.
-      expect(find.text('تشخيص: بدأ الإقلاع'), findsNothing);
-      expect(find.byType(PrimitiveBootScreen), findsNothing);
+      // اللوحة الكاملة من مسار الإقلاع الآمن: نصوص وأرقام فعلية وRTL.
+      expect(find.textContaining('جارٍ تشغيل حساب+'), findsNothing);
       expect(find.text('لوحة القيادة 2026'), findsNWidgets(2));
       expect(find.text('صندوق الليرة'), findsOneWidget);
       expect(find.text('صندوق الدولار'), findsOneWidget);
       expect(find.textContaining('الحالة: جاهز'), findsOneWidget);
+      expect(find.text('نقطة البيع'), findsOneWidget,
+          reason: 'زر نقطة البيع الضخم ظاهر على الهاتف');
+      expect(find.textContaining('البناء $kAppBuild'), findsOneWidget);
+      // الاتجاه RTL فعلياً من التوطين العربي للـ MaterialApp الموحّد.
+      expect(
+        Directionality.of(tester.element(find.byType(Scaffold).first)),
+        TextDirection.rtl,
+        reason: 'اتجاه التطبيق RTL من إطار التحميل الأول',
+      );
       final ex = tester.takeException();
-      expect(ex, isNull, reason: 'لا فيض تخطيط في مسار الإقلاع الحقيقي: $ex');
+      expect(ex, isNull, reason: 'لا فيض تخطيط في الإقلاع الآمن: $ex');
+    });
+
+    testWidgets('فشل initialize الداخلي (عطل مقصود في خطوة البذر) يعرض '
+        'الشاشة الحمراء بنص الاستثناء وأثر المكدس', (tester) async {
+      _phoneView(tester);
+      final originalBuilder = ErrorWidget.builder;
+      final originalHandler = FlutterError.onError;
+      final originalPlatformHandler = PlatformDispatcher.instance.onError;
+      addTearDown(() {
+        ErrorWidget.builder = originalBuilder;
+        FlutterError.onError = originalHandler;
+        PlatformDispatcher.instance.onError = originalPlatformHandler;
+        kLastUiError.value = null;
+        kFatalError.value = null;
+        kFatalStack.value = null;
+      });
+
+      // حالة حقيقية بعطل مقصود داخل مسار الإقلاع نفسه (خطوة البذر).
+      await tester.pumpWidget(HesabBootstrapApp(
+        appState: AppState(bootFaultForTest: 'seed'),
+      ));
+      await tester.pump();
+      // الإطار الأول لا يزال التحميل — الفشل بعد خطوات الإقلاع.
+      expect(find.textContaining('جارٍ تشغيل حساب+'), findsOneWidget);
+      expect(find.byType(FatalErrorScreen), findsNothing);
+
+      await tester.pumpAndSettle();
+
+      // الشاشة الحمراء الكاملة بنص الاستثناء وأثر المكدس — لا فراغ ولا
+      // لوحة بيضاء أبداً عند فشل أي خطوة إقلاع.
+      expect(find.byType(FatalErrorScreen), findsOneWidget);
+      expect(find.textContaining('عطل مقصود للاختبار'), findsOneWidget,
+          reason: 'نص الاستثناء الاصلي ظاهر كاملاً');
+      expect(find.textContaining('StackTrace'), findsOneWidget,
+          reason: 'أثر المكدس معروض');
+      expect(find.text('لوحة القيادة 2026'), findsNothing);
+      final ex = tester.takeException();
+      expect(ex, isNull, reason: 'الشاشة الحمراء لا تفيض تخطيطياً: $ex');
+    });
+
+    testWidgets('استثناء يُرمى من initialize يُلتقط ويُعرض في الشاشة '
+        'الحمراء بنصه (لا إخفاء ولا شاشة بيضاء)', (tester) async {
+      _phoneView(tester);
+      final originalBuilder = ErrorWidget.builder;
+      final originalHandler = FlutterError.onError;
+      final originalPlatformHandler = PlatformDispatcher.instance.onError;
+      addTearDown(() {
+        ErrorWidget.builder = originalBuilder;
+        FlutterError.onError = originalHandler;
+        PlatformDispatcher.instance.onError = originalPlatformHandler;
+        kLastUiError.value = null;
+        kFatalError.value = null;
+        kFatalStack.value = null;
+      });
+
+      // حالة تُلقي استثناءً صريحاً من initialize نفسها — أقسى مسار فشل.
+      const thrown = 'فشل صريح للاختبار من initialize';
+      await tester.pumpWidget(HesabBootstrapApp(
+        appState: _ThrowingBootState(thrown),
+      ));
+      await tester.pump();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(FatalErrorScreen), findsOneWidget);
+      expect(find.textContaining(thrown), findsOneWidget,
+          reason: 'نص الاستثناء المرمي ظاهر على الشاشة الحمراء');
+      expect(find.textContaining('StackTrace'), findsOneWidget);
+    });
+
+    testWidgets('initialize تُستدعى مرة واحدة حصراً عبر الإقلاع الآمن '
+        'كاملاً — لا تهيئة مزدوجة أبداً', (tester) async {
+      _phoneView(tester);
+      final originalBuilder = ErrorWidget.builder;
+      final originalHandler = FlutterError.onError;
+      final originalPlatformHandler = PlatformDispatcher.instance.onError;
+      addTearDown(() {
+        ErrorWidget.builder = originalBuilder;
+        FlutterError.onError = originalHandler;
+        PlatformDispatcher.instance.onError = originalPlatformHandler;
+        kLastUiError.value = null;
+        kFatalError.value = null;
+        kFatalStack.value = null;
+      });
+
+      final counting = _CountingBootState();
+      await tester.pumpWidget(HesabBootstrapApp(appState: counting));
+      await tester.pump();
+      await tester.pumpAndSettle();
+
+      // الإقلاع نجح واللوحة ظهرت فوق الحالة المحقونة نفسها.
+      expect(find.text('لوحة القيادة 2026'), findsNWidgets(2));
+      expect(counting.initializeCalls, 1,
+          reason: 'استدعاء واحد فقط: HesabBootstrapApp يستدعيها ويكفي — '
+              'ولو استُدعيت مجدداً فidempotent لا تكرر العمل');
     });
   });
 
-  group('بوابة الإصدار والبناء 6.0.5+53', () {
-    test('الإصدار 6.0.5+53 مطابق في pubspec الجذر والتطبيق وversion.dart', () {
+  group('بوابة الإصدار والبناء 6.0.6+54', () {
+    test('الإصدار 6.0.6+54 مطابق في pubspec الجذر والتطبيق وversion.dart', () {
       final rootPub = File('pubspec.yaml').readAsStringSync();
       final appPub = File('apps/hesab_app/pubspec.yaml').readAsStringSync();
       final versionSrc =
           File('apps/hesab_app/lib/version.dart').readAsStringSync();
       expect(
-          RegExp(r'^version:\s*6\.0\.5\+53$', multiLine: true).hasMatch(rootPub),
+          RegExp(r'^version:\s*6\.0\.6\+54$', multiLine: true).hasMatch(rootPub),
           isTrue,
           reason: 'pubspec الجذر');
       expect(
-          RegExp(r'^version:\s*6\.0\.5\+53$', multiLine: true).hasMatch(appPub),
+          RegExp(r'^version:\s*6\.0\.6\+54$', multiLine: true).hasMatch(appPub),
           isTrue,
           reason: 'pubspec التطبيق');
-      expect(versionSrc, contains("kAppVersion = '6.0.5'"));
-      expect(versionSrc, contains('kAppBuild = 53'));
+      expect(versionSrc, contains("kAppVersion = '6.0.6'"));
+      expect(versionSrc, contains('kAppBuild = 54'));
     });
   });
+}
+
+/// حالة اختبار: تعدّ استدعاءات initialize دون تغيير أي سلوك.
+class _CountingBootState extends AppState {
+  int initializeCalls = 0;
+
+  @override
+  Future<void> initialize() async {
+    initializeCalls++;
+    await super.initialize();
+  }
+}
+
+/// حالة اختبار: تُلقي استثناءً صريحاً من initialize مباشرة.
+class _ThrowingBootState extends AppState {
+  final String message;
+
+  _ThrowingBootState(this.message);
+
+  @override
+  Future<void> initialize() async {
+    throw StateError(message);
+  }
 }

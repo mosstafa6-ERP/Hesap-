@@ -45,7 +45,7 @@ Future<void> _boot(WidgetTester tester, {bool phone = true}) async {
   } else {
     _wideView(tester);
   }
-  // التهيئة الوحيدة في مسار الإقلاع الحقيقي تجري في bootHesabApp قبل تركيب
+  // التهيئة الوحيدة في مسار الإقلاع الحقيقي تجري في HesabBootstrapApp قبل تركيب
   // الهيكل (RootShell لم يعد يستدعي initialize في 6.0.5+53) — المحاكاة نفس
   // المسار: تهيئة الحالة أولاً (تعلّق عند أول انتظار صفري) ثم التركيب فوقها،
   // فتظهر إطارة التحميل في الإطار الأول وتكتمل البذرة عبر المضخات.
@@ -163,7 +163,7 @@ void main() {
         (tester) async {
       _phoneView(tester);
       final fresh = AppState();
-      fresh.initialize(); // مسار bootHesabApp نفسه: التهيئة قبل التركيب.
+      fresh.initialize(); // مسار HesabBootstrapApp نفسه: التهيئة قبل التركيب.
       await tester.pumpWidget(HesabApp(appState: fresh));
       // الإطارة الأولى قبل اكتمال التهيئة: مؤشر تحميل + نص عربي ظاهران.
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
@@ -183,7 +183,7 @@ void main() {
       // حقن عطل حقيقي داخل خطوة البذرة في مسار الإقلاع نفسه — يمر عبر
       // نفس الالتقاط الذي يعرض شاشة الخطأ على الجهاز الحقيقي (لا محاكاة).
       final faulty = AppState(bootFaultForTest: 'seed');
-      faulty.initialize(); // مسار bootHesabApp نفسه: التهيئة قبل التركيب.
+      faulty.initialize(); // مسار HesabBootstrapApp نفسه: التهيئة قبل التركيب.
       await tester.pumpWidget(HesabApp(appState: faulty));
       await tester.pump();
       await tester.pumpAndSettle();
@@ -207,7 +207,7 @@ void main() {
         (tester) async {
       _phoneView(tester);
       final empty = AppState();
-      empty.initialize(); // مسار bootHesabApp نفسه: التهيئة قبل التركيب.
+      empty.initialize(); // مسار HesabBootstrapApp نفسه: التهيئة قبل التركيب.
       // إقلاع عبر المشغلات نفسه مسار التطبيق (جسم الاختبار FakeAsync:
       // لا يُنتظر initialize مباشرة — الموقّت الصفري لا يُكتب إلا بمشغلة).
       await tester.pumpWidget(HesabApp(appState: empty));
@@ -232,12 +232,12 @@ void main() {
         (tester) async {
       await _boot(tester);
 
-      // فتح الـ Drawer ثم إغلاقه بنقرة الحاجب: MaterialApp بلا لغة يرسم
-      // الـ Drawer من اليسار (LTR) — فالحاجب على يمين الشاشة.
-      await tester.tap(find.byTooltip('Open navigation menu'));
+      // فتح الـ Drawer ثم إغلاقه بنقرة الحاجب: MaterialApp باللغة العربية
+      // يرسم الـ Drawer من اليمين (RTL) — فالحاجب على يسار الشاشة.
+      await tester.tap(find.byTooltip('فتح قائمة التنقل'));
       await tester.pumpAndSettle();
       expect(find.text(kAppName), findsOneWidget); // القائمة ظاهرة فوق الجسم
-      await tester.tapAt(const Offset(345, 600)); // نقرة على الحاجب يميناً
+      await tester.tapAt(const Offset(15, 600)); // نقرة على الحاجب يساراً
       await tester.pumpAndSettle();
 
       // بعد الإغلاق: كامل محتوى اللوحة عاد مكانه داخل حدود الشاشة.
@@ -263,7 +263,7 @@ void main() {
       await _boot(tester);
 
       // فتح الـ Drawer بزر القائمة في الشريط العلوي.
-      await tester.tap(find.byTooltip('Open navigation menu'));
+      await tester.tap(find.byTooltip('فتح قائمة التنقل'));
       await tester.pumpAndSettle();
 
       // عناصر القائمة ظاهرة داخل الـ Drawer.
@@ -293,7 +293,7 @@ void main() {
         'الوكيل الذكي',
       ];
       for (final screen in screens) {
-        await tester.tap(find.byTooltip('Open navigation menu'));
+        await tester.tap(find.byTooltip('فتح قائمة التنقل'));
         await tester.pumpAndSettle();
         await tester.tap(find.text(screen).last);
         await tester.pumpAndSettle();
@@ -328,7 +328,7 @@ void main() {
       await _boot(tester);
 
       // فتح نقطة البيع من الـ Drawer.
-      await tester.tap(find.byTooltip('Open navigation menu'));
+      await tester.tap(find.byTooltip('فتح قائمة التنقل'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('نقطة البيع').last);
       await tester.pumpAndSettle();
@@ -346,7 +346,7 @@ void main() {
       expect(find.textContaining('تم البيع'), findsOneWidget);
 
       // العودة للوحة: الفاتورة الجديدة ظاهرة (بيانات حية لا جامدة).
-      await tester.tap(find.byTooltip('Open navigation menu'));
+      await tester.tap(find.byTooltip('فتح قائمة التنقل'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('لوحة القيادة 2026').last);
       await tester.pumpAndSettle();
@@ -403,7 +403,7 @@ void main() {
       await _boot(tester);
 
       // فتح نقطة البيع وتنفيذ بيع حقيقي عبر الخدمات الحقيقية.
-      await tester.tap(find.byTooltip('Open navigation menu'));
+      await tester.tap(find.byTooltip('فتح قائمة التنقل'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('نقطة البيع').last);
       await tester.pumpAndSettle();
@@ -416,7 +416,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // العودة للوحة: شريط التشخيص يعرض العدادات الجديدة لحظياً.
-      await tester.tap(find.byTooltip('Open navigation menu'));
+      await tester.tap(find.byTooltip('فتح قائمة التنقل'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('لوحة القيادة 2026').last);
       await tester.pumpAndSettle();
@@ -523,9 +523,9 @@ void main() {
     });
   });
 
-  group('نقطة الإقلاع الحقيقية bootHesabApp — المنطق الذي سيعود بعد عزل BOOT TEST', () {
+  group('نقطة الإقلاع الحقيقية HesabBootstrapApp — القاعدة الذهبية 6.0.6', () {
     testWidgets(
-        'bootHesabApp يركّب التشخيص ويرسم لوحة القيادة كاملة على الهاتف 360×800',
+        'HesabBootstrapApp يركّب التشخيص ويرسم لوحة القيادة كاملة على الهاتف 360×800',
         (tester) async {
       final originalBuilder = ErrorWidget.builder;
       final originalHandler = FlutterError.onError;
@@ -540,21 +540,21 @@ void main() {
       });
 
       _phoneView(tester);
-      // نقطة الإقلاع الحقيقية نفسها (bootHesabApp) — ستُستعاد main الجذرية
-      // إليها مباشرة بعد نجاح عزل BOOT TEST على الهاتف.
-      bootHesabApp();
-      await tester.pump(); // تركيب الشجرة والإطار البدائي الأول.
+      // نقطة الإقلاع الحقيقية نفسها (HesabBootstrapApp) — نفس ما يركّبه
+      // main الجذري للـ APK حرفياً بعد نجاح عزل BOOT TEST.
+      await tester.pumpWidget(const HesabBootstrapApp());
+      await tester.pump(); // الإطار الأول: صفحة التحميل العربية.
 
-      // الإطار البدائي ظاهر حرفياً كأول ما يُرسم: لا يعتمد على أي شيء،
-      // وإن ظهر فالمحرك وrunApp يعملان قطعاً — وإن لم يظهر على الهاتف
-      // إطلاقاً فالعطل في المحرك/نقطة الدخول لا في منطق Dart.
-      expect(find.text('تشخيص: بدأ الإقلاع'), findsOneWidget);
+      // الإطار الأول ظاهر حرفياً كأول ما يُرسم: صفحة تحميل عربية بسيطة
+      // لا تعتمد على أي شيء — القاعدة الذهبية نفسها.
+      expect(find.textContaining('جارٍ تشغيل حساب+'), findsOneWidget);
       expect(find.text('لوحة القيادة 2026'), findsNothing);
+      expect(find.byType(FatalErrorScreen), findsNothing);
 
-      // معالج الاستثناءات غير الملتقطة على المنصة مُركَّب فعلاً من الجذر —
+      // معالج الاستثناءات غير الملتقطة على المنصة مُركَّب فعلاً من الإقلاع —
       // أي استثناء هارب يعرض الشاشة الحمراء ولا يبقى شاشة بيضاء أبداً.
       expect(PlatformDispatcher.instance.onError, isNotNull);
-      // التشخيص رُكِّب فعلاً من نقطة الإقلاع الجذرية — نفس الواجهة تُرجع
+      // التشخيص رُكِّب فعلاً من الإقلاع الجذري — نفس الواجهة تُرجع
       // لوحة الخطأ العربية بدل الشاشة الرمادية/الفارغة على الجهاز الحقيقي.
       final probe = FlutterErrorDetails(
         exception: StateError('فحص تركيب التشخيص من الجذر'),
@@ -563,10 +563,7 @@ void main() {
       expect(ErrorWidget.builder(probe), isA<DiagnosticErrorPanel>());
 
       // المشي على خطوات الإقلاع الصفرية (مخزن → جلسة → بذر) حتى اكتمالها
-      // ثم تركيب التطبيق الحقيقي فوق الحالة المكتملة.
-      for (var i = 0; i < 6; i++) {
-        await tester.pump();
-      }
+      // ثم تركيب الهيكل الحقيقي فوق الحالة المكتملة.
       await tester.pumpAndSettle(); // اكتمال البذرة والرسم النهائي.
 
       // اللوحة كاملة من مسار الإقلاع الحقيقي للـ APK: نصوص وأرقام فعلية.
@@ -653,7 +650,7 @@ void main() {
           at: DateTime(2025, 1, 1).toUtc(),
         );
       });
-      oldStore.initialize(); // مسار bootHesabApp نفسه: التهيئة قبل التركيب.
+      oldStore.initialize(); // مسار HesabBootstrapApp نفسه: التهيئة قبل التركيب.
       await tester.pumpWidget(HesabApp(appState: oldStore));
       await tester.pump(); // إطارة التحميل.
       await tester.pumpAndSettle(); // اكتمال الإقلاع فوق المتجر القديم.
@@ -685,7 +682,7 @@ void main() {
       // أول تشغيل بلا جلسة مخزّنة إطلاقاً — RbacGuard لا يخفي اللوحة:
       final noSession = AppState(startWithoutSession: true);
       expect(noSession.dbStateAr, 'قيد التهيئة');
-      noSession.initialize(); // مسار bootHesabApp نفسه: التهيئة قبل التركيب.
+      noSession.initialize(); // مسار HesabBootstrapApp نفسه: التهيئة قبل التركيب.
       await tester.pumpWidget(HesabApp(appState: noSession));
       await tester.pump(); // إطارة التحميل الصريحة.
       await tester.pumpAndSettle();
@@ -740,7 +737,7 @@ void main() {
         (tester) async {
       _phoneView(tester);
       final fresh = AppState();
-      fresh.initialize(); // مسار bootHesabApp نفسه: التهيئة قبل التركيب.
+      fresh.initialize(); // مسار HesabBootstrapApp نفسه: التهيئة قبل التركيب.
       await tester.pumpWidget(HesabApp(appState: fresh));
       await tester.pump(); // الإطارة الأولى: تحميل صريح بخطوة مسمّاة.
 

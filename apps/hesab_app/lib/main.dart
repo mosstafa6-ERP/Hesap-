@@ -8,6 +8,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'app_state.dart';
 import 'boot.dart';
@@ -24,33 +25,42 @@ import 'widgets/app_sidebar.dart';
 /// نقطة كسر الهاتف/السطح المكتب — تحت العتبة: Drawer؛ فوقها: شريط ثابت.
 const double kNarrowBreakpoint = 700;
 
-/// اختبار الإقلاع البدائي 6.0.5+53 — نقطة الدخول البدائية لحزمة التطبيق.
+/// القاعدة الذهبية 6.0.6+54 — نقطة الدخول الفعلية لحزمة التطبيق.
 ///
-/// نفس نقطة الإقلاع البدائية للجذر حرفياً: main() متزامن بسيط جداً لا يعتمد
-/// على أي شيء، يرسم شاشة حمراء بنص «BOOT TEST 6.0.5 — OK». إن ظهرت على
-/// الهاتف فالمحرك ونقطة الدخول سليمان؛ وإن لم تظهر فالمشكلة قبل Dart
-/// (الـ Manifest/المحرك/مسار البناء). الإقلاع الحقيقي [bootHesabApp] يُستعاد
-/// من boot.dart بعد نجاح هذا العزل مباشرة.
+/// main() متزامن من سطرين حصراً: ضبط الربط ثم `runApp(HesabBootstrapApp())`
+/// فوراً — نفس مسار BOOT TEST الذي أثبت نجاحه على أندرويد 13 حرفياً
+/// (النطاق الجذري، بلا runZonedGuarded حول الإطار الأول ولا أي انتظار).
+/// كل التهيئة تجري بعد أول إطار داخل [HesabBootstrapApp].
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const Directionality(
-    textDirection: TextDirection.rtl,
-    child: MaterialApp(
-      home: Scaffold(
-        backgroundColor: Colors.red,
-        body: Center(
-          child: Text(
-            'BOOT TEST 6.0.5 — OK',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 28,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ),
-      ),
+  runApp(const HesabBootstrapApp());
+}
+
+/// MaterialApp الموحّد للتطبيق كله — لغته العربية الصريحة واتجاهه RTL
+/// وبوابة الخطأ القاتل [FatalErrorGate] داخله.
+///
+/// محليات Flutter الرسمية (`flutter_localizations`) مركّبة بمDelegate
+/// الرسمية واللغة العربية الأولى في supportedLocales، فتتحمل واجهات
+/// Material الاتجاه RTL والتوطين العربي من الإطار الأول (تحميل
+/// GlobalMaterialLocalizations متزامن SynchronousFuture — لا إطار
+/// وسيط فارغ إطلاقاً).
+MaterialApp buildHesabMaterialApp(Widget home) {
+  return MaterialApp(
+    title: 'حـساب+ | واجهة 2026',
+    debugShowCheckedModeBanner: false,
+    locale: const Locale('ar'),
+    supportedLocales: const [Locale('ar'), Locale('en')],
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    theme: ThemeData(
+      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2563EB)),
+      useMaterial3: true,
+      fontFamily: 'Roboto',
     ),
-  ));
+    // بوابة الخطأ القاتل: أي استثناء غير ملتقط بعد الإقلاع يعرض شاشة
+    // حمراء بنص الاستثناء وStackTrace بدل أي شاشة بيضاء/رمادية.
+    builder: (context, child) => FatalErrorGate(child: child!),
+    home: home,
+  );
 }
 
 class HesabApp extends StatelessWidget {
@@ -61,19 +71,7 @@ class HesabApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'حـساب+ | واجهة 2026',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2563EB)),
-        useMaterial3: true,
-        fontFamily: 'Roboto',
-      ),
-      // بوابة الخطأ القاتل: أي استثناء غير ملتقط يعرض شاشة حمراء بنص
-      // الاستثناء وStackTrace بدل أي شاشة بيضاء/رمادية في أي وضع بناء.
-      builder: (context, child) => FatalErrorGate(child: child!),
-      home: RootShell(appState: appState),
-    );
+    return buildHesabMaterialApp(RootShell(appState: appState));
   }
 }
 
@@ -100,10 +98,11 @@ class _RootShellState extends State<RootShell> {
     installErrorCapture();
     state = widget.appState ?? AppState();
     state.addListener(_refresh);
-    // لا استدعاء initialize هنا إطلاقاً (6.0.5+53): التهيئة الوحيدة تجري في
-    // [bootHesabApp] الذي ينتظرها بالكامل قبل تركيب هذا الهيكل — استدعاؤها
-    // هنا مرة ثانية كان تكراراً مزدوجاً لنفس المسار. الهيكل يعرض فقط
-    // الحالات الثلاث الصريحة: تحميل / خطأ مع إعادة المحاولة / اللوحة.
+    // لا استدعاء initialize هنا إطلاقاً (6.0.6+54): التهيئة الوحيدة تجري في
+    // [HesabBootstrapApp] الذي ينتظرها بالكامل قبل تركيب هذا الهيكل —
+    // استدعاؤها هنا مرة ثانية كان تكراراً مزدوجاً لنفس المسار. الهيكل
+    // يعرض فقط الحالات الثلاث الصريحة: تحميل / خطأ مع إعادة المحاولة /
+    // اللوحة، وinitialize نفسها idempotent فلا تُنفَّذ مرتين ولو استُدعيت.
   }
 
   @override
