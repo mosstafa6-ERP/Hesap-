@@ -1,4 +1,4 @@
-/// الإقلاع الآمن 6.0.6+54 — القاعدة الذهبية: الإطار الأول قبل كل شيء.
+/// الإقلاع الآمن 6.0.7+55 — القاعدة الذهبية: الإطار الأول قبل كل شيء.
 ///
 /// الدليل الحاسم من الجهاز الحقيقي (أندرويد 13): الشاشة الحمراء البدائية
 /// «BOOT TEST 6.0.5 — OK» ظهرت بنجاح — فالمحرك والـ Manifest و
@@ -10,8 +10,16 @@
 /// 1. main() متزامن من سطرين: `ensureInitialized` ثم `runApp(
 ///    HesabBootstrapApp())` فوراً — نفس مسار BOOT TEST الناجح حرفياً
 ///    (النطاق الجذري، بلا runZonedGuarded حول الإطار الأول).
-/// 2. [HesabBootstrapApp] يرسم في الإطار الأول MaterialApp بصفحة تحميل
-///    عربية بسيطة — لا AppState ولا بيانات ولا انتظار قبل هذا الإطار.
+/// 2. [HesabBootstrapApp] يرسم في الإطار الأول **إطاراً خاماً** بلا
+///    MaterialApp إطلاقاً (Directionality + ColoredBox + نصوص نظام —
+///    نفس درجة البساطة التي أثبتت رسمها في BOOT TEST) يحمل نص التحميل
+///    العربي ورقم الإصدار والبناء ظاهرين، فأي لقطة شاشة تحدد البناء
+///    المثبّت فوراً فلا التباس بين نسخ الأرتيفكت. الدليل من الجهاز
+///    الحقيقي 6.0.6+54: الإطار البدائي البسيط يُرسم، والمتصل بـ
+///    MaterialApp من الإطار الأول ظل عالقاً على شاشة الافتتاح
+///    (شاشة جامدة بلوغة Flutter) — فانتقل MaterialApp إلى المرحلة 2
+///    بعد اكتمال الإطار الأول حصراً، فأي تعثر في المحليات أو بناء
+///    الواجهة يترك الإطار الخام ظاهراً ولا يعيد شاشة الافتتاح أبداً.
 /// 3. كل التهيئة تتم في `initState` بعد أول إطار حصراً عبر
 ///    `addPostFrameCallback`: تركيب معالجات الأخطاء
 ///    (PlatformDispatcher.onError + FlutterError.onError)، ثم
@@ -35,6 +43,7 @@ import 'package:flutter/material.dart';
 import 'app_state.dart';
 import 'diagnostics.dart';
 import 'main.dart' show RootShell, buildHesabMaterialApp;
+import 'version.dart';
 
 /// آخر خطأ قاتل غير ملتقط — يشغّل [FatalErrorGate] بعد وجود الشجرة.
 final ValueNotifier<Object?> kFatalError = ValueNotifier<Object?>(null);
@@ -80,6 +89,10 @@ class _HesabBootstrapAppState extends State<HesabBootstrapApp> {
   /// اكتمل الإقلاع بنجاح — الشاشة الرئيسية [RootShell].
   bool _booted = false;
 
+  /// المرحلة 2 جارية: MaterialApp الموحّد رُكِّب بعد اكتمال الإطار الأول
+  /// الخام. قبل هذا العلم يُعرض الإطار الخام المضمون حصراً.
+  bool _stage2Material = false;
+
   @override
   void initState() {
     super.initState();
@@ -120,6 +133,14 @@ class _HesabBootstrapAppState extends State<HesabBootstrapApp> {
       return;
     }
 
+    // المرحلة 2: تركيب MaterialApp الموحّد (التوطين العربي والـ RTL) —
+    // بعد أن اكتمل الإطار الأول الخام ورُسم فعلاً على الشاشة. أي تعثر
+    // في المحليات أو بناء الواجهة من الآن فصاعداً يترك الإطار الخام
+    // ظاهراً ولا يمكن أن يعيد شاشة الافتتاح المتجمدة أبداً.
+    if (mounted) {
+      setState(() => _stage2Material = true);
+    }
+
     try {
       // الحالة الحقيقية فوق مخزن البيانات الفعلي — المنشئ يربط الخدمات
       // فقط ولا يرمي أبداً، والالتقاط هنا ضمانة إن تغيّر ذلك مستقبلاً.
@@ -154,7 +175,26 @@ class _HesabBootstrapAppState extends State<HesabBootstrapApp> {
 
   @override
   Widget build(BuildContext context) {
-    return buildHesabMaterialApp(_home);
+    // الإطار الأول خام حصراً — نفس درجة البساطة التي أثبتت رسمها على
+    // الجهاز الحقيقي (بلا MaterialApp ولا Scaffold ولا خط أيقونات ولا
+    // محليات)، ويحمل رقم الإصدار والبناء فوق نص التحميل العربي. عند أي
+    // خطأ قاتل قبل تركيب MaterialApp تظهر لوحة حمراء خام بنص الاستثناء
+    // وأثر المكدس — الشجرة موجودة منذ الإطار الأول فالعرض مضمون.
+    return ValueListenableBuilder<Object?>(
+      valueListenable: kFatalError,
+      builder: (context, fatal, _) {
+        // خطأ قاتل في المرحلة الأولى (قبل وجود MaterialApp): لوحة حمراء خام.
+        if (fatal != null && !_stage2Material) {
+          return _RawFatalScreen(error: fatal, stackTrace: kFatalStack.value);
+        }
+        // المرحلة الأولى: الإطار الخام المضمون — لا MaterialApp قبل اكتماله.
+        if (!_stage2Material) {
+          return const _RawFirstFrame();
+        }
+        // المرحلة 2 وما بعدها: MaterialApp الموحّد (تحميل/خطأ/لوحة كاملة).
+        return buildHesabMaterialApp(_home);
+      },
+    );
   }
 
   /// الشاشة الحالية: نجاح → الهيكل؛ خطأ → الشاشة الحمراء الكاملة؛
@@ -321,6 +361,123 @@ class FatalErrorScreen extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// الإطار الأول الخام المضمون — بلا MaterialApp إطلاقاً.
+///
+/// نفس درجة البساطة التي أثبتت رسمها على الجهاز الحقيقي في BOOT TEST
+/// (Directionality + ColoredBox + نصوص نظام فقط): لا Scaffold ولا خط
+/// أيقونات ولا محليات ولا أي اعتماد آخر. يحمل رقم الإصدار والبناء
+/// ظاهرين فوق نص التحميل العربي — كل لقطة شاشة تُحدد البناء المثبّت
+/// فوراً فلا التباس بين نسخ الأرتيفكت القديمة والجديدة.
+class _RawFirstFrame extends StatelessWidget {
+  const _RawFirstFrame();
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: ColoredBox(
+        color: const Color(0xFF0F172A),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'حساب+ — الإصدار $kAppVersion (بناء $kAppBuild)',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                kBootLoadingText,
+                style: const TextStyle(
+                  color: Color(0xFF7DD3FC),
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'الإطار الأول مضمون — التهيئة تبدأ بعده مباشرة…',
+                style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// اللوحة الحمراء الخام لخطأ قاتل وقع قبل تركيب MaterialApp — بلا
+/// Scaffold ولا Material: نص الاستثناء وأثر المكدس ظاهران مهما كان
+/// عمق الفشل، فلا شاشة بيضاء ولا شاشة افتتاح متجمدة في أي مسار.
+class _RawFatalScreen extends StatelessWidget {
+  final Object error;
+  final StackTrace? stackTrace;
+
+  const _RawFatalScreen({required this.error, required this.stackTrace});
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: ColoredBox(
+        color: const Color(0xFF7F1D1D),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'تعذّر تشغيل التطبيق — خطأ قاتل قبل تركيب الواجهة '
+                '($kAppVersion — بناء $kAppBuild)',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'نص الاستثناء:',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '$error',
+                style: const TextStyle(color: Color(0xFFFECACA), fontSize: 12),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'أثر المكدس (StackTrace):',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '$stackTrace',
+                style: const TextStyle(
+                    color: Color(0xFFFCA5A5), fontSize: 10, height: 1.3),
+              ),
+            ],
           ),
         ),
       ),

@@ -3,7 +3,7 @@
 /// الدليل الحاسم من أندرويد 13: الشاشة الحمراء البدائية «BOOT TEST
 /// 6.0.5 — OK» ظهرت بنجاح — المحرك والـ Manifest وMainActivity ومسار
 /// البناء سليمة قطعاً، والسبب كان كود Dart قبل/أثناء تركيب أول إطار في
-/// المسار القديم. القاعدة الذهبية 6.0.6+54 تقفل الأبواب كلها:
+/// المسار القديم. القاعدة الذهبية 6.0.7+55 تقفل الأبواب كلها:
 ///
 /// 1. **main من سطرين:** الجذر وحزمة التطبيق: `ensureInitialized` ثم
 ///    `runApp(HesabBootstrapApp())` فوراً — النطاق الجذري نفسه الذي نجح
@@ -120,9 +120,16 @@ void main() {
 
       // الإطار الأول: صفحة التحميل العربية فوراً — بلا انتظار ولا شرط.
       expect(find.textContaining('جارٍ تشغيل حساب+'), findsOneWidget);
+      // رقم الإصدار والبناء ظاهران في الإطار الأول الخام — أي لقطة شاشة
+      // تحدد البناء المثبّت فوراً فلا التباس بين نسخ الأرتيفكت.
+      expect(find.textContaining('بناء $kAppBuild'), findsOneWidget);
       // لا لوحة ولا شاشة خطأ في هذا الإطار الأول.
       expect(find.text('لوحة القيادة 2026'), findsNothing);
       expect(find.byType(FatalErrorScreen), findsNothing);
+      // الإطار الأول خام: لا MaterialApp ولا Scaffold قبل اكتماله — نفس
+      // درجة بساطة BOOT TEST التي أثبتت رسمها على الجهاز الحقيقي.
+      expect(find.byType(MaterialApp), findsNothing);
+      expect(find.byType(Scaffold), findsNothing);
 
       // استكمال الإقلاع الكامل داخل الاختبار (حتى لا تبقى مؤقّتات معلقة)
       // وتأكيد أن المسار الحرفي نفسه يصل إلى اللوحة الكاملة.
@@ -282,12 +289,22 @@ void main() {
       });
 
       await tester.pumpWidget(const HesabBootstrapApp());
-      await tester.pump();
 
-      // الإطار الأول: صفحة التحميل العربية فوراً قبل أي تهيئة.
+      // الإطار الأول خام حصراً — فحص فوري بعد pumpWidget وقبل أي pump
+      // إضافي: لا MaterialApp ولا Scaffold، درجة بساطة BOOT TEST
+      // المثبتة على الجهاز الحقيقي، ورقم الإصدار والبناء ظاهران.
       expect(find.textContaining('جارٍ تشغيل حساب+'), findsOneWidget);
+      expect(find.textContaining('بناء $kAppBuild'), findsOneWidget);
+      expect(find.byType(MaterialApp), findsNothing);
+      expect(find.byType(Scaffold), findsNothing);
       expect(find.text('لوحة القيادة 2026'), findsNothing);
       expect(find.byType(FatalErrorScreen), findsNothing);
+
+      await tester.pump();
+
+      // المرحلة 2: MaterialApp الموحّد رُكِّب بعد اكتمال الإطار الأول،
+      // وصفحة التحميل العربية باقية ما دام الإقلاع جارياً.
+      expect(find.textContaining('جارٍ تشغيل حساب+'), findsOneWidget);
       // معالج الاستثناءات الهاربة مُركَّب من الإقلاع الآمن نفسه.
       expect(PlatformDispatcher.instance.onError, isNotNull);
 
@@ -408,22 +425,22 @@ void main() {
     });
   });
 
-  group('بوابة الإصدار والبناء 6.0.6+54', () {
-    test('الإصدار 6.0.6+54 مطابق في pubspec الجذر والتطبيق وversion.dart', () {
+  group('بوابة الإصدار والبناء 6.0.7+55', () {
+    test('الإصدار 6.0.7+55 مطابق في pubspec الجذر والتطبيق وversion.dart', () {
       final rootPub = File('pubspec.yaml').readAsStringSync();
       final appPub = File('apps/hesab_app/pubspec.yaml').readAsStringSync();
       final versionSrc =
           File('apps/hesab_app/lib/version.dart').readAsStringSync();
       expect(
-          RegExp(r'^version:\s*6\.0\.6\+54$', multiLine: true).hasMatch(rootPub),
+          RegExp(r'^version:\s*6\.0\.7\+55$', multiLine: true).hasMatch(rootPub),
           isTrue,
           reason: 'pubspec الجذر');
       expect(
-          RegExp(r'^version:\s*6\.0\.6\+54$', multiLine: true).hasMatch(appPub),
+          RegExp(r'^version:\s*6\.0\.7\+55$', multiLine: true).hasMatch(appPub),
           isTrue,
           reason: 'pubspec التطبيق');
-      expect(versionSrc, contains("kAppVersion = '6.0.6'"));
-      expect(versionSrc, contains('kAppBuild = 54'));
+      expect(versionSrc, contains("kAppVersion = '6.0.7'"));
+      expect(versionSrc, contains('kAppBuild = 55'));
     });
   });
 }

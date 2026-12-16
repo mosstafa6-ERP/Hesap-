@@ -523,7 +523,7 @@ void main() {
     });
   });
 
-  group('نقطة الإقلاع الحقيقية HesabBootstrapApp — القاعدة الذهبية 6.0.6', () {
+  group('نقطة الإقلاع الحقيقية HesabBootstrapApp — القاعدة الذهبية 6.0.7', () {
     testWidgets(
         'HesabBootstrapApp يركّب التشخيص ويرسم لوحة القيادة كاملة على الهاتف 360×800',
         (tester) async {
