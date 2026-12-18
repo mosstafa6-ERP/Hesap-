@@ -5,9 +5,16 @@
 /// الرفض تعود من طبقة الخدمة لا من الشاشة (البند 9 من Block D).
 library;
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:governance/governance.dart';
 import 'package:hisab_core/hisab_core.dart';
+
+/// المهلة القصوى لكل خطوة إقلاع — 6 ثوانٍ حرفياً كما يتطلب عقد الإقلاع:
+/// أي خطوة (فتح المخزن/الجلسة/البذر) تتجاوزها تُرمى [TimeoutException]
+/// فتنتقل الواجهة فوراً إلى شاشة الخطأ الحمراء بأزرارها بدل أي تجمّد.
+const Duration kBootStepTimeout = Duration(seconds: 6);
 
 /// أقسام القائمة الجانبية الديناميكية — تتوسع بكل شاشة جديدة.
 ///
@@ -145,6 +152,69 @@ class AppState extends ChangeNotifier {
   /// زُرعت البيانات الأولية في هذا الإقلاع (أول تشغيل على متجر فارغ).
   bool firstRunSeedCreated = false;
 
+  /// لحظة بدء الإقلاع — يحسب منها سطر التشخيص «وقت الانتظار» على الشاشة.
+  DateTime? bootStartedAt;
+
+  /// لحظة بدء الخطوة الحالية — لعرض زمن انتظار الخطوة نفسها في التشخيص.
+  DateTime? bootStepStartedAt;
+
+  /// الوضع الآمن: تهيئة بلا أي عمل ثقيل — بلا فحص مخزن وبلا بذرة، جلسة
+  /// مدير محلية + مخزن فارغ مبسّط حصراً. يفتحه زر «الدخول بوضع آمن
+  /// (Safe Mode)» من شاشة الخطأ لضمان عدم بقاء المستخدم عالقاً أبداً.
+  final bool safeMode;
+
+  /// تأخير اختياري يُحقن داخل كل خطوة إقلاع للاختبارات — لمحاكاة خطوة
+  /// علّاقة فعلياً والتأكد من إطلاق مهلة الـ 6 ثوانٍ الحرفية.
+  @visibleForTesting
+  final Duration? bootStepDelayForTest;
+
+  /// عدد الثواني المنتظرة منذ بدء الإقلاع — يظهر في شاشة الإقلاع الحية.
+  int get bootWaitSeconds {
+    final started = bootStartedAt;
+    if (started == null) return 0;
+    final seconds = DateTime.now().difference(started).inSeconds;
+    return seconds < 0 ? 0 : seconds;
+  }
+
+  /// عدّاد نسخ البيانات — يزيد مع كل [notifyListeners] فتُبطَل صلاحية
+  /// اللقطات المخزنة تلقائياً بعد أي عملية (حتى الكتابة المباشرة عبر
+  /// الخدمات تتبعها إشعارة في كل المسارات الحية).
+  int _dataVersion = 0;
+
+  @override
+  void notifyListeners() {
+    // لقطة اللقطات: أي إشعار يُبطِل اللقطات المخزنة — الحصول داخل build
+    // يقرأ القيمة المخزنة حصراً ولا يفرز ولا يعيد بناء قوائم إطلاقاً.
+    _dataVersion++;
+    super.notifyListeners();
+  }
+
+  /// لقطة الصناديق النشطة — تُبنى مرة واحدة بين إشارتين حصراً.
+  List<CashRegisterState>? _registersSnapshot;
+  int? _registersSnapshotStamp;
+
+  /// لقطة الأصناف النشطة — تُبنى مرة واحدة بين إشارتين حصراً.
+  List<ItemState>? _itemsSnapshot;
+  int? _itemsSnapshotStamp;
+
+  /// لقطة فواتير البيع — تُبنى مرة واحدة بين إشارتين حصراً.
+  List<SalesInvoiceState>? _invoicesSnapshot;
+  int? _invoicesSnapshotStamp;
+
+  /// لقطة مخزنة لقائمة واحد — بصمة الصلاحية تجمع عدّاد الإشعارات وأطوال
+  /// الجداول ذات العلاقة: أي كتابة عبر runOp (إشعار) أو أي تغيّر طول
+  /// (إضافة/حذف) تُبطِل اللقطة، والتحديث في المكان نفسه يتبعه إشعار
+  /// في كل مسارات الواجهة الحية. الحصول المتكرر داخل build يقرأ القيمة
+  /// المخزنة حصراً — لا فرز ولا نسخ ولا إشعارات أثناء الرسم أبداً.
+  T _snapshot<T>(int Function() stamp, T? current, int? currentStamp,
+      T Function() build, void Function(T value, int stamp) store) {
+    final s = stamp();
+    if (currentStamp == s) return current as T;
+    final value = build();
+    store(value, s);
+    return value;
+  }
+
   /// خطوة يُعطل فيها الإقلاع عمداً للاختبارات — حقن عطل حقيقي داخل مسار
   /// الإقلاع نفسه (لا محاكاة خارجية): يمر عبر نفس try/catch الذي يعرض
   /// شاشة الخطأ على الجهاز الحقيقي.
@@ -163,6 +233,8 @@ class AppState extends ChangeNotifier {
     Role initialRole = Role.manager,
     this.bootFaultForTest,
     this.startWithoutSession = false,
+    this.safeMode = false,
+    this.bootStepDelayForTest,
   }) {
     if (!startWithoutSession) {
       _session = UserSession(
@@ -194,47 +266,60 @@ class AppState extends ChangeNotifier {
   /// 3. `seed`: بذر أول تشغيل على متجر فارغ (الفرع الرئيسي + صناديق
   ///    العملة الأساسية + أصناف البذرة) — ولا يكرر متجراً قديماً أبداً.
   ///
-  /// لا تُلقي أبداً: أي فشل يُسجّل في [bootError] مع اسم الخطوة الفاشلة
-  /// وتظل الواجهة قادرة على الرسم (رسالة خطأ + إعادة محاولة). آمنة
-  /// للاستدعاء المتكرر: الناجحة تُتخطى، والفاشلة يعاد محاولتها عبر
-  /// [retryBoot]، والمتزامنة مع إقلاع آخر تُتخطى [_initializing].
+  /// لا تُلقي أبداً: أي فشل أو تجاوز مهلة يُسجّل في [bootError] مع اسم
+  /// الخطوة الفاشلة وتظل الواجهة قادرة على الرسم (شاشة حمراء بأزرار
+  /// إعادة المحاولة والوضع الآمن). آمنة للاستدعاء المتكرر: الناجحة تُتخطى،
+  /// والفاشلة يعاد محاولتها عبر [retryBoot]، والمتزامنة مع إقلاع آخر
+  /// تُتخطى [_initializing].
   Future<void> initialize() async {
     if (ready || _initializing) return;
     _initializing = true;
     bootError = null;
     bootErrorStack = null;
-    bootStep = 'تهيئة مسار الإقلاع';
+    bootStartedAt ??= DateTime.now();
+    bootStep = safeMode ? 'الوضع الآمن (بذرة مبسطة)' : 'تهيئة مسار الإقلاع';
     notifyListeners();
     // إطارة غير متزامنة صغيرة تسمح برسم حالة التحميل قبل العمل الثقيل.
     await Future<void>.delayed(Duration.zero);
     try {
-      await _bootStep('db-open', () {
-        // فحص فتح مخزن البيانات الحقيقي: قراءة فعّالة للجداول الأساسية —
-        // أي فشل وصول هنا يظهر على الشاشة باسم هذه الخطوة تحديداً.
-        db.run('boot-open-db', (db) {
-          final tableCounts = <String, int>{
-            'registers': db.cashRegisters.length,
-            'items': db.items.length,
-            'audit': db.audit.length,
-          };
-          assert(tableCounts.isNotEmpty);
-        });
-      });
-
-      await _bootStep('session', () {
-        // ضمان الجلسة: غيابها لا يخفي اللوحة — جلسة مدير افتراضية محلية.
+      if (safeMode) {
+        // الوضع الآمن حصراً: لا فحص مخزن ولا بذرة — أي عمل ثقيل محظور
+        // هنا، فقط جلسة مدير محلية ثم الجاهزية الفورية للوحة.
         if (_session == null) {
           firstRunSessionCreated = true;
           ensureSession();
         }
-      });
+        bootStep = 'اكتمل التهيئة';
+        ready = true;
+      } else {
+        await _bootStep('db-open', () async {
+          // فحص فتح مخزن البيانات الحقيقي: قراءة فعّالة للجداول الأساسية —
+          // أي فشل وصول هنا يظهر على الشاشة باسم هذه الخطوة تحديداً.
+          db.run('boot-open-db', (db) {
+            final tableCounts = <String, int>{
+              'registers': db.cashRegisters.length,
+              'items': db.items.length,
+              'audit': db.audit.length,
+            };
+            assert(tableCounts.isNotEmpty);
+          });
+        });
 
-      await _bootStep('seed', () {
-        _seedFirstRun();
-      });
+        await _bootStep('session', () async {
+          // ضمان الجلسة: غيابها لا يخفي اللوحة — جلسة مدير افتراضية محلية.
+          if (_session == null) {
+            firstRunSessionCreated = true;
+            ensureSession();
+          }
+        });
 
-      bootStep = 'اكتمل التهيئة';
-      ready = true;
+        await _bootStep('seed', () async {
+          _seedFirstRun();
+        });
+
+        bootStep = 'اكتمل التهيئة';
+        ready = true;
+      }
     } catch (error, stackTrace) {
       bootError = error;
       bootErrorStack = stackTrace;
@@ -246,16 +331,35 @@ class AppState extends ChangeNotifier {
 
   /// تشغيل خطوة إقلاع واحدة مسمّاة — تحديث العرض قبل الانتظار، وحقن العطل
   /// الاختباري داخل مسار الإقلاع الحقيقي نفسه (نفس الالتقاط الذي يعرض
-  /// شاشة الخطأ على الجهاز)، وانتظر غير متزامن فعلي لكل خطوة.
-  Future<void> _bootStep(String key, void Function() body) async {
+  /// شاشة الخطأ على الجهاز)، و**مهلة قصوى 6 ثوانٍ لكل خطوة**: التجاوز
+  /// يرمي [TimeoutException] بنص عربي يسمّي الخطوة فتنتقل الواجهة فوراً
+  /// إلى شاشة الخطأ بدل أي تجمّد أبدي.
+  Future<void> _bootStep(String key, Future<void> Function() body) async {
     bootStep = _bootStepNameAr(key);
+    bootStepStartedAt = DateTime.now();
     notifyListeners();
-    // حدّ غير متزامن حقيقي: خطوة الإقلاع تُنتظر فعلياً — لا إطار للوحة قبلها.
-    await Future<void>.delayed(Duration.zero);
     if (bootFaultForTest == key) {
+      // العطل الاختباري يمر عبر نفس مسار الخطوات الفعلي ويظهر بنفس الشاشة.
+      await Future<void>.delayed(Duration.zero);
       throw StateError('عطل مقصود للاختبار داخل خطوة "${_bootStepNameAr(key)}"');
     }
-    body();
+    final Duration injectedDelay = bootStepDelayForTest ?? Duration.zero;
+    try {
+      // مهلة 6 ثوانٍ حرفياً على جسم الخطوة نفسه (والتأخير المحقون داخله
+      // فتُطلق المهلة فعلاً في الاختبارات): لا خطوة تعلّق الواجهة أبداً.
+      await Future<void>(() async {
+        await Future<void>.delayed(injectedDelay);
+        await body();
+      }).timeout(
+        kBootStepTimeout,
+        onTimeout: () => throw TimeoutException(
+          'انتهت المهلة القصوى (${kBootStepTimeout.inSeconds} ثوانٍ) '
+          'أثناء خطوة "${_bootStepNameAr(key)}"',
+        ),
+      );
+    } on TimeoutException {
+      rethrow; // يلتقطها initialize وتعرضه شاشة الخطأ باسم الخطوة.
+    }
   }
 
   /// الاسم العربي المعروض لكل خطوة إقلاع — يظهر في التشخيص على الجهاز.
@@ -312,11 +416,29 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  /// أرصدة الصناديق النشطة — للوحة الرئيسية.
-  List<CashRegisterState> get registers => cash.activeRegisters(branchId: 1);
+  /// أرصدة الصناديق النشطة — للوحة الرئيسية (لقطة مخزنة بين إشارتين).
+  List<CashRegisterState> get registers => _snapshot(
+        () => Object.hash(_dataVersion, db.cashRegisters.length, db.audit.length),
+        _registersSnapshot,
+        _registersSnapshotStamp,
+        () => cash.activeRegisters(branchId: 1),
+        (value, stamp) {
+          _registersSnapshot = value;
+          _registersSnapshotStamp = stamp;
+        },
+      );
 
-  /// فواتير البيع للفرع.
-  List<SalesInvoiceState> get invoices => sales.invoicesOfBranch(1);
+  /// فواتير البيع للفرع (لقطة مخزنة بين إشارتين).
+  List<SalesInvoiceState> get invoices => _snapshot(
+        () => Object.hash(_dataVersion, db.salesInvoices.length, db.audit.length),
+        _invoicesSnapshot,
+        _invoicesSnapshotStamp,
+        () => sales.invoicesOfBranch(1),
+        (value, stamp) {
+          _invoicesSnapshot = value;
+          _invoicesSnapshotStamp = stamp;
+        },
+      );
 
   /// أوامر الشراء مرتبة بالأحدث.
   List<PurchaseOrderState> get purchaseOrders {
@@ -343,12 +465,21 @@ class AppState extends ChangeNotifier {
   List<WarehouseTransferState> get transferLog =>
       List.unmodifiable(db.warehouseTransfers.reversed);
 
-  /// أصناف الفرع النشطة.
-  List<ItemState> get items {
-    final list = db.items.values.where((i) => !i.isDeleted).toList()
-      ..sort((a, b) => a.id.compareTo(b.id));
-    return List.unmodifiable(list);
-  }
+  /// أصناف الفرع النشطة (لقطة مخزنة بين إشارتين).
+  List<ItemState> get items => _snapshot(
+        () => Object.hash(_dataVersion, db.items.length, db.audit.length),
+        _itemsSnapshot,
+        _itemsSnapshotStamp,
+        () {
+          final list = db.items.values.where((i) => !i.isDeleted).toList()
+            ..sort((a, b) => a.id.compareTo(b.id));
+          return List.unmodifiable(list);
+        },
+        (value, stamp) {
+          _itemsSnapshot = value;
+          _itemsSnapshotStamp = stamp;
+        },
+      );
 
   /// العملاء النشطون (حذف منطقي مستبعد).
   List<Customer> get customers {
@@ -458,94 +589,99 @@ class AppState extends ChangeNotifier {
 
   /// بذر أول تشغيل — على متجر فارغ حصراً، ولا يكرر متجراً قديماً أبداً.
   ///
+  /// **بلا غلاف db.run خارجي** (علاج التعليق): الخدمات داخل البذرة
+  /// (cash.createRegister / inventory.receive / transfers.registerBarcode)
+  /// تفتح معاملاتها الذرّية الخاصة عبر db.run داخلياً — والغلاف الخارجي
+  /// كان يصنع معاملة متداخلة تتراكم لقطاتها الكاملة وتُثقل مسار الإقلاع.
+  /// البذر هنا ينادي الخدمات مباشرة فكل عملية معاملة واحدة مستقلة كاملة.
+  ///
   /// دلالة «الترحيل من متجر سابق»: متجر يحمل بيانات سابقة (صناديق/أصناف/
   /// باركود/سعر صرف) يُترك كما هو حرفياً — لا استبدال ولا تكرار ولا كتابة
   /// فوق قيمه، فتحفظ أرصدته القديمة كما قُيّدت. الفحص لكل عنصر على حدة
   /// مع كشف ما أُنشئ فعلاً في [firstRunSeedCreated] لبطاقة أول تشغيل.
   void _seedFirstRun() {
-    db.run('seed-first-run', (db) {
-      final at = DateTime.now().toUtc();
-      var created = false;
+    final at = DateTime.now().toUtc();
+    var created = false;
+    final store = db;
 
-      // الفرع الرئيسي (branchId: 1) وصندوقا العملة الأساسية: ل.س والدولار.
-      if (!db.cashRegisters.containsKey('R-SYP')) {
-        cash.createRegister(
-          session: session,
-          id: 'R-SYP',
-          name: 'صندوق الليرة',
-          currencyCode: 'SYP',
-          openingBalanceMinor: 500000000,
-          branchId: 1,
-          warehouseId: 1,
-          at: at,
-        );
-        created = true;
-      }
-      if (!db.cashRegisters.containsKey('R-USD')) {
-        cash.createRegister(
-          session: session,
-          id: 'R-USD',
-          name: 'صندوق الدولار',
-          currencyCode: 'USD',
-          openingBalanceMinor: 15000,
-          branchId: 1,
-          warehouseId: 1,
-          at: at,
-        );
-        created = true;
-      }
-      // سعر صرف افتراضي فقط إن غاب عن المتجر القديم — لا كتابة فوقه.
-      if (!db.fxRates.containsKey('USD:SYP')) {
-        cash.setExchangeRate(
-          session: session,
-          fromCurrency: 'USD',
-          toCurrency: 'SYP',
-          rateMicro: 14500000000,
-          at: at,
-        );
-        created = true;
-      }
-      // أصناف البذرة — لا تُلمس إن وُجدت في المتجر القديم.
-      if (!db.items.containsKey('IT-1')) {
-        inventory.receive(
-          itemId: 'IT-1',
-          qty: 100,
-          unitCostMinor: 900,
-          currency: 'SYP',
-          branchId: 1,
-          warehouseId: 1,
-          actor: session.userId,
-          at: at,
-          docRef: 'seed-1',
-        );
-        created = true;
-      }
-      if (!db.items.containsKey('IT-2')) {
-        inventory.receive(
-          itemId: 'IT-2',
-          qty: 80,
-          unitCostMinor: 500,
-          currency: 'SYP',
-          branchId: 1,
-          warehouseId: 1,
-          actor: session.userId,
-          at: at,
-          docRef: 'seed-2',
-        );
-        created = true;
-      }
-      if (!db.itemBarcodes.containsKey('BC-100')) {
-        transfers.registerBarcode(
-          session: session,
-          barcode: 'BC-100',
-          itemId: 'IT-1',
-          at: at,
-        );
-        created = true;
-      }
+    // الفرع الرئيسي (branchId: 1) وصندوقا العملة الأساسية: ل.س والدولار.
+    if (!store.cashRegisters.containsKey('R-SYP')) {
+      cash.createRegister(
+        session: session,
+        id: 'R-SYP',
+        name: 'صندوق الليرة',
+        currencyCode: 'SYP',
+        openingBalanceMinor: 500000000,
+        branchId: 1,
+        warehouseId: 1,
+        at: at,
+      );
+      created = true;
+    }
+    if (!store.cashRegisters.containsKey('R-USD')) {
+      cash.createRegister(
+        session: session,
+        id: 'R-USD',
+        name: 'صندوق الدولار',
+        currencyCode: 'USD',
+        openingBalanceMinor: 15000,
+        branchId: 1,
+        warehouseId: 1,
+        at: at,
+      );
+      created = true;
+    }
+    // سعر صرف افتراضي فقط إن غاب عن المتجر القديم — لا كتابة فوقه.
+    if (!store.fxRates.containsKey('USD:SYP')) {
+      cash.setExchangeRate(
+        session: session,
+        fromCurrency: 'USD',
+        toCurrency: 'SYP',
+        rateMicro: 14500000000,
+        at: at,
+      );
+      created = true;
+    }
+    // أصناف البذرة — لا تُلمس إن وُجدت في المتجر القديم.
+    if (!store.items.containsKey('IT-1')) {
+      inventory.receive(
+        itemId: 'IT-1',
+        qty: 100,
+        unitCostMinor: 900,
+        currency: 'SYP',
+        branchId: 1,
+        warehouseId: 1,
+        actor: session.userId,
+        at: at,
+        docRef: 'seed-1',
+      );
+      created = true;
+    }
+    if (!store.items.containsKey('IT-2')) {
+      inventory.receive(
+        itemId: 'IT-2',
+        qty: 80,
+        unitCostMinor: 500,
+        currency: 'SYP',
+        branchId: 1,
+        warehouseId: 1,
+        actor: session.userId,
+        at: at,
+        docRef: 'seed-2',
+      );
+      created = true;
+    }
+    if (!store.itemBarcodes.containsKey('BC-100')) {
+      transfers.registerBarcode(
+        session: session,
+        barcode: 'BC-100',
+        itemId: 'IT-1',
+        at: at,
+      );
+      created = true;
+    }
 
-      firstRunSeedCreated = created;
-    });
+    firstRunSeedCreated = created;
   }
 }
 

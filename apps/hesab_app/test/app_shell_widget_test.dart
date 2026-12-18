@@ -568,11 +568,10 @@ void main() {
       // نقطة الإقلاع الحقيقية نفسها (HesabBootstrapApp) — نفس ما يركّبه
       // main الجذري للـ APK حرفياً بعد نجاح عزل BOOT TEST.
       await tester.pumpWidget(const HesabBootstrapApp());
-      await tester.pump(); // الإطار الأول: ASCII حصراً (بنية BOOT TEST).
 
       // الإطار الأول ظاهر حرفياً كأول ما يُرسم: بنية ASCII بسيطة بلا أي
       // رمز عربي — تخطيط نص عربي في أول إطار هو مسار الجمد المثبت على
-      // الجهاز الحقيقي، والنص العربي كله في المرحلة 2 بعد تقديم الإطار.
+      // الجهاز الحقيقي، والنص العربي كله بعد تقديم الإطار الأول.
       expect(find.textContaining('BUILD'), findsOneWidget);
       expect(_treeHasArabicGlyphs(tester), isFalse,
           reason: 'الإطار الأول ASCII حصراً — لا رمز عربي في الشجرة '

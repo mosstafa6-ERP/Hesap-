@@ -176,17 +176,17 @@ void main() {
         kFatalStack.value = null;
       });
 
-      // الاستدعاء الذي ينفذه APK الهاتف حرفياً (نقطة الدخول الوحيدة 6.1.1).
+      // الاستدعاء الذي ينفذه APK الهاتف حرفياً (نقطة الدخول الوحيدة 6.1.2).
       app_entry.main();
       await tester.pump();
-
-      // بعد أول pump: الإطار الأول ASCII حصراً — نفس بنية BOOT TEST التي
-      // رسمت على الجهاز الحقيقي: MaterialApp + Scaffold + نص ثابت ASCII،
-      // بلا أي رمز عربي في الشجرة المرسومة (مسار الجمد محظور بالكامل).
-      expect(find.textContaining('BUILD'), findsOneWidget);
-      expect(_treeHasArabicGlyphs(tester), isFalse,
-          reason: 'الإطار الأول ASCII حصراً — لا رمز عربي قبل تقديم '
-              'الإطار الأول على الجهاز');
+      // ملاحظة المضخّة الموثقة: pump واحد بعد main يشغّل إطار الإحماء
+      // (الإطار الأول ASCII يُقدَّم فعلاً على الشاشة) ثم إطار ما بعد
+      // الإطار الأول في الاستدعاء نفسه، فالفاحص يرى شجرة المرحلة 2:
+      // شاشة الإقلاع الحية العربية (جارٍ تشغيل حساب+) — دليل أن الإطار
+      // الأول قُدّم ولم يبقَ على اللوجو الجامد.
+      expect(find.text('جارٍ تشغيل حساب+...'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.textContaining('الخطوة الحالية:'), findsOneWidget);
       expect(find.text('لوحة القيادة 2026'), findsNothing);
       expect(find.byType(FatalErrorScreen), findsNothing);
 
@@ -326,9 +326,22 @@ void main() {
           reason: 'النتيجة تُعرض عبر setState — الشجرة موجودة منذ الإطار 1');
       expect(fnCode.contains('runApp('), isFalse,
           reason: 'لا runApp داخل خطوات الإقلاع إطلاقاً');
-      // استدعاء التهيئة الوحيد في التطبيق كله.
-      expect(fnCode.split('initialize()').length - 1, 1,
-          reason: 'initialize تُستدعى مرة واحدة حصراً في الإقلاع');
+      // استدعاء التهيئة في الإقلاع التلقائي واحد حصراً — والاستدعاء
+      // الثاني الوحيد في النافذة هو مسار «الوضع الآمن» الذي يفعّله
+      // المستخدم يدوياً من شاشة الخطأ (ليس جزءاً من الإقلاع التلقائي).
+      expect(fnCode.split('initialize()').length - 1, 2,
+          reason: 'استدعاءان حصراً: الإقلاع التلقائي + الوضع الآمن اليدوي');
+      final firstInit = fnCode.indexOf('initialize()');
+      expect(initPos, greaterThan(0));
+      expect(firstInit, greaterThan(initPos),
+          reason: 'أول استدعاء في النافذة بعد موضع الانتظار نفسه');
+      expect(fnCode.substring(initPos, firstInit).contains('await'), isTrue,
+          reason: 'أول استدعاء هو انتظار تهيئة الإقلاع التلقائي حصراً');
+      final safeModeStart = fnCode.indexOf('_enterSafeMode');
+      expect(safeModeStart, greaterThan(firstInit));
+      expect(fnCode.indexOf('initialize()', safeModeStart),
+          greaterThan(safeModeStart),
+          reason: 'الاستدعاء الثاني داخل _enterSafeMode حصراً');
     });
 
     test('الإطار الأول ASCII حصراً — كود _AsciiFirstFrame بلا أي رمز عربي '
@@ -399,8 +412,13 @@ void main() {
 
       await tester.pump();
 
-      // خطوات الإقلاع بدأت بعد أول إطار، والإطار المعروض يبقى ASCII.
-      expect(_treeHasArabicGlyphs(tester), isFalse);
+      // بعد تقديم الإطار الأول: شاشة الإقلاع الحية العربية تُركَّب فوراً
+      // (6.1.2+58) — تستمع إلى AppState وتعرض «جارٍ تشغيل حساب+» وسطر
+      // التشخيص الحي، فلا لوجو جامد ولا فراغ بين الإطار الأول واللوحة.
+      expect(find.text('جارٍ تشغيل حساب+...'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.textContaining('الخطوة الحالية:'), findsOneWidget);
+      expect(find.textContaining('وقت الانتظار'), findsOneWidget);
       // معالج الاستثناءات الهاربة مُركَّب من الإقلاع الآمن نفسه.
       expect(PlatformDispatcher.instance.onError, isNotNull);
 
@@ -445,21 +463,28 @@ void main() {
       await tester.pumpWidget(HesabBootstrapApp(
         appState: AppState(bootFaultForTest: 'seed'),
       ));
-      await tester.pump();
-      // الإطار الأول لا يزال ASCII — الفشل بعد خطوات الإقلاع.
+      // الإطار الأول ASCII حصراً (بعد pumpWidget مباشرة — قبل أي pump تالٍ).
       expect(find.textContaining('BUILD'), findsOneWidget);
       expect(_treeHasArabicGlyphs(tester), isFalse);
       expect(find.byType(FatalErrorScreen), findsNothing);
 
+      await tester.pump();
+      // شاشة الإقلاع الحية أثناء الخطوات — الفشل يظهر بعد اكتمالها.
+      expect(find.text('جارٍ تشغيل حساب+...'), findsOneWidget);
+
       await tester.pumpAndSettle();
 
-      // الشاشة الحمراء الكاملة بنص الاستثناء وأثر المكدس — لا فراغ ولا
-      // لوحة بيضاء أبداً عند فشل أي خطوة إقلاع.
+      // الشاشة الحمراء الكاملة بنص الاستثناء وأثر المكدس وأزرار النجاة —
+      // لا فراغ ولا لوحة بيضاء أبداً عند فشل أي خطوة إقلاع.
       expect(find.byType(FatalErrorScreen), findsOneWidget);
       expect(find.textContaining('عطل مقصود للاختبار'), findsOneWidget,
           reason: 'نص الاستثناء الاصلي ظاهر كاملاً');
       expect(find.textContaining('StackTrace'), findsOneWidget,
           reason: 'أثر المكدس معروض');
+      expect(find.text('إعادة المحاولة'), findsOneWidget,
+          reason: 'زر إعادة المحاولة على شاشة خطأ الإقلاع');
+      expect(find.text('الدخول بوضع آمن (Safe Mode)'), findsOneWidget,
+          reason: 'زر الوضع الآمن على شاشة خطأ الإقلاع');
       expect(find.text('لوحة القيادة 2026'), findsNothing);
       final ex = tester.takeException();
       expect(ex, isNull, reason: 'الشاشة الحمراء لا تفيض تخطيطياً: $ex');
@@ -560,8 +585,8 @@ void main() {
     });
   });
 
-  group('بوابة الإصدار والبناء 6.1.1+57', () {
-    test('الإصدار 6.1.1+57 مطابق في pubspec الجذر والتطبيق وversion.dart', () {
+  group('بوابة الإصدار والبناء 6.1.2+58', () {
+    test('الإصدار 6.1.2+58 مطابق في pubspec الجذر والتطبيق وversion.dart', () {
       final rootPub = File(
           atRepoRoot ? 'pubspec.yaml' : '../../pubspec.yaml').readAsStringSync();
       final appPub = File(
@@ -571,15 +596,15 @@ void main() {
           atRepoRoot ? 'apps/hesab_app/lib/version.dart' : 'lib/version.dart')
       .readAsStringSync();
       expect(
-          RegExp(r'^version:\s*6\.1\.1\+57$', multiLine: true).hasMatch(rootPub),
+          RegExp(r'^version:\s*6\.1\.2\+58$', multiLine: true).hasMatch(rootPub),
           isTrue,
           reason: 'pubspec الجذر (workspace)');
       expect(
-          RegExp(r'^version:\s*6\.1\.1\+57$', multiLine: true).hasMatch(appPub),
+          RegExp(r'^version:\s*6\.1\.2\+58$', multiLine: true).hasMatch(appPub),
           isTrue,
           reason: 'pubspec التطبيق');
-      expect(versionSrc, contains("kAppVersion = '6.1.1'"));
-      expect(versionSrc, contains('kAppBuild = 57'));
+      expect(versionSrc, contains("kAppVersion = '6.1.2'"));
+      expect(versionSrc, contains('kAppBuild = 58'));
     });
   });
 }

@@ -1,4 +1,4 @@
-/// الإقلاع الآمن 6.1.1+57 — الإطار الأول ASCII حرفياً (دليل الجهاز).
+/// الإقلاع الآمن 6.1.2+58 — إطار أول ASCII + شاشة إقلاع حية بأزرار نجاة.
 ///
 /// الدليل الحاسم المتراكم من الجهاز الحقيقي (أندرويد 13):
 ///
@@ -13,25 +13,30 @@
 /// الإصدار الوحيد الذي رسم: **رموز عربية في الإطار الأول**. تخطيط نص
 /// عربي في الإطار الأول يُشغّل سلسلة الخطوط البديلة (fallback) في
 /// المحرك، وهي المسار الذي يعلق على هذا الجهاز قبل تقديم أي إطار —
-/// فتبقى شاشة الافتتاح النظامية (شعار Flutter) على الشاشة إلى الأبد.
+/// فتبقى شاشة الافتتاح النظامية (اللوجو) على الشاشة إلى الأبد.
 ///
-/// لذا القاعدة الذهبية 6.1.1+57 على مرحلتين صارمتين:
+/// القاعدة الذهبية 6.1.2+58 على ثلاث مراحل صارمة:
 ///
 /// 1. **الإطار الأول ASCII حصراً:** البنية الحرفية نفسها التي أثبتت
 ///    رسمها على الجهاز (`Directionality` RTL + `MaterialApp` + `Scaffold`
-///    أحمر + نص ثابت ASCII بلا أي رمز عربي ولا توطين ولا AppState).
-///    أي لقطة شاشة تُظهر «HESAB+ BUILD 57» تحدد البناء المثبت فوراً.
-/// 2. **المرحلة 2 بعد اكتمال الإقلاع حصراً:** كل التهيئة (تشخيص ←
-///    AppState ← initialize) تجري بعد أول إطار عبر addPostFrameCallback
-///    وكل خطوة داخل try/catch، والنص العربي كله يظهر في المرحلة 2 فقط —
-///    بعد أن يكون الإطار الأول قد قُدّم فعلاً فُضَّلت شاشة الافتتاح —
-///    ومعه **خط عربي مرفق داخل الـ APK** (NotoSansArabic) يُحلّ الرموز
-///    العربية من FontManifest المرفق حصراً دون أي عدّ خطوط نظامية.
-///
-/// أي فشل قبل تركيب المرحلة 2 → لوحة ASCII حمراء بنص الاستثناء
-/// وأثر المكدس. أي فشل بعدها → الشاشة الحمراء الكاملة داخل
-/// MaterialApp عبر [FatalErrorGate] أو [FatalErrorScreen].
+///    أحمر + نص ثابت ASCII بلا أي رمز عربي ولا توطين ولا AppState) —
+///    أي لقطة شاشة تُظهر «HESAB+ BUILD 58» تحدد البناء المثبت فوراً.
+/// 2. **شاشة الإقلاع الحية بعد تقديم الإطار الأول مباشرة:** تُركَّب
+///    المرحلة 2 (MaterialApp بالتوطين العربي والـ RTL وخط NotoSansArabic
+///    المرفق) فور اكتمال أول إطار، وتعرض شاشة الإقلاع [BootProgressScreen]
+///    التي **تستمع إلى AppState عبر ListenableBuilder** وتعرض: نص
+///    «جارٍ تشغيل حساب+...» + مؤشر دوران + سطر التشخيص الحي (الخطوة
+///    الحالية + وقت الانتظار + أي خطأ) — فلا يبقى المستخدم أمام لوجو
+///    جامد أبداً.
+/// 3. **مهلة 6 ثوانٍ لكل خطوة + أزرار نجاة:** كل خطوة من خطوات
+///    `initialize()` محكومة بـ `.timeout(6 ثوانٍ)`؛ تجاوز المهلة أو فشل
+///    أي خطوة ينتقل فوراً إلى الشاشة الحمراء العربية [FatalErrorScreen]
+///    باسم الخطوة ونص الاستثناء، وبزرين: «إعادة المحاولة» و«الدخول
+///    بوضع آمن (Safe Mode)» — والوضع الآمن يفتح لوحة القيادة بقاعدة
+///    مبسطة بلا أي تهيئة ثقيلة فلا يبقى المستخدم عالقاً أبداً.
 library;
+
+import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -54,7 +59,7 @@ void reportFatalError(Object error, StackTrace stack) {
 }
 
 /// نص الإطار الأول ASCII — ثابت للاختبارات (بوابة منع الرموز العربية).
-const String kAsciiBootTitle = 'HESAB+ BUILD 57';
+const String kAsciiBootTitle = 'HESAB+ BUILD 58';
 
 /// خط الإقلاع ASCII الثانوي.
 const String kAsciiBootStatus = 'BOOT PATH OK — LOADING';
@@ -73,7 +78,8 @@ class HesabBootstrapApp extends StatefulWidget {
 }
 
 class _HesabBootstrapAppState extends State<HesabBootstrapApp> {
-  /// استثناء خطوة إقلاع — يعرض [FatalErrorScreen] عند عدم تساويه null.
+  /// استثناء خطوة إقلاع — يعرض [FatalErrorScreen] بأزرارها عند عدم
+  /// تساويه null.
   Object? _bootError;
 
   /// أثر مكدس استثناء الإقلاع — يُعرض كاملاً في الشاشة الحمراء.
@@ -85,10 +91,10 @@ class _HesabBootstrapAppState extends State<HesabBootstrapApp> {
   /// اكتمل الإقلاع بنجاح — الشاشة الرئيسية [RootShell].
   bool _booted = false;
 
-  /// المرحلة 2 جاهزة للتركيب: اكتمل الإقلاع (نجاحاً أو فشلاً) — قبل هذا
-  /// العلم يُعرض الإطار الأول ASCII حصراً، فلا نص عربي ولا توطين ولا
-  /// AppState قبل أن يُقدَّم الإطار الأول فعلاً.
-  bool get _stage2 => _booted || _bootError != null;
+  /// قُدّم الإطار الأول ASCII فعلياً على الشاشة — بعده حصراً تُركَّب
+  /// المرحلة 2 (التوطين العربي والـ RTL وشاشة الإقلاع الحية). هذا هو
+  /// العقد المثبت على الجهاز: لا نص عربي قبل تقديم الإطار الأول.
+  bool _firstFramePresented = false;
 
   @override
   void initState() {
@@ -104,13 +110,29 @@ class _HesabBootstrapAppState extends State<HesabBootstrapApp> {
     };
     // التهيئة بعد أول إطار مكتمل حصراً: الإطار الأول ASCII يُرسم ويُقدَّم
     // للشاشة قبل أي عمل فعلي مهما كان.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _runBootSteps());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      // تقديم الإطار الأول مؤكد الآن: تُركَّب المرحلة 2 فوراً بشاشة
+      // الإقلاع الحية العربية، ثم تبدأ الخطوات المسمّاة بمهلها الست.
+      setState(() => _firstFramePresented = true);
+      unawaited(_runBootSteps());
+    });
   }
 
-  /// تسجيل خطأ قاتل عبر الشجرة الموجودة — setState إن كان الهيكل حياً،
-  /// والمُسجِّلات [kFatalError] دائماً (بوابة FatalErrorGate تلتقطها).
+  /// تسجيل خطأ قاتل عبر المسار الصحيح لكل مرحلة:
+  /// - قبل تقديم الإطار الأول: لوحة ASCII عبر [kFatalError] (بنية BOOT
+  ///   TEST المثبتة — بلا نص عربي في الإطار قبل تقديمه).
+  /// - أثناء الإقلاع (بعد الإطار الأول وقبل النجاح): شاشة الخطأ الحمراء
+  ///   العربية **بأزرارها** عبر [_bootError] محلياً — بلا لمس
+  ///   [kFatalError] حتى لا تسبق بوابة [FatalErrorGate] الشاشة
+  ///   المزوّدة بالأزرار وتفقدها.
+  /// - بعد نجاح الإقلاع: خطأ وقت تشغيل — عبر [kFatalError] وبوابة
+  ///   [FatalErrorGate] داخل MaterialApp.
   void _reportFatal(Object error, StackTrace stack) {
-    reportFatalError(error, stack);
+    if (!_firstFramePresented || _booted) {
+      reportFatalError(error, stack);
+      return;
+    }
     if (mounted) {
       setState(() {
         _bootError = error;
@@ -119,8 +141,8 @@ class _HesabBootstrapAppState extends State<HesabBootstrapApp> {
     }
   }
 
-  /// خطوات الإقلاع الفعلية — بعد أول إطار، كل خطوة في try/catch خاص.
-  /// المرحلة 2 (النص العربي والتوطين) لا تُركَّب إلا بعد اكتمالها كلياً.
+  /// خطوات الإقلاع الفعلية — بعد أول إطار، كل خطوة في try/catch خاص
+  /// ومهلة 6 ثوانٍ خاصة بها داخل [AppState.initialize] نفسها.
   Future<void> _runBootSteps() async {
     try {
       // التشخيص الكامل (يشمل استبدال ErrorWidget.builder بلوحة الخطأ
@@ -141,17 +163,18 @@ class _HesabBootstrapAppState extends State<HesabBootstrapApp> {
     }
 
     try {
-      // انتظار التهيئة الفعلي (خطوات مسمّاة: مخزن → جلسة → بذر). هذه
-      // هي التهيئة الوحيدة في التطبيق كله — RootShell لا يكررها، و
-      // initialize نفسها idempotent فلا تُنفَّذ مرتين ولو استُدعيت مجدداً.
+      // انتظار التهيئة الفعلي (خطوات مسمّاة: مخزن → جلسة → بذر، كل خطوة
+      // بمهلة 6 ثوانٍ): هذه هي التهيئة الوحيدة في التطبيق كله — RootShell
+      // لا يكررها، وinitialize نفسها idempotent فلا تُنفَّذ مرتين.
       await _state!.initialize();
     } catch (error, stack) {
       _reportFatal(error, stack);
       return;
     }
 
-    // initialize تلتقط أخطاءها الداخلية في bootError ولا تُلقي — الفشل
-    // الداخلي يُعرض بنفس الشاشة الحمراء الكاملة بنصه وأثره.
+    // initialize تلتقط أخطاءها الداخلية (بما فيها تجاوز المهلة) في
+    // bootError ولا تُلقي — الفشل الداخلي يُعرض بنفس الشاشة الحمراء
+    // الكاملة بنصه وأثره وأزرارها.
     final Object? internalError = _state!.bootError;
     if (internalError != null) {
       _reportFatal(internalError, _state!.bootErrorStack ?? StackTrace.empty);
@@ -163,34 +186,211 @@ class _HesabBootstrapAppState extends State<HesabBootstrapApp> {
     }
   }
 
+  /// زر «إعادة المحاولة» على شاشة الخطأ — يعيد خطوات الإقلاع نفسها
+  /// فوق الحالة الحية (ready يُصفَّر والعطل يُمسح ثم initialize من جديد).
+  Future<void> _retryBoot() async {
+    final state = _state;
+    if (state == null) return;
+    if (mounted) {
+      setState(() {
+        _bootError = null;
+        _bootStack = null;
+        _booted = false;
+      });
+    }
+    try {
+      await state.retryBoot();
+    } catch (error, stack) {
+      _reportFatal(error, stack);
+      return;
+    }
+    final Object? internalError = state.bootError;
+    if (internalError != null) {
+      _reportFatal(internalError, state.bootErrorStack ?? StackTrace.empty);
+      return;
+    }
+    if (mounted) {
+      setState(() => _booted = true);
+    }
+  }
+
+  /// زر «الدخول بوضع آمن (Safe Mode)» — يضمن ألا يبقى المستخدم عالقاً
+  /// أبداً: حالة جديدة بقاعدة مبسطة حصراً (بلا فحص مخزن وبلا بذرة ولا
+  /// أي تهيئة ثقيلة) ثم لوحة القيادة فوراً.
+  Future<void> _enterSafeMode() async {
+    if (mounted) {
+      setState(() {
+        _bootError = null;
+        _bootStack = null;
+        _booted = false;
+      });
+    }
+    try {
+      final safeState = AppState(safeMode: true);
+      _state = safeState;
+      await safeState.initialize();
+    } catch (error, stack) {
+      _reportFatal(error, stack);
+      return;
+    }
+    final Object? internalError = _state!.bootError;
+    if (internalError != null) {
+      _reportFatal(internalError, _state!.bootErrorStack ?? StackTrace.empty);
+      return;
+    }
+    if (mounted) {
+      setState(() => _booted = true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<Object?>(
       valueListenable: kFatalError,
       builder: (context, fatal, _) {
-        // خطأ قاتل قبل تركيب المرحلة 2: لوحة ASCII حمراء — بلا نص عربي
-        // في الإطار قبل تقديمه، بنفس بساطة مسار BOOT TEST المثبت.
-        if (fatal != null && !_stage2) {
+        // خطأ قاتل قبل تقديم الإطار الأول: لوحة ASCII حمراء — بلا نص
+        // عربي في الإطار قبل تقديمه، بنفس بساطة مسار BOOT TEST المثبت.
+        if (fatal != null && !_firstFramePresented) {
           return _AsciiFatalScreen(error: fatal, stackTrace: kFatalStack.value);
         }
         // الإطار الأول ASCII حصراً — البنية الحرفية التي أثبتت رسمها على
         // الجهاز الحقيقي، بلا أي رمز عربي ولا توطين ولا AppState.
-        if (!_stage2) {
+        if (!_firstFramePresented) {
           return const _AsciiFirstFrame();
         }
         // المرحلة 2: MaterialApp الموحّد (توطين عربي وRTL وخط عربي مرفق)
-        // — لا يُركَّب إلا بعد اكتمال الإقلاع كله (نجاحاً أو فشلاً).
-        return buildHesabMaterialApp(_home);
+        // — يُركَّب فور تقديم الإطار الأول، وشاشته تتغير حيّاً مع خطوات
+        // الإقلاع.
+        return buildHesabMaterialApp(_stage2Home);
       },
     );
   }
 
-  /// الشاشة الحالية في المرحلة 2: نجاح → الهيكل؛ فشل → الشاشة الحمراء.
-  Widget get _home {
+  /// شاشة المرحلة 2 الحية: إقلاع جارٍ → شاشة التقدم المستمِعة؛ فشل →
+  /// الشاشة الحمراء بأزرار النجاة؛ نجاح → الهيكل الكامل.
+  Widget get _stage2Home {
     if (_booted) {
       return RootShell(appState: _state);
     }
-    return FatalErrorScreen(error: _bootError!, stackTrace: _bootStack);
+    if (_bootError != null) {
+      return FatalErrorScreen(
+        error: _bootError!,
+        stackTrace: _bootStack,
+        failedStep: _state?.bootStep,
+        onRetry: _retryBoot,
+        onSafeMode: _enterSafeMode,
+      );
+    }
+    return BootProgressScreen(state: _state);
+  }
+}
+
+/// شاشة الإقلاع الحية — تستمع إلى [AppState] عبر [ListenableBuilder]
+/// وتعرض بوضوح: «جارٍ تشغيل حساب+...» + مؤشر دوران + سطر التشخيص الحي:
+/// الخطوة الحالية (bootStep) + وقت الانتظار + أي bootError.
+///
+/// لا تُخفي المستخدم خلف لوجو جامد أبداً: كل تحديث خطوة من
+/// [AppState.initialize] يعيد رسمها فوراً، ومؤقت الثانية يحدّث زمن
+/// الانتظار حياً حتى لو علّقت خطوة واحدة طويلاً.
+class BootProgressScreen extends StatefulWidget {
+  /// حالة الإقلاع المستمَعة إليها — null قبل إنشائها (بداية المرحلة 2).
+  final AppState? state;
+
+  const BootProgressScreen({super.key, this.state});
+
+  @override
+  State<BootProgressScreen> createState() => _BootProgressScreenState();
+}
+
+class _BootProgressScreenState extends State<BootProgressScreen> {
+  Timer? _ticker;
+
+  @override
+  void initState() {
+    super.initState();
+    // نبضة الثانية لتحديث «وقت الانتظار» حياً — تُلغى فور إلغاء التركيب
+    // (الشاشة تُستبدل باللوحة أو بشاشة الخطأ فتُلغى تلقائياً).
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = widget.state;
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: Colors.white,
+        body: Center(
+          child: state == null
+              // قبل إنشاء AppState: مؤشر الحياة الأساسي حصراً.
+              ? const _ProgressCore(stepAr: 'تهيئة مسار الإقلاع', waitSeconds: 0)
+              : ListenableBuilder(
+                  listenable: state,
+                  builder: (context, _) {
+                    return _ProgressCore(
+                      stepAr: state.bootStep,
+                      waitSeconds: state.bootWaitSeconds,
+                      bootError: state.bootError,
+                    );
+                  },
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+/// جسم شاشة التقدم — النص العربي والمؤشر وسطر التشخيص الحي.
+class _ProgressCore extends StatelessWidget {
+  final String stepAr;
+  final int waitSeconds;
+  final Object? bootError;
+
+  const _ProgressCore({
+    required this.stepAr,
+    required this.waitSeconds,
+    this.bootError,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Text(
+          'جارٍ تشغيل حساب+...',
+          style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 20),
+        const CircularProgressIndicator(),
+        const SizedBox(height: 20),
+        Text(
+          'الخطوة الحالية: $stepAr',
+          style: const TextStyle(fontSize: 14, color: Color(0xFF334155)),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'وقت الانتظار: $waitSeconds ث',
+          style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+        ),
+        if (bootError != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            'خطأ الإقلاع: $bootError',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 12, color: Color(0xFFB91C1C)),
+          ),
+        ],
+      ],
+    );
   }
 }
 
@@ -242,7 +442,7 @@ class _AsciiFirstFrame extends StatelessWidget {
   }
 }
 
-/// لوحة ASCII الحمراء لخطأ قاتل وقع قبل تركيب المرحلة 2 — نفس بنية
+/// لوحة ASCII الحمراء لخطأ قاتل وقع قبل تقديم الإطار الأول — نفس بنية
 /// الإطار الأول المثبتة: Scaffold أحمر + نصوص، والعنوان ASCII. نص
 /// الاستثناء وأثر المكدس يظهران كما هما (قد يحملان عربية من رسائل
 /// التهيئة نفسها، والخط المرفق يغطيها بعد تركيب المرحلة 2 فقط).
@@ -337,16 +537,31 @@ class FatalErrorGate extends StatelessWidget {
 
 /// الشاشة الحمراء الكاملة — بديل أي شاشة بيضاء/رمادية عند أي خطأ.
 ///
-/// تعرض نص الاستثناء وStackTrace كاملين قابلين للتمرير والتحديد، في أي
-/// وضع بناء (debug/profile/release) — المستخدم يصوّرها ويُرسلها للمطوّر.
+/// تعرض اسم الخطوة الفاشلة ونص الاستثناء وStackTrace كاملين قابلين
+/// للتمرير والتحديد، في أي وضع بناء (debug/profile/release) — المستخدم
+/// يصوّرها ويُرسلها للمطوّر. وعلى مسار الإقلاع تحمل **زرين للنجاة**:
+/// «إعادة المحاولة» و«الدخول بوضع آمن (Safe Mode)» (يظهران حصراً عند
+/// تمرير المستدعيات — مسار بوابة وقت التشغيل يبقى كما هو).
 class FatalErrorScreen extends StatelessWidget {
   final Object error;
   final StackTrace? stackTrace;
+
+  /// اسم خطوة الإقلاع الفاشلة — يظهر فوق نص الاستثناء عند توفره.
+  final String? failedStep;
+
+  /// زر إعادة المحاولة — مسار الإقلاع حصراً.
+  final VoidCallback? onRetry;
+
+  /// زر الدخول بوضع آمن — مسار الإقلاع حصراً.
+  final VoidCallback? onSafeMode;
 
   const FatalErrorScreen({
     super.key,
     required this.error,
     required this.stackTrace,
+    this.failedStep,
+    this.onRetry,
+    this.onSafeMode,
   });
 
   @override
@@ -373,6 +588,18 @@ class FatalErrorScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 6),
+                if (failedStep != null) ...[
+                  Text(
+                    'الخطوة الفاشلة: $failedStep',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Color(0xFFFDE68A),
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                ],
                 const Text(
                   'هذه الشاشة الحمراء بديل الشاشة البيضاء — صوّرها وأرسلها '
                   'للمطوّر كما هي.',
@@ -408,6 +635,29 @@ class FatalErrorScreen extends StatelessWidget {
                   style: const TextStyle(
                       color: Color(0xFFFCA5A5), fontSize: 10, height: 1.3),
                 ),
+                if (onRetry != null || onSafeMode != null) ...[
+                  const SizedBox(height: 20),
+                  if (onRetry != null)
+                    FilledButton.icon(
+                      key: const ValueKey('boot-retry-button'),
+                      onPressed: onRetry,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('إعادة المحاولة'),
+                    ),
+                  if (onSafeMode != null) ...[
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      key: const ValueKey('boot-safe-mode-button'),
+                      onPressed: onSafeMode,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: const BorderSide(color: Colors.white),
+                      ),
+                      icon: const Icon(Icons.shield_outlined),
+                      label: const Text('الدخول بوضع آمن (Safe Mode)'),
+                    ),
+                  ],
+                ],
               ],
             ),
           ),
