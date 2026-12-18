@@ -14,8 +14,9 @@
 ///    وأي فشل يعرض FatalErrorScreen الحمراء بنص الاستثناء وStackTrace
 ///    عبر setState (الشجرة موجودة) — لا runApp ثانية ولا ValueNotifier
 ///    لتوصيل خطأ الإقلاع.
-/// 3. **مسار البناء الوحيد:** الـ APK يبني من الجذر حصراً والـ workflow
-///    من الجذر بلا working-directory ولا cd إلى apps.
+/// 3. **مسار البناء الوحيد:** الـ APK يبني من apps/hesab_app حصراً
+///    (android host داخل التطبيق) والـ workflow بـ working-directory
+///    apps/hesab_app وArtifact من apps/hesab_app/build/….
 /// 4. **تعطيل Impeller:** EnableImpeller=false في الـ Manifest إلزامياً.
 /// 5. **التهيئة الوحيدة:** RootShell لا يستدعي initialize، وinitialize
 ///    idempotent — استدعاء مزدوج غير ممكن ومؤكَّد بالاختبار.
@@ -26,10 +27,10 @@ import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hesab/main.dart' as root_entry;
 import 'package:hesab_app/app_state.dart';
 import 'package:hesab_app/boot.dart';
 import 'package:hesab_app/diagnostics.dart';
+import 'package:hesab_app/main.dart' as app_entry;
 import 'package:hesab_app/version.dart' show kAppBuild;
 
 /// منفذ الاختبار الهاتفي — 360×800 منطقية حرفياً كما طُلب.
@@ -48,27 +49,40 @@ String _codeOnly(String src) => src
     .join('\n');
 
 void main() {
+  // تمييز تخطيط التشغيل: CI والجذر = قشرة بناء بوصلات رمزية
+  // (lib/main.dart سطران + android/test/build ← apps/hesab_app)،
+  // وداخل مجلد التطبيق نفسه تُشغَّل الاختبارات محلياً. كل البوابات
+  // تعمل على التخطيطين بلا استثناء.
+  final bool atRepoRoot = Directory('apps/hesab_app').existsSync();
+
+  /// مسار ملف داخل حزمة التطبيق — يعمل من الجذر ومن مجلد التطبيق معاً.
+  String appLib(String rel) =>
+      atRepoRoot ? 'apps/hesab_app/lib/$rel' : 'lib/$rel';
+
   group('بوابة القاعدة الذهبية — main() من سطرين يرسم الإطار الأول فوراً',
       () {
-    test('main() الجذري: ensureInitialized ثم runApp(HesabBootstrapApp) '
-        'بلا شرط ولا انتظار ولا عودة ولا اعتماد قبل الرسم', () {
+    test('main() نقطة الدخول الوحيدة (lib/main.dart لحزمة التطبيق = مسار APK): '
+        'ensureInitialized ثم runApp(HesabBootstrapApp) بلا شرط ولا انتظار '
+        'ولا عودة ولا اعتماد قبل الرسم', () {
       final src = File('lib/main.dart').readAsStringSync();
       final bodyStart = src.indexOf('void main()');
       expect(bodyStart, greaterThan(0),
-          reason: 'الجذر يجب أن يحمل main() الفعلي');
-      final body = src.substring(bodyStart);
+          reason: 'نقطة الدخول يجب أن تحمل main() الفعلي');
+      // جسم main() فقط — الملف كله يضم RootShell وAppState بشكل مشروع،
+      // والبوابة تخص نقطة الدخول نفسها لا بقية الهيكل.
+      final mainEnd = src.indexOf('}', bodyStart);
+      final body = src.substring(bodyStart, mainEnd);
       final ensurePos = body.indexOf('WidgetsFlutterBinding.ensureInitialized');
       expect(ensurePos, greaterThan(0),
           reason: 'main() يبدأ بضبط الربط قبل أي واجهة');
       final runAppPos = body.indexOf('runApp(');
       expect(runAppPos, greaterThan(ensurePos),
           reason: 'runApp يأتي مباشرة بعد ensureInitialized');
-      final beforeRunApp = body.substring(0, runAppPos);
-      expect(beforeRunApp.contains('if ('), isFalse,
+      expect(body.contains('if ('), isFalse,
           reason: 'لا شرط يمنع الرسم قبل runApp');
-      expect(beforeRunApp.contains('await '), isFalse,
+      expect(body.contains('await '), isFalse,
           reason: 'لا انتظار يؤجّل الرسم قبل runApp');
-      expect(beforeRunApp.contains('return'), isFalse,
+      expect(body.contains('return'), isFalse,
           reason: 'لا عودة مبكرة تلغي الرسم');
       final codeBody = _codeOnly(body);
       expect(codeBody.contains('HesabBootstrapApp'), isTrue,
@@ -80,10 +94,39 @@ void main() {
               'الذي نجح في BOOT TEST على الجهاز الحقيقي');
     });
 
-    test('main() حزمة التطبيق مطابق للجذر: سطران متزامنان يركّبان '
+    test('قشرة بناء هامشية: lib الجذر نقطة دخول سطرين حصراً وكل الكود '
+        'الفعلي في apps/hesab_app', () {
+      // قاعدة المالك: apps/hesab_app هو التطبيق الرسمي الوحيد — الجذر
+      // قشرة إقلاع للـ workflow الحالي (بلا صلاحية workflow على التوكن)
+      // بوصلات رمزية android/test/build إلى داخل التطبيق، بلا أي كود
+      // تطبيق مكرر.
+      final rootLib = Directory(atRepoRoot ? 'lib' : '../../lib');
+      final rootLibFiles = rootLib
+          .listSync()
+          .whereType<File>()
+          .map((f) => f.uri.pathSegments.last)
+          .toList();
+      expect(rootLibFiles, ['main.dart'],
+          reason: 'lib الجذر يحمل نقطة الدخول السطرية حصراً بلا أي تكرار');
+      final rootMain = File(
+          '${rootLib.path}/main.dart').readAsStringSync();
+      expect(rootMain, contains('HesabBootstrapApp'),
+          reason: 'قشرة الجذر تُقلع بنفس القاعدة الذهبية');
+      expect(
+          Directory(atRepoRoot ? 'apps/hesab_app/android/app' : 'android/app')
+              .existsSync(),
+          isTrue,
+          reason: 'مضيف الأندرويد الحقيقي داخل apps/hesab_app');
+      expect(
+          File(atRepoRoot ? 'apps/hesab_app/pubspec.yaml' : 'pubspec.yaml')
+              .existsSync(),
+          isTrue,
+          reason: 'pubspec التطبيق في موقعه الرسمي');
+    });
+
+    test('main() حزمة التطبيق هو نقطة الدخول الوحيدة: سطران متزامنان يركّبان '
         'HesabBootstrapApp فوراً', () {
-      final src =
-          File('apps/hesab_app/lib/main.dart').readAsStringSync();
+      final src = File('lib/main.dart').readAsStringSync();
       final bodyStart = src.indexOf('void main()');
       expect(bodyStart, greaterThan(0));
       final body = src.substring(bodyStart);
@@ -114,8 +157,8 @@ void main() {
         kFatalStack.value = null;
       });
 
-      // الاستدعاء الذي ينفذه APK الهاتف حرفياً.
-      root_entry.main();
+      // الاستدعاء الذي ينفذه APK الهاتف حرفياً (نقطة الدخول الوحيدة 6.1.0).
+      app_entry.main();
       await tester.pump();
 
       // بعد أول pump: الإقلاع جارٍ — النص العربي حاضر فوراً، ولا لوحة
@@ -140,8 +183,7 @@ void main() {
 
     test('MaterialApp الموحّد يحمل التوطين العربي والاتجاه RTL وبوابة '
         'الخطأ القاتل', () {
-      final src =
-          File('apps/hesab_app/lib/main.dart').readAsStringSync();
+      final src = File(appLib('main.dart')).readAsStringSync();
       final fnStart = src.indexOf('MaterialApp buildHesabMaterialApp');
       expect(fnStart, greaterThan(0));
       final fn = src.substring(fnStart, src.indexOf('}', fnStart));
@@ -158,29 +200,35 @@ void main() {
   });
 
   group('بوابة مسار البناء — APK يُبنى من الجذر حصراً والـ workflow ثابت', () {
-    test('نقطة دخول APK هي الجذر فعلاً — نفس main.dart المُختبَر حرفياً', () {
+    test('مضيف الأندرويد داخل التطبيق — نفس main.dart المُختبَر حرفياً', () {
       final gradle = File('android/app/build.gradle.kts').readAsStringSync();
       expect(gradle, contains('source = "../.."'),
-          reason: 'الـ APK يبني من جذر المستودع — نفس lib/main.dart');
+          reason: 'الـ APK يبني من جذر التطبيق apps/hesab_app — نفس lib/main.dart');
       expect(gradle, contains('com.android.application'),
           reason: 'قابس أندرويد التطبيق مطبَّق فعلاً');
     });
 
-    test('workflow البناء يعمل من الجذر بلا working-directory ولا cd إلى apps',
+    test('workflow يبني من apps/hesab_app ويرفع Artifact من مسار التطبيق',
         () {
-      final raw = File('.github/workflows/build_and_test.yml')
+      final raw = File(atRepoRoot
+              ? '.github/workflows/build_and_test.yml'
+              : '../../.github/workflows/build_and_test.yml')
           .readAsStringSync();
       final wf = raw
           .split('\n')
           .where((line) => !line.trimLeft().startsWith('#'))
           .join('\n');
-      expect(wf.contains('working-directory'), isFalse,
-          reason: 'الجذر هو مشروع أندرويد البناء الوحيد — تحويل الدليل '
-              'إلى apps/hesab_app (بلا مجلد android) يكسر البناء نهائياً');
-      expect(wf.contains('cd apps'), isFalse,
-          reason: 'لا انتقال لدليل التطبيق في أي خطوة بناء');
+      expect(wf.contains('working-directory: apps/hesab_app'), isTrue,
+          reason: 'كل خطوات CI تعمل من apps/hesab_app — التطبيق الرسمي الوحيد');
       expect(wf.contains('flutter build apk'), isTrue,
           reason: 'خطوة بناء APK موجودة في الـ workflow');
+      expect(
+        wf.contains(
+            'apps/hesab_app/build/app/outputs/flutter-apk/app-debug.apk'),
+        isTrue,
+        reason:
+            'Artifact app-debug يُرفع من مسار البناء داخل apps/hesab_app حصراً',
+      );
     });
   });
 
@@ -203,7 +251,7 @@ void main() {
   group('بوابة HesabBootstrapApp — الإقلاع الآمن بعد أول إطار', () {
     test('بنية الإقلاع الآمن: التهيئة بعد أول إطار حصراً، وكل خطوة في '
         'try/catch، والفشل يعرض الشاشة الحمراء عبر setState', () {
-      final src = File('apps/hesab_app/lib/boot.dart').readAsStringSync();
+      final src = File(appLib('boot.dart')).readAsStringSync();
       final stateStart = src.indexOf('class _HesabBootstrapAppState');
       expect(stateStart, greaterThan(0));
       final initStateStart = src.indexOf('void initState()', stateStart);
@@ -254,7 +302,7 @@ void main() {
     test('التهيئة الوحيدة — RootShell لا يستدعي initialize وinitialize '
         'idempotent', () {
       final shellSrc =
-          File('apps/hesab_app/lib/main.dart').readAsStringSync();
+          File(appLib('main.dart')).readAsStringSync();
       final initStateStart = shellSrc.indexOf('void initState()');
       expect(initStateStart, greaterThan(0));
       final initStateEnd = shellSrc.indexOf('}', initStateStart);
@@ -264,7 +312,7 @@ void main() {
           reason: 'RootShell لا يستدعي initialize — التهيئة الوحيدة في '
               'HesabBootstrapApp');
       final stateSrc =
-          File('apps/hesab_app/lib/app_state.dart').readAsStringSync();
+          File(appLib('app_state.dart')).readAsStringSync();
       expect(
           stateSrc.contains('if (ready || _initializing) return;'), isTrue,
           reason: 'initialize idempotent — استدعاء ثانٍ لا يفعل شيئاً');
@@ -422,22 +470,26 @@ void main() {
     });
   });
 
-  group('بوابة الإصدار والبناء 6.0.7+55', () {
-    test('الإصدار 6.0.7+55 مطابق في pubspec الجذر والتطبيق وversion.dart', () {
-      final rootPub = File('pubspec.yaml').readAsStringSync();
-      final appPub = File('apps/hesab_app/pubspec.yaml').readAsStringSync();
-      final versionSrc =
-          File('apps/hesab_app/lib/version.dart').readAsStringSync();
+  group('بوابة الإصدار والبناء 6.1.0+56', () {
+    test('الإصدار 6.1.0+56 مطابق في pubspec الجذر والتطبيق وversion.dart', () {
+      final rootPub = File(
+          atRepoRoot ? 'pubspec.yaml' : '../../pubspec.yaml').readAsStringSync();
+      final appPub = File(
+          atRepoRoot ? 'apps/hesab_app/pubspec.yaml' : 'pubspec.yaml')
+      .readAsStringSync();
+      final versionSrc = File(
+          atRepoRoot ? 'apps/hesab_app/lib/version.dart' : 'lib/version.dart')
+      .readAsStringSync();
       expect(
-          RegExp(r'^version:\s*6\.0\.7\+55$', multiLine: true).hasMatch(rootPub),
+          RegExp(r'^version:\s*6\.1\.0\+56$', multiLine: true).hasMatch(rootPub),
           isTrue,
-          reason: 'pubspec الجذر');
+          reason: 'pubspec الجذر (workspace)');
       expect(
-          RegExp(r'^version:\s*6\.0\.7\+55$', multiLine: true).hasMatch(appPub),
+          RegExp(r'^version:\s*6\.1\.0\+56$', multiLine: true).hasMatch(appPub),
           isTrue,
           reason: 'pubspec التطبيق');
-      expect(versionSrc, contains("kAppVersion = '6.0.7'"));
-      expect(versionSrc, contains('kAppBuild = 55'));
+      expect(versionSrc, contains("kAppVersion = '6.1.0'"));
+      expect(versionSrc, contains('kAppBuild = 56'));
     });
   });
 }

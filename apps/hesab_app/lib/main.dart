@@ -13,11 +13,20 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'app_state.dart';
 import 'boot.dart';
 import 'diagnostics.dart';
+import 'screens/accounts_screen.dart';
 import 'screens/ai_chat_screen.dart';
 import 'screens/cash_registers_screen.dart';
+import 'screens/customers_screen.dart';
 import 'screens/dashboard_screen.dart';
+import 'screens/fixed_assets_screen.dart';
+import 'screens/hr_screen.dart';
+import 'screens/invoices_screen.dart';
+import 'screens/items_screen.dart';
 import 'screens/pos_screen.dart';
 import 'screens/purchases_screen.dart';
+import 'screens/reports_screen.dart';
+import 'screens/settings_screen.dart';
+import 'screens/suppliers_screen.dart';
 import 'screens/warehouse_transfer_screen.dart';
 import 'version.dart';
 import 'widgets/app_sidebar.dart';
@@ -241,6 +250,8 @@ class _RootShellState extends State<RootShell> {
         return DashboardScreen(
           state: state,
           onOpenPos: () => _select(AppSection.pos),
+          // بطاقات الشبكة تفتح أقسامها مباشرة.
+          onOpenSection: _select,
         );
       case AppSection.pos:
         return PosScreen(state: state);
@@ -252,6 +263,24 @@ class _RootShellState extends State<RootShell> {
         return WarehouseTransferScreen(state: state);
       case AppSection.aiAgent:
         return AiChatScreen(state: state);
+      case AppSection.items:
+        return ItemsScreen(state: state);
+      case AppSection.customers:
+        return CustomersScreen(state: state);
+      case AppSection.suppliers:
+        return SuppliersScreen(state: state);
+      case AppSection.accounts:
+        return AccountsScreen(state: state);
+      case AppSection.reports:
+        return ReportsScreen(state: state);
+      case AppSection.hr:
+        return HrScreen(state: state);
+      case AppSection.fixedAssets:
+        return FixedAssetsScreen(state: state);
+      case AppSection.invoices:
+        return InvoicesScreen(state: state);
+      case AppSection.settings:
+        return SettingsScreen(state: state);
     }
   }
 }

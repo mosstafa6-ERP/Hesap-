@@ -72,15 +72,18 @@ class AppSidebar extends StatelessWidget {
               child: ListView(
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 children: [
+                  // حجب RBAC في الواجهة أيضاً — الأقسام المغلقة للدور
+                  // لا تُعرض أصلاً (والرفض النهائي يبقى في طبقة الخدمة).
                   for (final section in AppSection.values)
-                    _SidebarTile(
-                      section: section,
-                      selected: state.selectedSection == section,
-                      onTap: () {
-                        onSelect(section);
-                        onNavigated?.call();
-                      },
-                    ),
+                    if (state.canSee(section))
+                      _SidebarTile(
+                        section: section,
+                        selected: state.selectedSection == section,
+                        onTap: () {
+                          onSelect(section);
+                          onNavigated?.call();
+                        },
+                      ),
                 ],
               ),
             ),

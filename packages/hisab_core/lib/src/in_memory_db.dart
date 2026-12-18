@@ -25,6 +25,10 @@ import 'sales_cash.dart';
 import 'warehouse_transfer.dart';
 
 /// حالة صنف مخزني — غير قابلة للتعديل، تُستبدل بنسخة جديدة عند كل تحديث.
+///
+/// حقول البطاقة التجارية (الوحدة، الأسعار الثلاثة، الحد الأدنى) اختيارية
+/// بقيم افتراضية محايدة فلا تنكسر أي منشئ قائم، وتُحفظ عبر [withStock] و
+/// [withDeletion] و[withMeta] عند استبدال النسخة.
 class ItemState {
   final String id;
   final String name;
@@ -33,6 +37,21 @@ class ItemState {
   final String currency;
   final SoftDeleteState deletion;
 
+  /// وحدة البيع المعروضة (قطعة/كيلوغرام/غرام...) — افتراضياً «قطعة».
+  final String unit;
+
+  /// حد إعادة الطلب: تنبيه النفاد عندما qty < minQty (0 = بلا تنبيه).
+  final int minQty;
+
+  /// سعر المفرد (التجزئة) بالوحدة المصغرة — 0 = غير معيّن.
+  final int retailPriceMinor;
+
+  /// سعر الجملة بالوحدة المصغرة — 0 = غير معيّن.
+  final int wholesalePriceMinor;
+
+  /// سعر نصف الجملة بالوحدة المصغرة — 0 = غير معيّن.
+  final int halfWholesalePriceMinor;
+
   const ItemState({
     required this.id,
     required this.name,
@@ -40,6 +59,11 @@ class ItemState {
     required this.costMinor,
     required this.currency,
     this.deletion = const SoftDeleteState(),
+    this.unit = 'قطعة',
+    this.minQty = 0,
+    this.retailPriceMinor = 0,
+    this.wholesalePriceMinor = 0,
+    this.halfWholesalePriceMinor = 0,
   });
 
   bool get isDeleted => deletion.isDeleted;
@@ -51,6 +75,11 @@ class ItemState {
         costMinor: costMinor,
         currency: currency,
         deletion: deletion,
+        unit: unit,
+        minQty: minQty,
+        retailPriceMinor: retailPriceMinor,
+        wholesalePriceMinor: wholesalePriceMinor,
+        halfWholesalePriceMinor: halfWholesalePriceMinor,
       );
 
   ItemState withDeletion(SoftDeleteState deletion) => ItemState(
@@ -60,6 +89,36 @@ class ItemState {
         costMinor: costMinor,
         currency: currency,
         deletion: deletion,
+        unit: unit,
+        minQty: minQty,
+        retailPriceMinor: retailPriceMinor,
+        wholesalePriceMinor: wholesalePriceMinor,
+        halfWholesalePriceMinor: halfWholesalePriceMinor,
+      );
+
+  /// تحديث البيانات التجارية (الاسم/الوحدة/الأسعار/الحد الأدنى) مع حفظ
+  /// المخزون والتكلفة وحالة الحذف كما هي.
+  ItemState withMeta({
+    String? name,
+    String? unit,
+    int? minQty,
+    int? retailPriceMinor,
+    int? wholesalePriceMinor,
+    int? halfWholesalePriceMinor,
+  }) =>
+      ItemState(
+        id: id,
+        name: name ?? this.name,
+        qty: qty,
+        costMinor: costMinor,
+        currency: currency,
+        deletion: deletion,
+        unit: unit ?? this.unit,
+        minQty: minQty ?? this.minQty,
+        retailPriceMinor: retailPriceMinor ?? this.retailPriceMinor,
+        wholesalePriceMinor: wholesalePriceMinor ?? this.wholesalePriceMinor,
+        halfWholesalePriceMinor:
+            halfWholesalePriceMinor ?? this.halfWholesalePriceMinor,
       );
 }
 

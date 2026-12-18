@@ -1,4 +1,5 @@
-/// الصلاحيات RBAC — أربعة أدوار ومدقق مركزي مع خطاف تسجيل رفض.
+/// الصلاحيات RBAC — خمسة أدوار (مدير، محاسب، كاشير، أمين مخزن، موارد بشرية)
+/// ومدقق مركزي مع خطاف تسجيل رفض.
 ///
 /// مصفوفة الصلاحيات مُتحقّق منها باختبار سلامة (guard test) يقفل سطح
 /// الكاشير على أربع صلاحيات حرفاً بحرف، ويوثق دور كل صلاحية جديدة.
@@ -10,6 +11,7 @@ enum Role {
   accountant,
   cashier,
   warehouseKeeper,
+  hr,
 }
 
 extension RoleLabel on Role {
@@ -18,6 +20,7 @@ extension RoleLabel on Role {
         Role.accountant => 'محاسب',
         Role.cashier => 'كاشير',
         Role.warehouseKeeper => 'أمين مخزن',
+        Role.hr => 'موارد بشرية',
       };
 }
 
@@ -116,8 +119,9 @@ class Rbac {
     Permission.manageUsers: {Role.manager},
     // واجهة 2026 (بطاقة CI): إضافة المنتجات والأسعار — أمين المخزن والمدير.
     Permission.manageProducts: {Role.warehouseKeeper, Role.manager},
-    // بطاقة T15: الموارد البشرية — المدير والمحاسب (نمط manageSuppliers).
-    Permission.manageHr: {Role.manager, Role.accountant},
+    // بطاقة T15: الموارد البشرية — المدير والمحاسب ودور الموارد البشرية
+    // المخصص (نمط manageSuppliers).
+    Permission.manageHr: {Role.manager, Role.accountant, Role.hr},
     // بطاقة T16: الأصول الثابتة والمصروفات — المدير والمحاسب (نمط manageHr).
     Permission.manageAssets: {Role.manager, Role.accountant},
     // بطاقة T20: إدارة المنصة كخدمة — المدير حصراً (نمط manageUsers).

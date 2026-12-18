@@ -115,6 +115,99 @@ class InventoryService {
     return state;
   }
 
+  /// تعريف/تحديث بطاقة الصنف التجارية — إنشاء صنف جديد أو تحديث بيانات
+  /// صنف قائم (الاسم، الوحدة، الأسعار الثلاثة، الحد الأدنى) دون أي حركة
+  /// مخزون. صلاحية [Permission.manageProducts] (أمين المخزن والمدير).
+  ///
+  /// للصنف الجديد يُقبل باراميتر مخزون افتتاحي اختياري ([openingQty] مع
+  /// [openingUnitCostMinor]) يُقيَّد كاستلام افتتاحي عبر [receive] — فلا
+  /// يُنشأ صنف بلا تكلفة معلومة أبداً.
+  ItemState defineItem({
+    required UserSession session,
+    required String itemId,
+    required String name,
+    required String currency,
+    required int branchId,
+    required int warehouseId,
+    required DateTime at,
+    String unit = 'قطعة',
+    int minQty = 0,
+    int retailPriceMinor = 0,
+    int wholesalePriceMinor = 0,
+    int halfWholesalePriceMinor = 0,
+    int openingQty = 0,
+    int openingUnitCostMinor = 0,
+    String docRef = 'define-item',
+  }) {
+    Rbac.check(session, Permission.manageProducts);
+    if (name.trim().isEmpty) {
+      throw ArgumentError('اسم الصنف إلزامي');
+    }
+    if (unit.trim().isEmpty) {
+      throw ArgumentError('وحدة الصنف إلزامية');
+    }
+    if (minQty < 0) {
+      throw ArgumentError('الحد الأدنى لا يكون سالباً');
+    }
+    IntAudit.requireIntMoney(retailPriceMinor, name: 'retailPriceMinor');
+    IntAudit.requireIntMoney(
+        wholesalePriceMinor, name: 'wholesalePriceMinor');
+    IntAudit.requireIntMoney(
+        halfWholesalePriceMinor, name: 'halfWholesalePriceMinor');
+    if (retailPriceMinor < 0 ||
+        wholesalePriceMinor < 0 ||
+        halfWholesalePriceMinor < 0) {
+      throw ArgumentError('الأسعار لا تكون سالبة');
+    }
+
+    final existing = db.items[itemId];
+    if (existing == null) {
+      // صنف جديد: بمخزون افتتاحي عبر [receive]، أو برصيد صفري مباشرة
+      // (receive يرفض الكمية صفر — فالإنشاء بلا مخزون مسار مستقل).
+      final base = openingQty > 0
+          ? receive(
+              itemId: itemId,
+              qty: openingQty,
+              unitCostMinor: openingUnitCostMinor,
+              currency: currency,
+              branchId: branchId,
+              warehouseId: warehouseId,
+              actor: session.userId,
+              at: at,
+              docRef: docRef,
+            )
+          : ItemState(
+              id: itemId,
+              name: name.trim(),
+              qty: 0,
+              costMinor: 0,
+              currency: currency,
+            );
+      final meta = base.withMeta(
+        name: name.trim(),
+        unit: unit.trim(),
+        minQty: minQty,
+        retailPriceMinor: retailPriceMinor,
+        wholesalePriceMinor: wholesalePriceMinor,
+        halfWholesalePriceMinor: halfWholesalePriceMinor,
+      );
+      db.items[itemId] = meta;
+      return meta;
+    }
+    // صنف قائم: تحديث البيانات التجارية فقط — لا مساس بالمخزون والتكلفة،
+    // وعملة الصنف محفوظة ولا تُستبدل بعملة أخرى.
+    final meta = existing.withMeta(
+      name: name.trim(),
+      unit: unit.trim(),
+      minQty: minQty,
+      retailPriceMinor: retailPriceMinor,
+      wholesalePriceMinor: wholesalePriceMinor,
+      halfWholesalePriceMinor: halfWholesalePriceMinor,
+    );
+    db.items[itemId] = meta;
+    return meta;
+  }
+
   /// صرف بيع: يرفض المخزون الناقص، ويعيد تكلفة لقطة اللحظة (د4).
   ///
   /// بطاقة T10: عند وجود دفعات للصنف في المستودع يُصرف FEFO — الأقرب

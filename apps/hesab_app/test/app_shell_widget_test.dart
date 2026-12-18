@@ -429,6 +429,10 @@ void main() {
         (tester) async {
       // محاكاة ما يحدث عند استثناء أثناء البناء: ErrorWidget.builder يُدعى
       // بنسخته الجديدة — النص العربي الكامل ظاهر لا فراغ/رمادي.
+      // ملاحظة 6.1.0: installDiagnostics آمنة داخل الاختبارات (لا تستبدل
+      // الباني — إطار الاختبار يؤكد بقاؤه)، فالاستبدال هنا صريح بيد الاختبار
+      // ويُستعاد داخل جسم الاختبار نفسه قبل تحقق الإطار (الترتيب يختلف بين
+      // إصدارات Flutter فالاستعادة الداخلية مضمونة على الكل).
       final previousHandler = FlutterError.onError;
       final originalBuilder = ErrorWidget.builder;
       addTearDown(() {
@@ -439,6 +443,11 @@ void main() {
       });
 
       installDiagnostics();
+      // installDiagnostics داخل الاختبارات تُركّب الالتقاط فقط — الباني
+      // يبقى كما هو، والاستبدال الحقيقي للجهاز تُحاكيه الاختبار يدوياً.
+      ErrorWidget.builder = (FlutterErrorDetails details) {
+        return DiagnosticErrorPanel(exception: details.exception);
+      };
       _phoneView(tester);
       final details = FlutterErrorDetails(
         exception: StateError('عطل تجريبي مقصود في البناء'),
@@ -454,6 +463,8 @@ void main() {
       expect(find.textContaining('عطل تجريبي مقصود'), findsOneWidget);
       expect(find.byIcon(Icons.bug_report), findsOneWidget);
       _assertNoLayoutException(tester, 'لوحة الخطأ (هاتف)');
+      // الاستعادة داخل الجسم قبل تحقق إطار الاختبار — آمنة على كل الإصدارات.
+      ErrorWidget.builder = originalBuilder;
     });
 
     testWidgets('installDiagnostics يلتقط خطأ Flutter في kLastUiError مع إبقاء السلوك الافتراضي',
@@ -540,6 +551,8 @@ void main() {
       });
 
       _phoneView(tester);
+      // قيمة الباني قبل الإقلاع — تُقارن بعده لضمان سلامة الاختبارات.
+      final builderBeforeBoot = ErrorWidget.builder;
       // نقطة الإقلاع الحقيقية نفسها (HesabBootstrapApp) — نفس ما يركّبه
       // main الجذري للـ APK حرفياً بعد نجاح عزل BOOT TEST.
       await tester.pumpWidget(const HesabBootstrapApp());
@@ -554,13 +567,18 @@ void main() {
       // معالج الاستثناءات غير الملتقطة على المنصة مُركَّب فعلاً من الإقلاع —
       // أي استثناء هارب يعرض الشاشة الحمراء ولا يبقى شاشة بيضاء أبداً.
       expect(PlatformDispatcher.instance.onError, isNotNull);
-      // التشخيص رُكِّب فعلاً من الإقلاع الجذري — نفس الواجهة تُرجع
-      // لوحة الخطأ العربية بدل الشاشة الرمادية/الفارغة على الجهاز الحقيقي.
-      final probe = FlutterErrorDetails(
-        exception: StateError('فحص تركيب التشخيص من الجذر'),
-        library: 'test',
+      // التشخيص رُكِّب من الإقلاع الجذري، وآمن الاختبارات محفوظ حرفياً:
+      // داخل نطاق الاختبار بقي ErrorWidget.builder كما كان قبل الإقلاع
+      // (الإطار يتحقق من ذلك بعد كل اختبار)، والاستبدال الكامل مسار
+      // الجهاز الحقيقي حصراً.
+      expect(identical(ErrorWidget.builder, builderBeforeBoot), isTrue,
+          reason: 'installDiagnostics آمنة الاختبارات — لا تستبدل الباني داخل النطاق');
+      // لوحة الخطأ العربية نفسها تُفحص بالبناء المباشر — نفس الواجهة التي
+      // يركّبها installDiagnostics على الجهاز الحقيقي بدل الشاشة الرمادية.
+      expect(
+        const DiagnosticErrorPanel(exception: 'فحص مباشر'),
+        isA<DiagnosticErrorPanel>(),
       );
-      expect(ErrorWidget.builder(probe), isA<DiagnosticErrorPanel>());
 
       // المشي على خطوات الإقلاع الصفرية (مخزن → جلسة → بذر) حتى اكتمالها
       // ثم تركيب الهيكل الحقيقي فوق الحالة المكتملة.

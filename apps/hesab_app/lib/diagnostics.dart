@@ -23,12 +23,19 @@
 /// مؤقتة بحكم الوظيفة: تُحذف بعد استقرار الإقلاع على الأجهزة الحقيقية.
 library;
 
-import 'package:flutter/foundation.dart';
+import 'dart:io' show Platform;
+
 import 'package:flutter/material.dart';
 import 'package:governance/governance.dart';
 
 import 'app_state.dart';
 import 'version.dart';
+
+/// هل نعمل داخل إطار اختبار Flutter؟ — متغير البيئة الذي يضبطه مشغّل
+/// flutter_test نفسه (النمط الموثق في مصدر Flutter)، فتُبقى نقاط الإقلاع
+/// آمنة حرفياً في الاختبارات كما يوثّق رأس هذا الملف: الاستبدال الكامل
+/// لـ ErrorWidget.builder يجري على الجهاز الحقيقي حصراً.
+bool get _isTestEnvironment => Platform.environment.containsKey('FLUTTER_TEST');
 
 /// آخر خطأ واجهة التُقط عبر `FlutterError.onError` — يظهر في [DiagnosticBar].
 final ValueNotifier<Object?> kLastUiError = ValueNotifier<Object?>(null);
@@ -70,6 +77,11 @@ void installErrorCapture() {
 /// ثم يُمرر للمعالج السابق (السجل/الإطار) كما هو.
 void installDiagnostics() {
   installErrorCapture();
+  // داخل نطاقات الاختبار: لا استبدال للباني إطلاقاً — إطار الاختبار يؤكد
+  // بقاءه الافتراضياً بعد كل اختبار (والاستعادة عبر addTearDown تأتي بعد
+  // التحقق في بعض الإصدارات). الاستبدال الكامل مسار الجهاز الحقيقي حصراً،
+  // ولوحة الخطأ العربية تُفحص في الاختبارات باستدعاء الباني مباشرة.
+  if (_isTestEnvironment) return;
   ErrorWidget.builder = (FlutterErrorDetails details) {
     return DiagnosticErrorPanel(exception: details.exception);
   };

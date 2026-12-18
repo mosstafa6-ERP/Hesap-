@@ -1,11 +1,18 @@
-/// لوحة القيادة 2026 — أرصدة الصناديق الحية + زر نقطة البيع الضخم.
+/// لوحة القيادة 2026 — «كل إدارة محلك ومخزنك في شاشة واحدة».
 ///
-/// استجابية كاملة: بطاقات الأرصدة تنتظم في صفين على الهاتف وصف واحد على
-/// الشاشات العريضة، والأرقام داخل FittedBox فلا تفيض أبداً مهما طالت.
-/// حالات صريحة لا فراغ صامت أبداً: أثناء التهيئة مؤشر تحميل، وعند فشلها
-/// رسالة عربية مع زر إعادة المحاولة، وفي أعلى اللوحة سطر تشخيص حي يعرض:
-/// حالة مخزن البيانات، الجلسة والدور، عدد الأصناف والفواتير، واسم الخطوة
-/// التي ينتظرها التطبيق (مؤقت بحكم التشخيص — يُحذف بعد استقرار الإقلاع).
+/// البنية من أعلى إلى أسفل (كلها فوق بيانات حية من النواة بلا Mocks):
+/// 1. سطر التشخيص الحي + بطاقة أول تشغيل (مساران تشخيصيان مؤقتان).
+/// 2. شريط مؤشرات KPI: مبيعات اليوم، أرباح اليوم، فواتير اليوم، أصناف
+///    تحت حد الطلب — لقطة آمنة من [AppState.dashboardKpis].
+/// 3. شبكة بطاقات الأقسام الملونة الثلاثة عشر (المبيعات، المشتريات،
+///    الصناديق، المخازن، الأصناف، العملاء، الموردون، الحسابات، التقارير،
+///    الموارد البشرية، الأصول الثابتة، الفواتير، الإعدادات) — تُخفى
+///    البطاقات غير المصرح بها حسب RBAC عبر [AppState.canSee]، والبطاقة
+///    InkWell وليست زر Execution فلا يتضاعف عدد الأزرار في اللوحة.
+/// 4. أرصدة الصناديق الحية + زر نقطة البيع الضخم + آخر الفواتير.
+///
+/// استجابية كاملة: كل شيء داخل SingleChildScrollView قابل للتمرير، والأرقام
+/// داخل FittedBox فلا تفيض أبداً مهما طالت، وحالات صريحة لا فراغ صامت.
 library;
 
 import 'package:flutter/material.dart';
@@ -14,11 +21,54 @@ import 'package:hisab_core/hisab_core.dart';
 
 import '../app_state.dart';
 
+/// ألوان بطاقات الأقسام — هوية بصرية ثابتة لكل إدارة.
+const List<Color> kSectionColors = [
+  Color(0xFF2563EB), // المبيعات — أزرق
+  Color(0xFF7C3AED), // المشتريات — بنفسجي
+  Color(0xFF0D9488), // الصناديق — تركواز
+  Color(0xFFCA8A04), // المخازن — ذهبي
+  Color(0xFFDC2626), // الأصناف — أحمر
+  Color(0xFFDB2777), // العملاء — وردي
+  Color(0xFFEA580C), // الموردون — برتقالي
+  Color(0xFF4F46E5), // الحسابات — نيلي
+  Color(0xFF059669), // التقارير — أخضر
+  Color(0xFF9333EA), // الموارد البشرية — موف
+  Color(0xFF0284C7), // الأصول الثابتة — سماوي
+  Color(0xFF64748B), // الفواتير — رمادي أزرق
+  Color(0xFF334155), // الإعدادات — رمادي داكن
+];
+
+/// بطاقات شبكة الأقسام الثلاثة عشر — عنوان القسم + نص «العلوي» المكافئ.
+const List<({AppSection section, String title, IconData icon})> kDashboardCards =
+    [
+  (section: AppSection.pos, title: 'المبيعات', icon: Icons.point_of_sale),
+  (section: AppSection.purchases, title: 'المشتريات', icon: Icons.local_shipping),
+  (section: AppSection.cashRegisters, title: 'الصناديق', icon: Icons.account_balance_wallet),
+  (section: AppSection.transfers, title: 'المخازن', icon: Icons.warehouse),
+  (section: AppSection.items, title: 'الأصناف', icon: Icons.inventory_2),
+  (section: AppSection.customers, title: 'العملاء', icon: Icons.groups),
+  (section: AppSection.suppliers, title: 'الموردون', icon: Icons.business),
+  (section: AppSection.accounts, title: 'الحسابات', icon: Icons.receipt_long),
+  (section: AppSection.reports, title: 'التقارير', icon: Icons.bar_chart),
+  (section: AppSection.hr, title: 'الموارد البشرية', icon: Icons.badge),
+  (section: AppSection.fixedAssets, title: 'الأصول الثابتة', icon: Icons.home_work),
+  (section: AppSection.invoices, title: 'الفواتير', icon: Icons.receipt),
+  (section: AppSection.settings, title: 'الإعدادات', icon: Icons.settings),
+];
+
 class DashboardScreen extends StatelessWidget {
   final AppState state;
   final VoidCallback onOpenPos;
 
-  const DashboardScreen({super.key, required this.state, required this.onOpenPos});
+  /// فتح أي قسم من بطاقات الشبكة — null يعني تجاهل النقر (الاختبارات).
+  final void Function(AppSection)? onOpenSection;
+
+  const DashboardScreen({
+    super.key,
+    required this.state,
+    required this.onOpenPos,
+    this.onOpenSection,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -31,6 +81,7 @@ class DashboardScreen extends StatelessWidget {
       return _DashboardErrorView(state: state);
     }
     final registers = state.registers;
+    final kpis = state.dashboardKpis;
     return Directionality(
       textDirection: TextDirection.rtl,
       child: SingleChildScrollView(
@@ -56,6 +107,9 @@ class DashboardScreen extends StatelessWidget {
             // عدد الأصناف والفواتير، واسم الخطوة التي ينتظرها التطبيق.
             _BootDiagnosticsLine(state: state),
             const SizedBox(height: 12),
+            // شريط مؤشرات الأداء — أربع بطاقات مضغوطة من بيانات اليوم.
+            _KpiBar(kpis: kpis),
+            const SizedBox(height: 12),
             // بطاقة أول تشغيل: جلسة المدير الافتراضية والبذرة أُنشئتا محلياً.
             if (state.firstRunSessionCreated || state.firstRunSeedCreated)
               Card(
@@ -72,6 +126,9 @@ class DashboardScreen extends StatelessWidget {
                 ),
               ),
             const SizedBox(height: 12),
+            // شبكة الأقسام الثلاثة عشر — البطاقات غير المصرح بها محجوبة RBAC.
+            _SectionGrid(state: state, onOpenSection: onOpenSection),
+            const SizedBox(height: 16),
             // حالة فارغة صريحة: قاعدة بلا صناديق تُشرح ولا تُترك صامتة.
             if (registers.isEmpty)
               Card(
@@ -101,16 +158,13 @@ class DashboardScreen extends StatelessWidget {
             Center(
               child: Column(
                 children: [
+                  // ElevatedButton عادي (لا .icon) — نوعه الحقيقي ElevatedButton
+                  // حرفياً فتعثر عليه باحثو الاختبارات على كل إصدارات Flutter.
                   SizedBox(
                     width: 260,
                     height: 120,
-                    child: ElevatedButton.icon(
+                    child: ElevatedButton(
                       onPressed: onOpenPos,
-                      icon: const Icon(Icons.point_of_sale, size: 40),
-                      label: const Text(
-                        'نقطة البيع',
-                        style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-                      ),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF2563EB),
                         foregroundColor: Colors.white,
@@ -118,6 +172,25 @@ class DashboardScreen extends StatelessWidget {
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(20),
                         ),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: const [
+                          Icon(Icons.point_of_sale, size: 34),
+                          SizedBox(width: 8),
+                          // FittedBox داخل Flexible: النص يتقلص بدل الفيض
+                          // مهما كان عرض الزر أو حجم الخط الفعلي.
+                          Flexible(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                'نقطة البيع',
+                                style: TextStyle(
+                                    fontSize: 24, fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -157,6 +230,196 @@ class DashboardScreen extends StatelessWidget {
                 style: Theme.of(context).textTheme.bodySmall,
               ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// شريط المؤشرات — أربع بطاقات مضغوطة: مبيعات وأرباح وفواتير اليوم
+/// وأصناف تحت حد الطلب. أرقام صغيرة بخط FittedBox فلا فيض على 360.
+class _KpiBar extends StatelessWidget {
+  final ({int salesMinor, int profitMinor, int invoicesCount, int lowStockCount})
+      kpis;
+
+  const _KpiBar({required this.kpis});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: _KpiCard(
+            label: 'مبيعات اليوم',
+            value: MoneyInput.format(kpis.salesMinor),
+            icon: Icons.trending_up,
+            color: const Color(0xFF2563EB),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: _KpiCard(
+            label: 'أرباح اليوم',
+            value: MoneyInput.format(kpis.profitMinor),
+            icon: Icons.savings,
+            color: const Color(0xFF059669),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: _KpiCard(
+            label: 'فواتير اليوم',
+            value: '${kpis.invoicesCount}',
+            icon: Icons.receipt,
+            color: const Color(0xFF7C3AED),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: _KpiCard(
+            label: 'تحت حد الطلب',
+            value: '${kpis.lowStockCount}',
+            icon: Icons.warning_amber,
+            color: kpis.lowStockCount > 0
+                ? const Color(0xFFDC2626)
+                : const Color(0xFF64748B),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _KpiCard extends StatelessWidget {
+  final String label;
+  final String value;
+  final IconData icon;
+  final Color color;
+
+  const _KpiCard({
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.08),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withOpacity(0.25)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: color),
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value,
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 13,
+                color: color,
+              ),
+            ),
+          ),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 10, color: color.withOpacity(0.85)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// شبكة الأقسام — عمودان على الهاتف وأربعة على العريض، وكل بطاقة تفتح
+/// شاشتها. البطاقات المغلقة RBAC لا تُبنى أصلاً فلا تظهر ولا تُعرف.
+class _SectionGrid extends StatelessWidget {
+  final AppState state;
+  final void Function(AppSection)? onOpenSection;
+
+  const _SectionGrid({required this.state, this.onOpenSection});
+
+  @override
+  Widget build(BuildContext context) {
+    final visible =
+        kDashboardCards.where((c) => state.canSee(c.section)).toList();
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final w = constraints.maxWidth;
+        final columns = w < 500 ? 2 : (w < 900 ? 3 : 4);
+        final gap = 8.0;
+        final cardWidth = (w - gap * (columns - 1)) / columns;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (var i = 0; i < visible.length; i++)
+              SizedBox(
+                width: cardWidth,
+                child: _SectionCard(
+                  title: visible[i].title,
+                  icon: visible[i].icon,
+                  color: kSectionColors[i % kSectionColors.length],
+                  onTap: () => onOpenSection?.call(visible[i].section),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _SectionCard extends StatelessWidget {
+  final String title;
+  final IconData icon;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _SectionCard({
+    required this.title,
+    required this.icon,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: color,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, color: Colors.white, size: 26),
+              const SizedBox(height: 6),
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

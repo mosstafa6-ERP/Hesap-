@@ -138,15 +138,21 @@ void main() {
       await tester.pump(); // يُطلق مؤقّت التهيئة الصفري ويكمل البذرة.
       await tester.pump(); // إطارة إعادة الرسم بعد اكتمال البذرة.
 
-      // حقول الشاشة: معرّف الصنف، الكمية (1 افتراضياً)، السعر.
-      await tester.enterText(find.byType(TextField).at(0), 'IT-1');
-      await tester.enterText(find.byType(TextField).at(2), '150');
+      // حقول الشاشة 6.1.0: الباركود أولاً ثم البيع اليدوي (صنف/كمية/سعر) —
+      // نبحث بالعناوين الحرفية لا بالفهارس فلا تنكسر مع أي توسعة مستقبلية.
+      await tester.enterText(
+          find.widgetWithText(TextField, 'معرّف الصنف (مثال IT-1)'), 'IT-1');
+      await tester.enterText(
+          find.widgetWithText(TextField, 'الكمية'), '2');
+      await tester.enterText(
+          find.widgetWithText(TextField, 'سعر الوحدة (مثال 150.25)'), '150');
       await tester.tap(find.text('تنفيذ البيع وتحصيل الصندوق'));
       await tester.pump();
 
       expect(find.textContaining('تم البيع'), findsOneWidget);
-      // 150 ل.س = 15000 وحدة مصغرة دخل الصندوق.
-      expect(state.db.cashRegisters['R-SYP']!.balanceMinor, 500000000 + 15000);
+      // 150 ل.س = 15000 وحدة مصغرة × 2 دخل الصندوق.
+      expect(state.db.cashRegisters['R-SYP']!.balanceMinor,
+          500000000 + 30000);
       expect(state.db.salesInvoices, isNotEmpty);
       // سلسلة تدقيق البيع سليمة.
       expect(state.db.audit.verify(), isTrue);

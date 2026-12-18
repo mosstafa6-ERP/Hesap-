@@ -10,13 +10,25 @@ import 'package:governance/governance.dart';
 import 'package:hisab_core/hisab_core.dart';
 
 /// أقسام القائمة الجانبية الديناميكية — تتوسع بكل شاشة جديدة.
+///
+/// ترتيب القيم التاريخية (dashboard…aiAgent) ثابت حرفياً — الأقسام الجديدة
+/// (بطاقات «العلوي») تُضاف بعده حصراً حتى لا يتعطل أي باحث اعتمد الترتيب.
 enum AppSection {
   dashboard,
   pos,
   cashRegisters,
   purchases,
   transfers,
-  aiAgent;
+  aiAgent,
+  items,
+  customers,
+  suppliers,
+  accounts,
+  reports,
+  hr,
+  fixedAssets,
+  invoices,
+  settings;
 
   String get titleAr => switch (this) {
         AppSection.dashboard => 'لوحة القيادة 2026',
@@ -25,6 +37,15 @@ enum AppSection {
         AppSection.purchases => 'المشتريات والمخزون',
         AppSection.transfers => 'التحويلات والباركود',
         AppSection.aiAgent => 'الوكيل الذكي',
+        AppSection.items => 'الأصناف والمخزون',
+        AppSection.customers => 'العملاء',
+        AppSection.suppliers => 'الموردون',
+        AppSection.accounts => 'الحسابات وقيود اليومية',
+        AppSection.reports => 'التقارير',
+        AppSection.hr => 'الموارد البشرية',
+        AppSection.fixedAssets => 'الأصول الثابتة',
+        AppSection.invoices => 'الفواتير',
+        AppSection.settings => 'الإعدادات',
       };
 
   String get iconChar => switch (this) {
@@ -34,6 +55,15 @@ enum AppSection {
         AppSection.purchases => '⇄',
         AppSection.transfers => '⇉',
         AppSection.aiAgent => '✦',
+        AppSection.items => '▤',
+        AppSection.customers => '☻',
+        AppSection.suppliers => '⛟',
+        AppSection.accounts => '∑',
+        AppSection.reports => '▥',
+        AppSection.hr => '⚽',
+        AppSection.fixedAssets => '⌂',
+        AppSection.invoices => '▦',
+        AppSection.settings => '⚙',
       };
 }
 
@@ -54,6 +84,12 @@ class AppState extends ChangeNotifier {
   late final PurchasesService purchases;
   late final WarehouseTransferService transfers;
   late final AiAgentService agent;
+  late final ProductCatalogService products;
+  late final CustomerService customersService;
+  late final HrService hrService;
+  late final FixedAssetsService assetsService;
+  late final PeriodLockingService periods;
+  late final SaleReturnService returnsService;
 
   /// الجلسة الحالية — قابلة للتبديل من القائمة الجانبية (عرض أدوار RBAC).
   ///
@@ -141,6 +177,12 @@ class AppState extends ChangeNotifier {
     purchases = PurchasesService(db, inventory, cash);
     transfers = WarehouseTransferService(db, inventory);
     agent = AiAgentService(db, cash);
+    products = ProductCatalogService(db, inventory);
+    customersService = CustomerService(db);
+    hrService = HrService(db, cash);
+    assetsService = FixedAssetsService(db, cash);
+    periods = PeriodLockingService();
+    returnsService = SaleReturnService(db, periods, inventory);
   }
 
   /// تهيئة التطبيق — خطوات إقلاع مسمّاة ينتظرها التطبيق فعلياً.
@@ -307,6 +349,112 @@ class AppState extends ChangeNotifier {
       ..sort((a, b) => a.id.compareTo(b.id));
     return List.unmodifiable(list);
   }
+
+  /// العملاء النشطون (حذف منطقي مستبعد).
+  List<Customer> get customers {
+    final list = db.customers.values.where((c) => !c.isDeleted).toList()
+      ..sort((a, b) => a.id.compareTo(b.id));
+    return List.unmodifiable(list);
+  }
+
+  /// قيود اليومية — الأحدث أولاً (شاشة الحسابات).
+  List<JournalEntry> get journalEntries =>
+      List.unmodifiable(db.journalEntries.reversed);
+
+  /// الموظفون النشطون.
+  List<EmployeeState> get employees {
+    final list = db.employees.values.where((e) => !e.isDeleted).toList()
+      ..sort((a, b) => a.id.compareTo(b.id));
+    return List.unmodifiable(list);
+  }
+
+  /// الأصول الثابتة النشطة.
+  List<FixedAssetState> get fixedAssets {
+    final list = db.fixedAssets.values.where((a) => !a.isDeleted).toList()
+      ..sort((a, b) => a.id.compareTo(b.id));
+    return List.unmodifiable(list);
+  }
+
+  /// سعر الصرف المعتمد دولار→ليرة بالميكرو (0 إن غاب).
+  int get fxRateUsdToSypMicro => db.fxRates['USD:SYP'] ?? 0;
+
+  /// تحويل مبلغ بالوحدة المصغرة إلى عملة الإبلاغ الأساسية (ل.س):
+  /// الليرة 1:1 والدولار بسعر الصرف المعتمد (حساب int حصراً).
+  int _toBaseSyp(int amountMinor, String currency) {
+    if (currency == 'SYP' || currency == 'SYR') return amountMinor;
+    final rate = fxRateUsdToSypMicro;
+    if (rate <= 0) return amountMinor;
+    return amountMinor * rate ~/ 1000000;
+  }
+
+  /// مؤشرات اللوحة (KPIs) — لقطة آمنة محمية بtry/catch لا تُسقط اللوحة:
+  /// مبيعات اليوم والأرباح وعدد الفواتير وأصناف تحت حد الطلب.
+  ({int salesMinor, int profitMinor, int invoicesCount, int lowStockCount})
+      get dashboardKpis {
+    try {
+      final today = DateTime.now().toUtc();
+      var salesMinor = 0;
+      var profitMinor = 0;
+      var invoicesCount = 0;
+      for (final inv in invoices) {
+        if (inv.status == SalesInvoiceStatus.voided) continue;
+        final d = inv.createdAt.toUtc();
+        if (d.year != today.year || d.month != today.month || d.day != today.day) {
+          continue;
+        }
+        invoicesCount++;
+        for (final line in inv.lines) {
+          final lineBase = _toBaseSyp(line.lineTotalMinor, inv.currencyCode);
+          final costBase =
+              _toBaseSyp(line.costSnapshotMinor * line.qty, inv.currencyCode);
+          salesMinor += lineBase;
+          profitMinor += lineBase - costBase;
+        }
+      }
+      final lowStockCount =
+          items.where((i) => i.minQty > 0 && i.qty < i.minQty).length;
+      return (
+        salesMinor: salesMinor,
+        profitMinor: profitMinor,
+        invoicesCount: invoicesCount,
+        lowStockCount: lowStockCount,
+      );
+    } catch (_) {
+      return (salesMinor: 0, profitMinor: 0, invoicesCount: 0, lowStockCount: 0);
+    }
+  }
+
+  /// هل يرى الدور الحالي هذا القسم في الواجهة؟ — حجب البطاقات والشاشات
+  /// وفق مصفوفة RBAC في governance (والرفض النهائي في طبقة الخدمة دائماً):
+  /// المدير والمحاسب يروان كل شيء، والكاشير سطح بيع حصراً، وأمين المخزن
+  /// مخزون ومشتريات حصراً، ودور الموارد البشرية شاشته وتقارير فقط.
+  bool canSee(AppSection section) => switch (session.role) {
+        Role.manager => true,
+        Role.accountant => true,
+        Role.cashier => switch (section) {
+            AppSection.dashboard ||
+            AppSection.pos ||
+            AppSection.invoices ||
+            AppSection.settings => true,
+            _ => false,
+          },
+        Role.warehouseKeeper => switch (section) {
+            AppSection.dashboard ||
+            AppSection.purchases ||
+            AppSection.transfers ||
+            AppSection.items ||
+            AppSection.settings => true,
+            _ => false,
+          },
+        Role.hr => switch (section) {
+            AppSection.dashboard ||
+            AppSection.hr ||
+            AppSection.reports ||
+            AppSection.invoices ||
+            AppSection.settings => true,
+            _ => false,
+          },
+      };
 
   /// بذر أول تشغيل — على متجر فارغ حصراً، ولا يكرر متجراً قديماً أبداً.
   ///
