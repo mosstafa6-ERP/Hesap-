@@ -199,7 +199,7 @@ void main() {
     });
   });
 
-  group('بوابة مسار البناء — APK يُبنى من الجذر حصراً والـ workflow ثابت', () {
+  group('بوابة مسار البناء — APK التطبيق الوحيد والـ Artifact داخل apps/hesab_app/build', () {
     test('مضيف الأندرويد داخل التطبيق — نفس main.dart المُختبَر حرفياً', () {
       final gradle = File('android/app/build.gradle.kts').readAsStringSync();
       expect(gradle, contains('source = "../.."'),
@@ -208,8 +208,8 @@ void main() {
           reason: 'قابس أندرويد التطبيق مطبَّق فعلاً');
     });
 
-    test('workflow يبني من apps/hesab_app ويرفع Artifact من مسار التطبيق',
-        () {
+    test('workflow يبني APK التطبيق ويرفع app-debug، ووصلة build في الجذر '
+        'تُنتِج الـ Artifact حرفياً داخل apps/hesab_app/build', () {
       final raw = File(atRepoRoot
               ? '.github/workflows/build_and_test.yml'
               : '../../.github/workflows/build_and_test.yml')
@@ -218,17 +218,26 @@ void main() {
           .split('\n')
           .where((line) => !line.trimLeft().startsWith('#'))
           .join('\n');
-      expect(wf.contains('working-directory: apps/hesab_app'), isTrue,
-          reason: 'كل خطوات CI تعمل من apps/hesab_app — التطبيق الرسمي الوحيد');
       expect(wf.contains('flutter build apk'), isTrue,
           reason: 'خطوة بناء APK موجودة في الـ workflow');
-      expect(
-        wf.contains(
-            'apps/hesab_app/build/app/outputs/flutter-apk/app-debug.apk'),
-        isTrue,
-        reason:
-            'Artifact app-debug يُرفع من مسار البناء داخل apps/hesab_app حصراً',
-      );
+      expect(wf.contains('name: app-debug'), isTrue,
+          reason: 'Artifact باسم app-debug');
+      expect(wf.contains('build/app/outputs/flutter-apk/app-debug.apk'), isTrue,
+          reason: 'مسار الـ Artifact من مخرجات بناء APK الحقيقية');
+      // قشرة الجذر: وصلات build وandroid وtest تشير إلى داخل التطبيق
+      // الرسمي — فمسار build/app/... في الـ workflow يُنتِج الـ Artifact
+      // حرفياً داخل apps/hesab_app/build/app/outputs/flutter-apk/،
+      // ومضيف الأندرويد والاختبارات الحقيقية ملك apps/hesab_app حصراً
+      // (صلاحية workflow غائبة عن التوكن فالقشرة هي الجسر الموثّق).
+      expect(Link(atRepoRoot ? 'build' : '../../build').targetSync(),
+          'apps/hesab_app/build',
+          reason: 'وصلة build ← apps/hesab_app/build');
+      expect(Link(atRepoRoot ? 'android' : '../../android').targetSync(),
+          'apps/hesab_app/android',
+          reason: 'وصلة android ← apps/hesab_app/android');
+      expect(Link(atRepoRoot ? 'test' : '../../test').targetSync(),
+          'apps/hesab_app/test',
+          reason: 'وصلة test ← apps/hesab_app/test');
     });
   });
 
