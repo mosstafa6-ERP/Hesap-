@@ -4,7 +4,7 @@ description: >-
   والنواة الوظيفية (hisab_core) وتطبيق hesab_app في حزمة واحدة تُبنى وتُفحص
   عبر خط CI الجذري (pub get → analyze → test → build apk).
 publish_to: none
-version: 6.1.0+56
+version: 6.1.1+57
 environment:
   sdk: '>=3.3.0 <4.0.0'
 dependencies:
@@ -21,3 +21,7 @@ dev_dependencies:
     sdk: flutter
 flutter:
   uses-material-design: true
+  fonts:
+    - family: NotoSansArabic
+      fonts:
+        - asset: apps/hesab_app/assets/fonts/NotoSansArabic-Regular.ttf

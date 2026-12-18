@@ -1,24 +1,29 @@
-/// بوابة الاختبارات ضد عودة الشاشة البيضاء الصرفة على الهاتف.
+/// بوابة الاختبارات ضد عودة الشاشة الجامدة/البيضاء الصرفة على الهاتف.
 ///
-/// الدليل الحاسم من أندرويد 13: الشاشة الحمراء البدائية «BOOT TEST
-/// 6.0.5 — OK» ظهرت بنجاح — المحرك والـ Manifest وMainActivity ومسار
-/// البناء سليمة قطعاً، والسبب كان كود Dart قبل/أثناء تركيب أول إطار في
-/// المسار القديم. القاعدة الذهبية 6.0.7+55 تقفل الأبواب كلها:
+/// الدليل الحاسم المتراكم من أندرويد 13: الإصدار الوحيد الذي رسم على
+/// الجهاز هو BOOT TEST 6.0.5+53 — إطار ASCII حصراً («BOOT TEST 6.0.5 —
+/// OK») فوق MaterialApp + Scaffold — بينما كل إطار أول يحمل رموزاً
+/// عربية (6.0.6 و6.0.7 و6.1.0) جمّد شاشة الافتتاح إلى الأبد. تخطيط نص
+/// عربي في الإطار الأول يُشغّل عدّ الخطوط البديلة النظامية في المحرك
+/// وهو المسار العلّاق على هذا الجهاز. القاعدة الذهبية 6.1.1+57 تقفل
+/// الأبواب كلها:
 ///
 /// 1. **main من سطرين:** الجذر وحزمة التطبيق: `ensureInitialized` ثم
 ///    `runApp(HesabBootstrapApp())` فوراً — النطاق الجذري نفسه الذي نجح
 ///    في BOOT TEST، بلا runZonedGuarded حول الإطار الأول ولا انتظار ولا
 ///    شرط ولا عودة ولا اعتماد على AppState/bootHesabApp قبل runApp.
-/// 2. **HesabBootstrapApp:** الإطار الأول صفحة تحميل عربية، والتهيئة
-///    كلها بعد أول إطار (addPostFrameCallback) داخل try/catch لكل خطوة،
-///    وأي فشل يعرض FatalErrorScreen الحمراء بنص الاستثناء وStackTrace
-///    عبر setState (الشجرة موجودة) — لا runApp ثانية ولا ValueNotifier
-///    لتوصيل خطأ الإقلاع.
-/// 3. **مسار البناء الوحيد:** الـ APK يبني من apps/hesab_app حصراً
-///    (android host داخل التطبيق) والـ workflow بـ working-directory
-///    apps/hesab_app وArtifact من apps/hesab_app/build/….
-/// 4. **تعطيل Impeller:** EnableImpeller=false في الـ Manifest إلزامياً.
-/// 5. **التهيئة الوحيدة:** RootShell لا يستدعي initialize، وinitialize
+/// 2. **الإطار الأول ASCII حصراً:** نفس بنية BOOT TEST المثبتة حرفياً
+///    (MaterialApp + Scaffold + نص ASCII) — بلا أي رمز عربي في الشجرة
+///    المرسومة، وبوابة اختبار تمنع أي عودة للنص العربي في الإطار الأول.
+/// 3. **المرحلة 2 بعد اكتمال الإقلاع حصراً:** التوطين العربي والـ RTL
+///    والنص العربي كله يظهر بعد أن يُقدَّم الإطار الأول، مع خط عربي
+///    مرفق داخل الـ APK (NotoSansArabic في FontManifest) يحلّ الرموز
+///    العربية من المرفق حصراً بلا عدّ خطوط نظامية.
+/// 4. **مسار البناء الوحيد:** الـ APK يبني من الجذر (قشرة وصلات رمزية
+///    build/android/test ← apps/hesab_app) والـ Artifact
+///    build/app/outputs/flutter-apk/app-debug.apk حرفياً.
+/// 5. **تعطيل Impeller:** EnableImpeller=false في الـ Manifest إلزامياً.
+/// 6. **التهيئة الوحيدة:** RootShell لا يستدعي initialize، وinitialize
 ///    idempotent — استدعاء مزدوج غير ممكن ومؤكَّد بالاختبار.
 library;
 
@@ -32,6 +37,21 @@ import 'package:hesab_app/boot.dart';
 import 'package:hesab_app/diagnostics.dart';
 import 'package:hesab_app/main.dart' as app_entry;
 import 'package:hesab_app/version.dart' show kAppBuild;
+
+/// النمط الذي يطابق أي رمز عربي في نص ويدجت — محظور في الإطار الأول.
+final RegExp _arabicGlyph = RegExp(r'[\u0600-\u06FF]');
+
+/// هل الشجرة الحالية المعروضة تحمل أي رمز عربي في ويدجتات Text؟
+/// الإطار الأول على الجهاز الحقيقي يجب أن يبقى ASCII حصراً — تخطيط نص
+/// عربي في أول إطار هو مسار الجمد المثبت بأربع جولات جهاز حقيقي.
+bool _treeHasArabicGlyphs(WidgetTester tester) {
+  for (final Text t in tester.widgetList<Text>(find.byType(Text))) {
+    final String data = t.data ??
+        (t.textSpan is TextSpan ? (t.textSpan! as TextSpan).toPlainText() : '');
+    if (_arabicGlyph.hasMatch(data)) return true;
+  }
+  return false;
+}
 
 /// منفذ الاختبار الهاتفي — 360×800 منطقية حرفياً كما طُلب.
 void _phoneView(WidgetTester tester) {
@@ -97,9 +117,8 @@ void main() {
     test('قشرة بناء هامشية: lib الجذر نقطة دخول سطرين حصراً وكل الكود '
         'الفعلي في apps/hesab_app', () {
       // قاعدة المالك: apps/hesab_app هو التطبيق الرسمي الوحيد — الجذر
-      // قشرة إقلاع للـ workflow الحالي (بلا صلاحية workflow على التوكن)
-      // بوصلات رمزية android/test/build إلى داخل التطبيق، بلا أي كود
-      // تطبيق مكرر.
+      // قشرة إقلاع للـ workflow الحالي بوصلات رمزية android/test/build
+      // إلى داخل التطبيق، بلا أي كود تطبيق مكرر.
       final rootLib = Directory(atRepoRoot ? 'lib' : '../../lib');
       final rootLibFiles = rootLib
           .listSync()
@@ -142,8 +161,8 @@ void main() {
           reason: 'لا انتظار قبل الرسم في main الحزمة');
     });
 
-    testWidgets('استدعاء main() الجذري الحرفي (مسار APK نفسه) يرسم صفحة '
-        'التحميل العربية في الإطار الأول داخل هاتف 360×800', (tester) async {
+    testWidgets('استدعاء main() الجذري الحرفي (مسار APK نفسه) يرسم الإطار '
+        'الأول ASCII بلا أي رمز عربي على هاتف 360×800', (tester) async {
       _phoneView(tester);
       final originalBuilder = ErrorWidget.builder;
       final originalHandler = FlutterError.onError;
@@ -157,22 +176,22 @@ void main() {
         kFatalStack.value = null;
       });
 
-      // الاستدعاء الذي ينفذه APK الهاتف حرفياً (نقطة الدخول الوحيدة 6.1.0).
+      // الاستدعاء الذي ينفذه APK الهاتف حرفياً (نقطة الدخول الوحيدة 6.1.1).
       app_entry.main();
       await tester.pump();
 
-      // بعد أول pump: الإقلاع جارٍ — النص العربي حاضر فوراً، ولا لوحة
-      // ولا شاشة خطأ ولا شاشة افتتاح متجمدة. ملاحظة: pump هنا يشغّل إطار
-      // الإحماء الخام ثم يرسم إطار المرحلة 2 في الاستدعاء نفسه، فالفحص
-      // الحرفي للإطار الخام (بناء 55 بلا MaterialApp ولا Scaffold) يجري
-      // في اختبار pumpWidget المباشر أدناه حيث تُفحص الشجرة المرسومة
-      // فعلاً قبل أي إطار تالٍ — وكلاهما نفس ويدجت HesabBootstrapApp.
-      expect(find.textContaining('جارٍ تشغيل حساب+'), findsOneWidget);
+      // بعد أول pump: الإطار الأول ASCII حصراً — نفس بنية BOOT TEST التي
+      // رسمت على الجهاز الحقيقي: MaterialApp + Scaffold + نص ثابت ASCII،
+      // بلا أي رمز عربي في الشجرة المرسومة (مسار الجمد محظور بالكامل).
+      expect(find.textContaining('BUILD'), findsOneWidget);
+      expect(_treeHasArabicGlyphs(tester), isFalse,
+          reason: 'الإطار الأول ASCII حصراً — لا رمز عربي قبل تقديم '
+              'الإطار الأول على الجهاز');
       expect(find.text('لوحة القيادة 2026'), findsNothing);
       expect(find.byType(FatalErrorScreen), findsNothing);
 
       // استكمال الإقلاع الكامل داخل الاختبار (حتى لا تبقى مؤقّتات معلقة)
-      // وتأكيد أن المسار الحرفي نفسه يصل إلى اللوحة الكاملة.
+      // وتأكيد أن المسار الحرفي نفسه يصل إلى اللوحة الكاملة العربية.
       await tester.pumpAndSettle();
       expect(find.text('لوحة القيادة 2026'), findsNWidgets(2));
       expect(find.text('صندوق الليرة'), findsOneWidget);
@@ -181,8 +200,8 @@ void main() {
       expect(ex, isNull, reason: 'لا فيض تخطيط في الإطار الأول: $ex');
     });
 
-    test('MaterialApp الموحّد يحمل التوطين العربي والاتجاه RTL وبوابة '
-        'الخطأ القاتل', () {
+    test('MaterialApp الموحّد يحمل التوطين العربي والاتجاه RTL وخط عربي '
+        'مرفقاً وبوابة الخطأ القاتل', () {
       final src = File(appLib('main.dart')).readAsStringSync();
       final fnStart = src.indexOf('MaterialApp buildHesabMaterialApp');
       expect(fnStart, greaterThan(0));
@@ -194,6 +213,11 @@ void main() {
       expect(fn.contains('localizationsDelegates'), isTrue,
           reason: 'مفوّضات التوطين الرسمية مركّبة');
       expect(fn.contains('GlobalMaterialLocalizations.delegates'), isTrue);
+      expect(fn.contains('fontFamilyFallback'), isTrue,
+          reason: 'الرموز العربية تُحلّ من الخط المرفق — لا عدّ خطوط '
+              'نظامية على مسار عرض النص (مسار الجمد 6.1.0)');
+      expect(fn.contains('NotoSansArabic'), isTrue,
+          reason: 'الخط العربي المرفق هو البديل الأول حصراً');
       expect(fn.contains('FatalErrorGate'), isTrue,
           reason: 'بوابة الخطأ القاتل داخل MaterialApp.builder');
     });
@@ -227,8 +251,7 @@ void main() {
       // قشرة الجذر: وصلات build وandroid وtest تشير إلى داخل التطبيق
       // الرسمي — فمسار build/app/... في الـ workflow يُنتِج الـ Artifact
       // حرفياً داخل apps/hesab_app/build/app/outputs/flutter-apk/،
-      // ومضيف الأندرويد والاختبارات الحقيقية ملك apps/hesab_app حصراً
-      // (صلاحية workflow غائبة عن التوكن فالقشرة هي الجسر الموثّق).
+      // ومضيف الأندرويد والاختبارات الحقيقية ملك apps/hesab_app حصراً.
       expect(Link(atRepoRoot ? 'build' : '../../build').targetSync(),
           'apps/hesab_app/build',
           reason: 'وصلة build ← apps/hesab_app/build');
@@ -308,6 +331,25 @@ void main() {
           reason: 'initialize تُستدعى مرة واحدة حصراً في الإقلاع');
     });
 
+    test('الإطار الأول ASCII حصراً — كود _AsciiFirstFrame بلا أي رمز عربي '
+        '(مصدر الجمد المثبت على الجهاز الحقيقي)', () {
+      final src = File(appLib('boot.dart')).readAsStringSync();
+      final frameStart = src.indexOf('class _AsciiFirstFrame');
+      expect(frameStart, greaterThan(0),
+          reason: 'صنف الإطار الأول ASCII موجود');
+      final frameEnd = src.indexOf('class _AsciiFatalScreen', frameStart);
+      expect(frameEnd, greaterThan(frameStart));
+      final frameBody = _codeOnly(src.substring(frameStart, frameEnd));
+      expect(_arabicGlyph.hasMatch(frameBody), isFalse,
+          reason: 'بنية الإطار الأول ASCII حصراً — أي رمز عربي فيها يعيد '
+              'مسار الجمد المثبت بأربع جولات جهاز حقيقي');
+      // نفس الحماية للبنية: MaterialApp + Scaffold + أحمر — بنية BOOT
+      // TEST التي رسمت فعلاً على الجهاز.
+      expect(frameBody, contains('MaterialApp'));
+      expect(frameBody, contains('Scaffold'));
+      expect(frameBody, contains('Colors.red'));
+    });
+
     test('التهيئة الوحيدة — RootShell لا يستدعي initialize وinitialize '
         'idempotent', () {
       final shellSrc =
@@ -327,8 +369,9 @@ void main() {
           reason: 'initialize idempotent — استدعاء ثانٍ لا يفعل شيئاً');
     });
 
-    testWidgets('الإقلاع الآمن على هاتف 360×800: تحميل عربي فوري ← لوحة '
-        'القيادة الكاملة RTL مع DiagnosticBar وزر نقطة البيع', (tester) async {
+    testWidgets('الإقلاع الآمن على هاتف 360×800: إطار أول ASCII بلا رموز '
+        'عربية ← لوحة القيادة الكاملة RTL مع DiagnosticBar وزر نقطة البيع',
+        (tester) async {
       _phoneView(tester);
       final originalBuilder = ErrorWidget.builder;
       final originalHandler = FlutterError.onError;
@@ -344,29 +387,28 @@ void main() {
 
       await tester.pumpWidget(const HesabBootstrapApp());
 
-      // الإطار الأول خام حصراً — فحص فوري بعد pumpWidget وقبل أي pump
-      // إضافي: لا MaterialApp ولا Scaffold، درجة بساطة BOOT TEST
-      // المثبتة على الجهاز الحقيقي، ورقم الإصدار والبناء ظاهران.
-      expect(find.textContaining('جارٍ تشغيل حساب+'), findsOneWidget);
-      expect(find.textContaining('بناء $kAppBuild'), findsOneWidget);
-      expect(find.byType(MaterialApp), findsNothing);
-      expect(find.byType(Scaffold), findsNothing);
+      // الإطار الأول ASCII حصراً — البنية الحرفية لـ BOOT TEST المثبتة
+      // على الجهاز الحقيقي: MaterialApp + Scaffold + نص ثابت ASCII،
+      // ورقم البناء ظاهر فيه، وبلا أي رمز عربي في الشجرة المرسومة.
+      expect(find.textContaining('BUILD'), findsOneWidget);
+      expect(_treeHasArabicGlyphs(tester), isFalse,
+          reason: 'الإطار الأول ASCII حصراً — لا رمز عربي في الشجرة '
+              'المرسومة قبل تقديم الإطار الأول');
       expect(find.text('لوحة القيادة 2026'), findsNothing);
       expect(find.byType(FatalErrorScreen), findsNothing);
 
       await tester.pump();
 
-      // المرحلة 2: MaterialApp الموحّد رُكِّب بعد اكتمال الإطار الأول،
-      // وصفحة التحميل العربية باقية ما دام الإقلاع جارياً.
-      expect(find.textContaining('جارٍ تشغيل حساب+'), findsOneWidget);
+      // خطوات الإقلاع بدأت بعد أول إطار، والإطار المعروض يبقى ASCII.
+      expect(_treeHasArabicGlyphs(tester), isFalse);
       // معالج الاستثناءات الهاربة مُركَّب من الإقلاع الآمن نفسه.
       expect(PlatformDispatcher.instance.onError, isNotNull);
 
       // اكتمال التهيئة (مخزن → جلسة → بذر) ثم تركيب الهيكل الكامل.
       await tester.pumpAndSettle();
 
-      // اللوحة الكاملة من مسار الإقلاع الآمن: نصوص وأرقام فعلية وRTL.
-      expect(find.textContaining('جارٍ تشغيل حساب+'), findsNothing);
+      // المرحلة 2: اللوحة الكاملة العربية من مسار الإقلاع الآمن — النص
+      // العربي يظهر حصراً بعد تقديم الإطار الأول، فوق الحالة المكتملة.
       expect(find.text('لوحة القيادة 2026'), findsNWidgets(2));
       expect(find.text('صندوق الليرة'), findsOneWidget);
       expect(find.text('صندوق الدولار'), findsOneWidget);
@@ -404,8 +446,9 @@ void main() {
         appState: AppState(bootFaultForTest: 'seed'),
       ));
       await tester.pump();
-      // الإطار الأول لا يزال التحميل — الفشل بعد خطوات الإقلاع.
-      expect(find.textContaining('جارٍ تشغيل حساب+'), findsOneWidget);
+      // الإطار الأول لا يزال ASCII — الفشل بعد خطوات الإقلاع.
+      expect(find.textContaining('BUILD'), findsOneWidget);
+      expect(_treeHasArabicGlyphs(tester), isFalse);
       expect(find.byType(FatalErrorScreen), findsNothing);
 
       await tester.pumpAndSettle();
@@ -479,8 +522,46 @@ void main() {
     });
   });
 
-  group('بوابة الإصدار والبناء 6.1.0+56', () {
-    test('الإصدار 6.1.0+56 مطابق في pubspec الجذر والتطبيق وversion.dart', () {
+  group('بوابة الخط العربي المرفق — الرموز العربية تُحلّ من داخل الـ APK '
+      'حصراً (علاج الجمد على الجهاز الحقيقي)', () {
+    test('pubspec الجذر والتطبيق يعلنان NotoSansArabic بأصل صحيح موجود', () {
+      final rootPub = File(
+          atRepoRoot ? 'pubspec.yaml' : '../../pubspec.yaml').readAsStringSync();
+      final appPub = File(
+          atRepoRoot ? 'apps/hesab_app/pubspec.yaml' : 'pubspec.yaml')
+      .readAsStringSync();
+      // الجذر = حزمة الـ APK الفعلية — إعلان الخط هنا شرط دخوله الـ APK
+      // وFontManifest المولَّد تلقائياً.
+      expect(rootPub, contains('family: NotoSansArabic'),
+          reason: 'عائلة الخط العربي معلنة في حزمة البناء الجذرية');
+      expect(rootPub,
+          contains('asset: apps/hesab_app/assets/fonts/NotoSansArabic-Regular.ttf'),
+          reason: 'أصل الخط من داخل apps/hesab_app حصراً');
+      // pubspec التطبيق نفسه يعلنه لاستقلالية الحزمة.
+      expect(appPub, contains('family: NotoSansArabic'));
+      expect(appPub,
+          contains('asset: assets/fonts/NotoSansArabic-Regular.ttf'));
+
+      // الملف نفسه موجود وصالح (TTF: البايتات 0x00 0x01 0x00 0x00).
+      final fontPath = atRepoRoot
+          ? 'apps/hesab_app/assets/fonts/NotoSansArabic-Regular.ttf'
+          : 'assets/fonts/NotoSansArabic-Regular.ttf';
+      final font = File(fontPath);
+      expect(font.existsSync(), isTrue,
+          reason: 'ملف الخط العربي موجود فعلاً داخل apps/hesab_app');
+      final bytes = font.readAsBytesSync();
+      expect(bytes.length, greaterThan(100000),
+          reason: 'ملف الخط كامل وليس نصاً خطأً');
+      expect(bytes[0], 0x00);
+      expect(bytes[1], 0x01);
+      expect(bytes[2], 0x00);
+      expect(bytes[3], 0x00,
+          reason: 'توقيع TrueType صحيح — الخط قابل للتحميل من المحرك');
+    });
+  });
+
+  group('بوابة الإصدار والبناء 6.1.1+57', () {
+    test('الإصدار 6.1.1+57 مطابق في pubspec الجذر والتطبيق وversion.dart', () {
       final rootPub = File(
           atRepoRoot ? 'pubspec.yaml' : '../../pubspec.yaml').readAsStringSync();
       final appPub = File(
@@ -490,15 +571,15 @@ void main() {
           atRepoRoot ? 'apps/hesab_app/lib/version.dart' : 'lib/version.dart')
       .readAsStringSync();
       expect(
-          RegExp(r'^version:\s*6\.1\.0\+56$', multiLine: true).hasMatch(rootPub),
+          RegExp(r'^version:\s*6\.1\.1\+57$', multiLine: true).hasMatch(rootPub),
           isTrue,
           reason: 'pubspec الجذر (workspace)');
       expect(
-          RegExp(r'^version:\s*6\.1\.0\+56$', multiLine: true).hasMatch(appPub),
+          RegExp(r'^version:\s*6\.1\.1\+57$', multiLine: true).hasMatch(appPub),
           isTrue,
           reason: 'pubspec التطبيق');
-      expect(versionSrc, contains("kAppVersion = '6.1.0'"));
-      expect(versionSrc, contains('kAppBuild = 56'));
+      expect(versionSrc, contains("kAppVersion = '6.1.1'"));
+      expect(versionSrc, contains('kAppBuild = 57'));
     });
   });
 }

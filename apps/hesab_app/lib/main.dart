@@ -64,6 +64,11 @@ MaterialApp buildHesabMaterialApp(Widget home) {
       colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2563EB)),
       useMaterial3: true,
       fontFamily: 'Roboto',
+      // علاج الجمد 6.1.1+57: الرموز العربية تُحلّ من الخط العربي المرفق
+      // داخل الـ APK حصراً (NotoSansArabic في FontManifest) — لا عدّ
+      // خطوط نظامية إطلاقاً على مسار عرض النص، فلا تعليق تخطيط عربي
+      // على أجهزة تفشل في عدّ الخطوط البديلة النظامية.
+      fontFamilyFallback: const ['NotoSansArabic'],
     ),
     // بوابة الخطأ القاتل: أي استثناء غير ملتقط بعد الإقلاع يعرض شاشة
     // حمراء بنص الاستثناء وStackTrace بدل أي شاشة بيضاء/رمادية.

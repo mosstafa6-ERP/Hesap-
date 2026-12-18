@@ -22,6 +22,18 @@ void _wideView(WidgetTester tester) {
   addTearDown(tester.view.reset);
 }
 
+/// النمط الذي يطابق أي رمز عربي — محظور في الإطار الأول (مسار الجمد).
+final RegExp _arabicGlyph = RegExp(r'[\u0600-\u06FF]');
+
+/// هل الشجرة الحالية تحمل أي رمز عربي في ويدجتات Text؟
+bool _treeHasArabicGlyphs(WidgetTester tester) {
+  for (final Text t in tester.widgetList<Text>(find.byType(Text))) {
+    final String data = t.data ?? '';
+    if (_arabicGlyph.hasMatch(data)) return true;
+  }
+  return false;
+}
+
 /// منفذ الاختبار الهاتفي — 360×800 منطقية حرفياً كما طُلب.
 void _phoneView(WidgetTester tester) {
   tester.view.physicalSize = const Size(360, 800);
@@ -556,11 +568,15 @@ void main() {
       // نقطة الإقلاع الحقيقية نفسها (HesabBootstrapApp) — نفس ما يركّبه
       // main الجذري للـ APK حرفياً بعد نجاح عزل BOOT TEST.
       await tester.pumpWidget(const HesabBootstrapApp());
-      await tester.pump(); // الإطار الأول: صفحة التحميل العربية.
+      await tester.pump(); // الإطار الأول: ASCII حصراً (بنية BOOT TEST).
 
-      // الإطار الأول ظاهر حرفياً كأول ما يُرسم: صفحة تحميل عربية بسيطة
-      // لا تعتمد على أي شيء — القاعدة الذهبية نفسها.
-      expect(find.textContaining('جارٍ تشغيل حساب+'), findsOneWidget);
+      // الإطار الأول ظاهر حرفياً كأول ما يُرسم: بنية ASCII بسيطة بلا أي
+      // رمز عربي — تخطيط نص عربي في أول إطار هو مسار الجمد المثبت على
+      // الجهاز الحقيقي، والنص العربي كله في المرحلة 2 بعد تقديم الإطار.
+      expect(find.textContaining('BUILD'), findsOneWidget);
+      expect(_treeHasArabicGlyphs(tester), isFalse,
+          reason: 'الإطار الأول ASCII حصراً — لا رمز عربي في الشجرة '
+              'المرسومة');
       expect(find.text('لوحة القيادة 2026'), findsNothing);
       expect(find.byType(FatalErrorScreen), findsNothing);
 
