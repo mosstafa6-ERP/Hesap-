@@ -59,7 +59,7 @@ void reportFatalError(Object error, StackTrace stack) {
 }
 
 /// نص الإطار الأول ASCII — ثابت للاختبارات (بوابة منع الرموز العربية).
-const String kAsciiBootTitle = 'HESAB+ BUILD 63';
+const String kAsciiBootTitle = 'HESAB+ BUILD 64';
 
 /// خط الإقلاع ASCII الثانوي.
 const String kAsciiBootStatus = 'BOOT PATH OK — LOADING';
