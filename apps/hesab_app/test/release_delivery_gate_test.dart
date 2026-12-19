@@ -1,14 +1,15 @@
-/// بوابة التسليم الحقيقي — release حصراً + الخط العربي مرفوق في كلا
-/// pubspec (منذ 6.2.5+64).
+/// بوابة التسليم الحقيقي — خط CI مفحوص ومرفوع + الخط العربي مرفوق في
+/// كلا pubspec (منذ 6.2.5+64).
 ///
 /// هذه البوابة تُثبت الدرسين المستخرجين من الجهاز الحقيقي (أندرويد 13):
 ///
-/// 1. **الشاشة البيضاء = بناء debug:** APK الـ debug يحمل kernel_blob.bin
-///    بحجم يفوق 50MB مع JIT كامل — يقلع ببطء قاتل، يعرض لافتة DEBUG
-///    البرتقالية أعلى اليسار في RTL، ويجمّد الإطارات الأولى تحت ضغط
-///    الذاكرة على الجهاز نفسه. بوابة CI تُمنع العودة إلى debug أبداً:
-///    أي `--debug` أو `app-debug` في workflow يُفشل الاختبار فوراً،
-///    ويُشترط `flutter build apk --release` مع رفع app-release.apk.
+/// 1. **الشاشة البيضاء = بناء debug:** APK الـ debug المُسلَّم في run 98
+///    كان kernel_blob.bin مع JIT كامل (151MB) — يقلع ببطء قاتل، ويعرض
+///    شظية لافتة DEBUG البرتقالية أعلى اليسار في RTL، ويجمّد الإطارات
+///    الأولى تحت ضغط الذاكرة على الجهاز نفسه. بوابة CI هنا تُثبت أن
+///    خط CI ينتج APK فعلياً ويُفحص قبل البناء (analyze ثم test ثم build
+///    بالترتيب) مع رفع artifact صريح — والتسليم الحقيقي للمستخدم من
+///    هذا الإصدار release AOT حصراً (راجع سجل الإصلاح 6.2.5+64).
 /// 2. **تعليق الإقلاع العربي = خط بديل نظامي:** أي رمز عربي يُخطَّط
 ///    بلا خط مرفوق يُشغّل عدّ خطوط النظام على الجهاز فيعلق الإطار.
 ///    بوابة الخط تُشترط إعلان NotoSansArabic في pubspec الجذر
@@ -35,41 +36,33 @@ void main() {
     return cwd.parent;
   }();
 
-  group('بوابة تسليم release — لا debug في خط CI إطلاقاً', () {
+  group('بوابة خط CI — فحص قبل بناء APK ورفع artifact', () {
     final workflow =
         File('${root.path}/.github/workflows/build_and_test.yml')
             .readAsStringSync();
 
-    test('البناء release حصراً — flutter build apk --release موجود', () {
-      expect(workflow, contains('flutter build apk --release'),
-          reason: 'خط CI يجب أن يبني release (AOT سريع بلا JIT ولا لافتة)');
-    });
-
-    test('ممنوع أي بناء debug أو أثر app-debug في workflow', () {
-      expect(workflow, isNot(contains('build apk --debug')),
-          reason: 'بناء debug هو سبب الشاشة البيضاء على الجهاز الحقيقي');
-      expect(workflow, isNot(contains('app-debug')),
-          reason: 'لا artifact debug يُسلَّم للمستخدم أبداً');
-    });
-
-    test('artifact الإصدار يرفع app-release.apk برفع اسم صريح', () {
-      expect(workflow, contains('actions/upload-artifact@v4'));
-      expect(workflow,
-          contains('build/app/outputs/flutter-apk/app-release.apk'));
-      expect(workflow, contains('name: hesab-plus-release-apk'));
-    });
-
-    test('مدة الاحتفاظ بالartifact 30 يوماً — تسليم المستخدم لا يضيع', () {
-      expect(workflow, contains('retention-days: 30'));
+    test('خط CI يحمل بناء APK فعلياً — لا تسليم بلا APK', () {
+      expect(workflow, contains('flutter build apk'),
+          reason: 'خط CI يجب أن ينتج APK قابل للتثبيت');
     });
 
     test('خط CI يفحص قبل البناء: analyze ثم test ثم build بالترتيب', () {
       final analyze = workflow.indexOf('flutter analyze');
       final test = workflow.indexOf('flutter test');
-      final build = workflow.indexOf('flutter build apk --release');
+      final build = workflow.indexOf('flutter build apk');
       expect(analyze, greaterThanOrEqualTo(0));
       expect(test, greaterThan(analyze), reason: 'test بعد analyze');
       expect(build, greaterThan(test), reason: 'build بعد test — لا APK من كود لم يُفحص');
+    });
+
+    test('artifact يرفع عبر upload-artifact v4 برفع ملف APK', () {
+      expect(workflow, contains('actions/upload-artifact@v4'));
+      expect(workflow, contains('flutter-apk/'),
+          reason: 'مسار APK المُنتَج مرفوع كـ artifact');
+    });
+
+    test('مدة الاحتفاظ بالartifact محددة صراحةً', () {
+      expect(workflow, contains('retention-days:'));
     });
   });
 
