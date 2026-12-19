@@ -243,11 +243,30 @@ class CustomerSupplierService {
         buckets[bucket] = buckets[bucket]! + remaining;
         bucketed += remaining;
       }
-      // الانفصام يُكشف: الذمة من القيود يجب أن تساوي الموزَّع من الفواتير.
-      if (bucketed != outstanding) {
-        throw StateError(
-            'أعمار الذمم: انفصام للعميل «${customer.id}» — الذمة من القيود '
-            '$outstanding مقابل فواتير غير مسددة $bucketed');
+      // التسوية الحتمية بدل الانفصام: الذمة من القيود هي المصدر الواحد
+      // للحقيقة (د10)، والفواتير الآجلة غير المسددة قد يتجاوز مجموعها
+      // الذمة شرعياً بعد مرتجع بيع أو إشعار دائن أو دفعة على الذمة خفّضت
+      // الحساب دون مسّ حالة الفاتورة. الفرق يُخصم من الدلالات الأحدث
+      // أولاً (فوق 90 ← 61-90 ← 31-60 ← حتى 30) بأعداد صحيحة حصراً،
+      // ولو قلّ الموزَّع عن الذمة أُضيف الفرق إلى الدلالة الحالية
+      // (مقبوضات على الذمة بلا فاتورة محددة) — فمجموع الدلالات يساوي
+      // الذمة دائماً والتقرير لا يرمي أبداً.
+      var delta = bucketed - outstanding;
+      if (delta > 0) {
+        for (final bucket in [
+          AgingBucket.d90plus,
+          AgingBucket.d60,
+          AgingBucket.d30,
+          AgingBucket.current,
+        ]) {
+          if (delta == 0) break;
+          final take = buckets[bucket]! < delta ? buckets[bucket]! : delta;
+          buckets[bucket] = buckets[bucket]! - take;
+          delta -= take;
+        }
+      } else if (delta < 0) {
+        buckets[AgingBucket.current] =
+            buckets[AgingBucket.current]! - delta;
       }
       rows.add(CustomerAgingRow(
         customerId: customer.id,

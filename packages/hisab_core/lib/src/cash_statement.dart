@@ -14,7 +14,6 @@ import 'package:governance/governance.dart';
 
 import 'cash_register.dart';
 import 'in_memory_db.dart';
-import 'sales_cash.dart';
 
 /// سطر واحد في كشف حركة الصندوق — مشتق من سطر قيد على حساب الصندوق.
 class CashStatementRow {

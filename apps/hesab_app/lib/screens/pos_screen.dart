@@ -272,14 +272,17 @@ class _PosScreenState extends State<PosScreen> {
           if (cashPortionMinor > _cartTotalMinor) {
             throw ArgumentError('المبلغ النقدي يتجاوز إجمالي الفاتورة');
           }
-          // الدفعة النقدية الآن سند قبض على الصندوق، وباقي الفاتورة آجل
-          // على العميل عبر فاتورة ائتمانية (نفس دورة «العلوي»).
+          // الدفعة النقدية الآن سند قبض على الصندوق **على ذمة العميل**
+          // (credit حساب الذمة لا capital-deposit) — ثم فاتورة ائتمانية
+          // بالإجمالي كاملاً: فيصافي مديونية العميل = الإجمالي − المحصّل
+          // الآن حصراً، ولا مضاعفة للجزء النقدي بين الصندوق والذمة.
           widget.state.cash.deposit(
             session: widget.state.session,
             registerId: _registerId,
             amountMinor: cashPortionMinor,
-            memo: 'دفعة نقدية عند بيع آجل',
+            memo: 'دفعة نقدية عند بيع آجل — العميل $customerId',
             at: at,
+            account: 'accounts-receivable-$customerId',
           );
           final invoice = widget.state.sales.sellCredit(
             session: widget.state.session,
@@ -402,7 +405,29 @@ class _PosScreenState extends State<PosScreen> {
                       branchId: 1,
                       warehouseId: 1,
                     );
-                    return 'تم المرتجع: ${ret.id}';
+                    // إكمال دورة المرتجع النقدي: على فاتورة نقدية مسددة
+                    // (زبون عابر) يُرد المبلغ فعلياً من الصندوق الذي حصّلها —
+                    // قيد الرد يدين «مردود الزبون العابر» فيصفّي الالتزام
+                    // بدل بقائه دائناً معلقاً بلا تسوية أبداً. الفاتورة
+                    // الآجلة لا تُرد نقداً — الذمة خُفّضت في قيد المرتجع.
+                    var refundedNote = '';
+                    final original =
+                        widget.state.db.salesInvoices[invCtrl.text.trim()];
+                    if (original != null &&
+                        original.status == SalesInvoiceStatus.paid &&
+                        original.registerId != null) {
+                      final r = widget.state.cash.withdraw(
+                        session: widget.state.session,
+                        registerId: original.registerId!,
+                        amountMinor: ret.totalReceivableMinor,
+                        memo: 'رد نقدي لمرتجع ${ret.id} على فاتورة ${original.id}',
+                        at: DateTime.now().toUtc(),
+                        account: 'walkin_returns_payable',
+                      );
+                      refundedNote = ' وردّ ${MoneyInput.format(ret.totalReceivableMinor)} '
+                          'نقداً (${MoneyInput.format(r.balanceMinor)})';
+                    }
+                    return 'تم المرتجع: ${ret.id}$refundedNote';
                   });
                   Navigator.of(ctx).pop();
                   setState(() => _feedback = result.message);

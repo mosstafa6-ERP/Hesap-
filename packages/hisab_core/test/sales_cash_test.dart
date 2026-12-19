@@ -64,13 +64,24 @@ void main() {
       expect(db.items['IT-1']!.qty, 7);
       expect(cash.requireActive('R-SYP').balanceMinor, 450000);
     });
-    final entry = db.journalEntries.single;
-    expect(entry.totalDebitMinor, entry.totalCreditMinor, reason: 'متوازن بالبناء');
+    final entries = db.journalEntries
+        .where((e) => e.docType == 'cash-sale')
+        .toList();
+    expect(entries.length, 2,
+        reason: 'قيد التحصيل والإيراد + قيد تكلفة البضاعة المبيعة (T11)');
+    for (final e in entries) {
+      expect(e.totalDebitMinor, e.totalCreditMinor, reason: 'متوازن بالبناء');
+    }
+    expect(
+      entries.any((e) => e.lines.any((l) => l.account == 'cogs')),
+      isTrue,
+      reason: 'قيد COGS مستقل متوازن على كل بيع',
+    );
     expect(db.payments.single.invoiceRef, startsWith('INV-'));
     expect(db.audit.verify(), isTrue);
   });
 
-  test('بيع نقدي بعملة مخالفة لعملة الصندوق: قيدان متوازنان وتحويل بالسعر', () {
+  test('بيع نقدي بعملة مخالفة لعملة الصندوق: ثلاثة قيود متوازنة وتحويل بالسعر', () {
     db.run('seed-usd', (db) {
       cash.createRegister(
         session: manager,
@@ -102,10 +113,16 @@ void main() {
     });
     final saleEntries =
         db.journalEntries.where((e) => e.docType == 'cash-sale').toList();
-    expect(saleEntries.length, 2, reason: 'قيد البيع بعملة الفاتورة + قيد التحصيل بعملة الصندوق');
+    expect(saleEntries.length, 3,
+        reason: 'قيد البيع بعملة الفاتورة + قيد التحصيل بعملة الصندوق + قيد COGS (T11)');
     for (final e in saleEntries) {
       expect(e.totalDebitMinor, e.totalCreditMinor);
     }
+    expect(
+      saleEntries.any((e) => e.lines.any((l) => l.account == 'cogs')),
+      isTrue,
+      reason: 'قيد COGS مستقل متوازن على كل بيع حتى المتحول',
+    );
     expect(TrialBalance.of(db.journalEntries).isBalanced, isTrue);
     expect(db.audit.verify(), isTrue);
   });

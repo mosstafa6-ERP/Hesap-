@@ -315,7 +315,8 @@ class SaasService {
     required DateTime at,
   }) {
     Rbac.check(session, Permission.manageSaas);
-    final plan = _requirePlan(planId);
+    // فحص وجود الخطة — الرفض هنا قبل أي كتابة والقيمة نفسها غير محتاجة.
+    _requirePlan(planId);
     if (name.trim().isEmpty) {
       throw ArgumentError('اسم المستأجر إلزامي');
     }

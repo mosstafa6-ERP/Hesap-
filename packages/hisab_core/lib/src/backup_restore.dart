@@ -306,7 +306,7 @@ class BackupService {
           deletedReason: v[2] as String,
         );
 
-  List<AuditRow> _decodeAudit(List raw) {
+  List<AuditRow> _decodeAudit(List<dynamic> raw) {
     // rowHash المخزّن في النسخة هو مرجع التحقق — أي عبث في أي حقل يجعل إعادة
     // الحساب تختلف عن المخزّن فترمي verifyRows قبل أي كتابة.
     final rows = <AuditRow>[];

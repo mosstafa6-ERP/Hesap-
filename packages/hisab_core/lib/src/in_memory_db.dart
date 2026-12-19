@@ -250,9 +250,34 @@ class InMemoryDb {
 
   int _txnCounter = 0;
 
+  /// هل توجد معاملة حية الآن؟ — مفتاح انضمام المعاملات المتداخلة.
+  bool _inTransaction = false;
+
   /// تنفيذ ذرّي: لقطة كاملة عند البدء وتراجع كامل عند الفشل —
   /// بلا جداول جزئية ولا سطر تدقيق متروك (سلوك Block D الموثق).
+  ///
+  /// **انضمام المعاملات المتداخلة:** حين يكون الغلاف حياً (نمط runOp في
+  /// الواجهة الذي يلفّ نداءات خدمات تفتح معاملاتها الذرّية داخلياً) لا
+  /// تُؤخذ لقطة ثانية ولا يُبنى تراجع داخلي — فشل الداخل ينتشر للغلاف
+  /// فيتراجع هو عن كل شيء، ونجاح الداخل يبقى مغطى بتراجع الغلاف إن فشل
+  /// ما بعده. دلالة الذرّية واحدة كاملة، والأثر: لقطة واحدة لكل نقرة
+  /// بدل اثنتين — وهي نفس آلية التثقيل التي جمّدت الإقلاع (بذر داخل
+  /// غلاف) فتُمنع هنا في كل مسارات الواجهة من جذورها.
   T run<T>(String id, T Function(InMemoryDb db) body) {
+    if (_inTransaction) {
+      // انضمام للمعاملة الجارية: الجسم نفسه بلا لقطة جديدة.
+      return body(this);
+    }
+    _inTransaction = true;
+    try {
+      return _runExclusive(id, body);
+    } finally {
+      _inTransaction = false;
+    }
+  }
+
+  /// المسار الحصري للمعاملة القائمة — لقطة كاملة وتراجع كامل.
+  T _runExclusive<T>(String id, T Function(InMemoryDb db) body) {
     final itemsSnap = Map<String, ItemState>.of(items);
     final movementsSnap = List<InventoryMovement>.of(movements);
     final productsSnap = Map<String, ProductState>.of(products);
