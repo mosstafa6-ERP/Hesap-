@@ -230,7 +230,9 @@ class _ItemsScreenState extends State<ItemsScreen> {
                   );
                   final barcode = barcodeCtrl.text.trim();
                   if (isNew && barcode.isNotEmpty) {
-                    widget.state.transfers.registerBarcode(
+                    // بوابة الباركود الموحدة — الخدمة المختبرة حصراً بترقيم
+                    // وحماية تكرار موثقة (لا تسجيل مرتج عبر مسارات متعددة).
+                    widget.state.productsAdvanced.registerItemBarcode(
                       session: widget.state.session,
                       barcode: barcode,
                       itemId: item.id,
@@ -292,6 +294,12 @@ class _ItemsScreenState extends State<ItemsScreen> {
               Text('سعر المفرد: ${MoneyInput.format(item.retailPriceMinor)}'),
               Text('سعر الجملة: ${MoneyInput.format(item.wholesalePriceMinor)}'),
               Text('نصف الجملة: ${MoneyInput.format(item.halfWholesalePriceMinor)}'),
+              const Divider(),
+              // الباركودات المسجلة لهذا الصنف عبر البوابة الموحدة.
+              Text(
+                'الباركودات: ${widget.state.productsAdvanced.barcodesOfItem(item.id).isEmpty ? "لا باركود مسجل" : widget.state.productsAdvanced.barcodesOfItem(item.id).join(" • ")}',
+                style: const TextStyle(fontSize: 12),
+              ),
               const Divider(),
               Text(
                 'هامش المفرد: ${MoneyInput.format(margin)} '

@@ -250,7 +250,8 @@ class _CustomersScreenState extends State<CustomersScreen> {
                   ? 'لا حساب ولاء بعد — افتحه أولاً.'
                   : 'النقاط: ${account.points} • مكتسب: '
                       '${account.lifetimeEarned} • مستبدل: '
-                      '${account.lifetimeRedeemed}'),
+                      '${account.lifetimeRedeemed}'
+                      '${account.suspended ? " • ⚠ معلّق" : ""}'),
               const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
@@ -318,6 +319,36 @@ class _CustomersScreenState extends State<CustomersScreen> {
                       },
                       child: const Text('استبدال 100 نقطة'),
                     ),
+                    // تعليق/تنشيط حساب الولاء — القاعدة والرفض من الخدمة.
+                    OutlinedButton(
+                      onPressed: () {
+                        final suspending = !account.suspended;
+                        _run('loyalty-suspend', () {
+                          final a = widget.state.loyalty.setSuspended(
+                            session: widget.state.session,
+                            customerId: c.id,
+                            suspended: suspending,
+                            at: DateTime.now().toUtc(),
+                          );
+                          return suspending
+                              ? 'عُلّق حساب ولاء العميل «${c.name}»'
+                              : 'أُعيد تنشيط حساب ولاء العميل «${c.name}» — '
+                                  'النقاط ${a.points}';
+                        });
+                        Navigator.of(ctx).pop();
+                      },
+                      child: Text(account.suspended
+                          ? 'تنشيط الحساب'
+                          : 'تعليق الحساب'),
+                    ),
+                    // تطبيق عرض موسمي على فاتورة حقيقية — يمنح نقاط المكافأة.
+                    ElevatedButton(
+                      onPressed: () {
+                        Navigator.of(ctx).pop();
+                        _openApplyOfferDialog(c);
+                      },
+                      child: const Text('تطبيق عرض موسمي'),
+                    ),
                   ],
                 ],
               ),
@@ -329,6 +360,138 @@ class _CustomersScreenState extends State<CustomersScreen> {
               child: const Text('إغلاق'),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  /// تطبيق عرض موسمي على فاتورة العميل — يختار العرض النشط والفاتورة
+  /// ويمنح نقاط المكافأة عبر خدمة الولاء داخل المعاملة الذرّية.
+  void _openApplyOfferDialog(Customer c) {
+    final now = DateTime.now().toUtc();
+    final offers = widget.state.db.loyaltyOffers.values
+        .where((o) => !o.isDeleted && o.activeAt(now))
+        .toList()
+      ..sort((a, b) => a.id.compareTo(b.id));
+    String? offerId;
+    if (offers.isNotEmpty) {
+      offerId = offers.first.id;
+    }
+    final invoices = widget.state.invoices
+        .where((i) =>
+            i.customerId == c.id && i.status != SalesInvoiceStatus.voided)
+        .toList();
+    String? invoiceId;
+    if (invoices.isNotEmpty) {
+      invoiceId = invoices.first.id;
+    }
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+          insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+            title: Text('تطبيق عرض على فاتورة — ${c.name}',
+                style: const TextStyle(fontSize: 16)),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (offers.isEmpty)
+                  const Text('لا عروض نشطة الآن — أنشئ عرضاً موسمياً أولاً.')
+                else
+                  SizedBox(
+                    width: 240,
+                    child: DropdownButtonFormField<String>(
+                      isDense: true,
+                      style: const TextStyle(fontSize: 12),
+                      value: offerId,
+                      decoration: const InputDecoration(
+                        labelText: 'العرض النشط',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: offers
+                          .map((o) => DropdownMenuItem(
+                                value: o.id,
+                                child: Text(
+                                    '${o.id}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 12)),
+                              ))
+                          .toList(),
+                      onChanged: (v) => setDialogState(() => offerId = v),
+                    ),
+                  ),
+                const SizedBox(height: 8),
+                if (invoices.isEmpty)
+                  const Text(
+                      'لا فواتير بيع لهذا العميل — العرض يُطبّق على فاتورة حقيقية.')
+                else
+                  SizedBox(
+                    width: 240,
+                    child: DropdownButtonFormField<String>(
+                      isDense: true,
+                      style: const TextStyle(fontSize: 12),
+                      value: invoiceId,
+                      decoration: const InputDecoration(
+                        labelText: 'فاتورة العميل',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: invoices
+                          .map((i) => DropdownMenuItem(
+                                value: i.id,
+                                child: Text('${i.id}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 12)),
+                              ))
+                          .toList(),
+                      onChanged: (v) => setDialogState(() => invoiceId = v),
+                    ),
+                  ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton(
+                onPressed: (offerId == null || invoiceId == null)
+                    ? null
+                    : () {
+                        final result =
+                            widget.state.runOp('loyalty-apply-offer', () {
+                          final inv = widget.state.invoices
+                              .firstWhere((i) => i.id == invoiceId);
+                          final total = inv.lines.fold<int>(0,
+                              (sum, line) => sum + line.lineTotalMinor);
+                          final entry = widget.state.loyalty.applyOffer(
+                            session: widget.state.session,
+                            offerId: offerId!,
+                            customerId: c.id,
+                            invoiceId: invoiceId!,
+                            amountMinor: total,
+                            at: DateTime.now().toUtc(),
+                          );
+                          return 'طُبّق العرض على الفاتورة $invoiceId — '
+                              'مُنح العميل ${entry.pointsDelta} نقطة (${entry.id})';
+                        });
+                        Navigator.of(ctx).pop();
+                        setState(() => _feedback = result.message);
+                        if (!result.ok) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                                content: Text(result.message),
+                                backgroundColor: Colors.red.shade700),
+                          );
+                        }
+                      },
+                child: const Text('تطبيق'),
+              ),
+            ],
+          ),
         ),
       ),
     );

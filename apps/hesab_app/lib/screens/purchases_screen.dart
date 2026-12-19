@@ -3,6 +3,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:governance/governance.dart';
 import 'package:hisab_core/hisab_core.dart';
 
 import '../app_state.dart';
@@ -23,6 +24,11 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
   final _costCtrl = TextEditingController();
   String _currency = 'SYP';
   String _feedback = '';
+
+  /// دور الصانع لكل أمر شراء أُنشئ من هذه الشاشة — لبوابة
+  /// Maker-Checker «المُقرِّر لا يساوي الصانع»: من أنشأ بالدور X لا
+  /// يعتمد بنفس الهوية، ويفتح الاعتماد بالتبديل إلى دور آخر.
+  final Map<String, String> _makerRoleByPo = {};
 
   @override
   void dispose() {
@@ -58,6 +64,8 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
         warehouseId: 1,
         at: DateTime.now().toUtc(),
       );
+      // تسجيل دور الصانع — بوابة Maker-Checker عند الاعتماد.
+      _makerRoleByPo[po.id] = widget.state.session.role.name;
       return 'أنشئ أمر الشراء ${po.id} بقيمة ${MoneyInput.format(po.totalMinor)} ${po.currencyCode}';
     });
     _notify(result);
@@ -65,12 +73,25 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
 
   void _approve(String poId) {
     _notify(widget.state.runOp('approve-po', () {
+      // بوابة Maker-Checker — «المُقرِّر لا يساوي الصانع»: من أنشأ أمر
+      // الشراء بهويته ودوره لا يعتمده بنفس الهوية، والتبديل إلى دور آخر
+      // يفتح الاعتماد — والرفض برسالة عربية قبل لمس الخدمة.
+      final po = widget.state.purchaseOrders.firstWhere((p) => p.id == poId);
+      final makerKey =
+          '${po.createdBy}@${_makerRoleByPo[po.id] ?? 'غير معروف'}';
+      final approverKey =
+          '${widget.state.session.userId}@${widget.state.session.role.name}';
+      MakerChecker.requireApproverDifferentFromMaker(
+        makerId: makerKey,
+        approverId: approverKey,
+        context: 'اعتماد أمر الشراء $poId',
+      );
       widget.state.purchases.approvePurchaseOrder(
         session: widget.state.session,
         poId: poId,
         at: DateTime.now().toUtc(),
       );
-      return 'اعتمد أمر الشراء $poId';
+      return 'اعتمد أمر الشراء $poId بواسطة $approverKey';
     }));
   }
 

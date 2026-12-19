@@ -322,6 +322,218 @@ class _FixedAssetsScreenState extends State<FixedAssetsScreen> {
     );
   }
 
+  /// تعطيل أصل ثابت (حذف منطقي) — يبقى بسجلاته وتقاريره.
+  void _openDeactivateAssetDialog() {
+    // toList() قبل الفرز — الـ getter يعيد قائمة غير قابلة للتعديل.
+    final assets = widget.state.fixedAssets.toList()
+      ..sort((a, b) => a.id.compareTo(b.id));
+    String? assetId;
+    if (assets.isNotEmpty) {
+      assetId = assets.first.id;
+    }
+    final reasonCtrl = TextEditingController();
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+          insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+            title: const Text('تعطيل أصل ثابت', style: TextStyle(fontSize: 16)),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (assets.isEmpty)
+                  const Text('لا أصول نشطة')
+                else
+                  SizedBox(
+                    width: 240,
+                    child: DropdownButtonFormField<String>(
+                      isDense: true,
+                      style: const TextStyle(fontSize: 12),
+                      value: assetId,
+                      decoration: const InputDecoration(
+                        labelText: 'الأصل',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: assets
+                          .map((a) => DropdownMenuItem(
+                                value: a.id,
+                                child: Text('${a.id}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 12)),
+                              ))
+                          .toList(),
+                      onChanged: (v) => setDialogState(() => assetId = v),
+                    ),
+                  ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: reasonCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'سبب التعطيل (إلزامي)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton.tonal(
+                onPressed: assetId == null
+                    ? null
+                    : () {
+                        final result =
+                            widget.state.runOp('assets-deactivate', () {
+                          final a = widget.state.assetsService.deactivateAsset(
+                            session: widget.state.session,
+                            assetId: assetId!,
+                            reason: reasonCtrl.text.trim(),
+                            at: DateTime.now().toUtc(),
+                          );
+                          return 'عُطّل الأصل «${a.name}» حذفاً منطقياً';
+                        });
+                        Navigator.of(ctx).pop();
+                        _showFeedback(result.message, ok: result.ok);
+                      },
+                child: const Text('تعطيل'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// تعطيل مركز تكلفة (حذف منطقي).
+  void _openDeactivateCostCenterDialog() {
+    final centers = widget.state.db.costCenters.values
+        .where((c) => !c.isDeleted)
+        .toList()
+      ..sort((a, b) => a.id.compareTo(b.id));
+    String? centerId;
+    if (centers.isNotEmpty) {
+      centerId = centers.first.id;
+    }
+    final reasonCtrl = TextEditingController();
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+          insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+            title: const Text('تعطيل مركز تكلفة',
+                style: TextStyle(fontSize: 16)),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (centers.isEmpty)
+                  const Text('لا مراكز تكلفة نشطة')
+                else
+                  SizedBox(
+                    width: 240,
+                    child: DropdownButtonFormField<String>(
+                      isDense: true,
+                      style: const TextStyle(fontSize: 12),
+                      value: centerId,
+                      decoration: const InputDecoration(
+                        labelText: 'مركز التكلفة',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: centers
+                          .map((c) => DropdownMenuItem(
+                                value: c.id,
+                                child: Text('${c.id}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 12)),
+                              ))
+                          .toList(),
+                      onChanged: (v) => setDialogState(() => centerId = v),
+                    ),
+                  ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: reasonCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'سبب التعطيل (إلزامي)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton.tonal(
+                onPressed: centerId == null
+                    ? null
+                    : () {
+                        final result =
+                            widget.state.runOp('costcenter-deactivate', () {
+                          final c = widget.state.expensesService
+                              .deactivateCostCenter(
+                            session: widget.state.session,
+                            costCenterId: centerId!,
+                            reason: reasonCtrl.text.trim(),
+                            at: DateTime.now().toUtc(),
+                          );
+                          return 'عُطّل مركز التكلفة «${c.name}»';
+                        });
+                        Navigator.of(ctx).pop();
+                        _showFeedback(result.message, ok: result.ok);
+                      },
+                child: const Text('تعطيل'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// تقرير مصروفات مراكز التكلفة — مجموع كل سند وعدده لكل مركز.
+  void _showCostCenterExpenses() {
+    final rows =
+        widget.state.expensesService.expensesByCostCenter();
+    final buf = StringBuffer();
+    if (rows.isEmpty) {
+      buf.write('لا سندات مصروف بعد — سجّل سنداً على مركز تكلفة أولاً.');
+    } else {
+      for (final r in rows) {
+        buf.writeln('${r.costCenterName} (${r.costCenterId}): '
+            '${MoneyInput.format(r.totalMinor)} ل.س عبر ${r.voucherCount} سند');
+      }
+    }
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('مصروفات مراكز التكلفة',
+              style: TextStyle(fontSize: 16)),
+          content: SelectableText(
+            buf.toString(),
+            style: const TextStyle(fontSize: 13, height: 1.6),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('إغلاق'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final assets = widget.state.fixedAssets;
@@ -368,6 +580,21 @@ class _FixedAssetsScreenState extends State<FixedAssetsScreen> {
                   onPressed: _openExpenseDialog,
                   icon: const Icon(Icons.receipt, size: 18),
                   label: const Text('سند مصروف'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _showCostCenterExpenses,
+                  icon: const Icon(Icons.pie_chart, size: 18),
+                  label: const Text('مصروفات المراكز'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _openDeactivateAssetDialog,
+                  icon: const Icon(Icons.block, size: 18),
+                  label: const Text('تعطيل أصل'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _openDeactivateCostCenterDialog,
+                  icon: const Icon(Icons.remove_circle_outline, size: 18),
+                  label: const Text('تعطيل مركز'),
                 ),
               ],
             ),

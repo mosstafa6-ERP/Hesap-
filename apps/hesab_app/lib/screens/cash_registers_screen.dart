@@ -276,6 +276,62 @@ class CashRegistersScreen extends StatelessWidget {
     );
   }
 
+  /// تعطيل صندوق (حذف منطقي) — المدير حصراً في الخدمة، ويُرفض ما دام
+  /// رصيده غير صفري (لا تُهمل أموال حية).
+  void _showDeactivateRegister(BuildContext context, CashRegisterState register) {
+    final reasonCtrl = TextEditingController();
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: Text('تعطيل الصندوق ${register.name}',
+              style: const TextStyle(fontSize: 16)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'الرصيد الحالي: ${MoneyInput.format(register.balanceMinor)} '
+                '${register.currencyCode} — التعطيل يُرفض ما دام الرصيد غير صفري.',
+                style: const TextStyle(fontSize: 12),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: reasonCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'سبب التعطيل (إلزامي)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton.tonal(
+              onPressed: () {
+                final result = state.runOp('register-deactivate', () {
+                  final r = state.cash.deactivateRegister(
+                    session: state.session,
+                    registerId: register.id,
+                    reason: reasonCtrl.text.trim(),
+                    at: DateTime.now().toUtc(),
+                  );
+                  return 'عُطّل الصندوق «${r.name}» حذفاً منطقياً';
+                });
+                Navigator.of(ctx).pop();
+                _notify(context, result);
+              },
+              child: const Text('تعطيل'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _notify(BuildContext context, ({bool ok, String message}) result) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -406,6 +462,12 @@ class CashRegistersScreen extends StatelessWidget {
                             onPressed: () => _showStatement(context, r),
                             icon: const Icon(Icons.receipt_long),
                             label: const Text('كشف'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: () =>
+                                _showDeactivateRegister(context, r),
+                            icon: const Icon(Icons.block),
+                            label: const Text('تعطيل'),
                           ),
                         ],
                       ),

@@ -176,7 +176,7 @@ void main() {
         kFatalStack.value = null;
       });
 
-      // الاستدعاء الذي ينفذه APK الهاتف حرفياً (نقطة الدخول الوحيدة 6.2.0).
+      // الاستدعاء الذي ينفذه APK الهاتف حرفياً (نقطة الدخول الوحيدة 6.2.1).
       app_entry.main();
       await tester.pump();
       // ملاحظة المضخّة الموثقة: pump واحد بعد main يشغّل إطار الإحماء
@@ -413,7 +413,7 @@ void main() {
       await tester.pump();
 
       // بعد تقديم الإطار الأول: شاشة الإقلاع الحية العربية تُركَّب فوراً
-      // (6.2.0+59) — تستمع إلى AppState وتعرض «جارٍ تشغيل حساب+» وسطر
+      // (6.2.1+60) — تستمع إلى AppState وتعرض «جارٍ تشغيل حساب+» وسطر
       // التشخيص الحي، فلا لوجو جامد ولا فراغ بين الإطار الأول واللوحة.
       expect(find.text('جارٍ تشغيل حساب+...'), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
@@ -585,8 +585,8 @@ void main() {
     });
   });
 
-  group('بوابة الإصدار والبناء 6.2.0+59', () {
-    test('الإصدار 6.2.0+59 مطابق في pubspec الجذر والتطبيق وversion.dart', () {
+  group('بوابة الإصدار والبناء 6.2.1+60', () {
+    test('الإصدار 6.2.1+60 مطابق في pubspec الجذر والتطبيق وversion.dart', () {
       final rootPub = File(
           atRepoRoot ? 'pubspec.yaml' : '../../pubspec.yaml').readAsStringSync();
       final appPub = File(
@@ -596,15 +596,15 @@ void main() {
           atRepoRoot ? 'apps/hesab_app/lib/version.dart' : 'lib/version.dart')
       .readAsStringSync();
       expect(
-          RegExp(r'^version:\s*6\.2\.0\+59$', multiLine: true).hasMatch(rootPub),
+          RegExp(r'^version:\s*6\.2\.1\+60$', multiLine: true).hasMatch(rootPub),
           isTrue,
           reason: 'pubspec الجذر (workspace)');
       expect(
-          RegExp(r'^version:\s*6\.2\.0\+59$', multiLine: true).hasMatch(appPub),
+          RegExp(r'^version:\s*6\.2\.1\+60$', multiLine: true).hasMatch(appPub),
           isTrue,
           reason: 'pubspec التطبيق');
-      expect(versionSrc, contains("kAppVersion = '6.2.0'"));
-      expect(versionSrc, contains('kAppBuild = 59'));
+      expect(versionSrc, contains("kAppVersion = '6.2.1'"));
+      expect(versionSrc, contains('kAppBuild = 60'));
     });
   });
 }

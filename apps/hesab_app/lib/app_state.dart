@@ -413,6 +413,10 @@ class AppState extends ChangeNotifier {
   }
 
   /// تنفيذ عملية داخل معاملة ذرّية — الفشل يعود رسالة دون أي أثر.
+  ///
+  /// كل استثناءات الخدمات المعرّفة برسائل عربية تُلتقط صراحةً هنا وتُعرض
+  /// رسالة رفضها على الشاشة، وشبكة أمان أخيرة تلتقط أي استثناء متبقٍّ
+  /// فلا يُسقط أي زر الواجهة أبداً (لا شاشة حمراء من نقرة زر).
   ({bool ok, String message}) runOp(String name, String Function() body) {
     try {
       final message = db.run(name, (_) => body());
@@ -428,10 +432,34 @@ class AppState extends ChangeNotifier {
       return (ok: false, message: e.toString());
     } on DeletedEntityException catch (e) {
       return (ok: false, message: e.toString());
+    } on SelfApprovalException catch (e) {
+      // بوابة Maker-Checker — المُقرِّر لا يساوي الصانع.
+      return (ok: false, message: e.toString());
+    } on PeriodClosedException catch (e) {
+      // إقفال الفترة المحاسبية — الرفض من الخدمة.
+      return (ok: false, message: e.toString());
+    } on CreditLimitExceededException catch (e) {
+      return (ok: false, message: e.toString());
+    } on OverpaymentException catch (e) {
+      return (ok: false, message: e.toString());
+    } on CustomerHasOutstandingBalanceException catch (e) {
+      return (ok: false, message: e.toString());
+    } on CustomerNotFoundException catch (e) {
+      return (ok: false, message: e.toString());
+    } on ContractCurrencyMismatchException catch (e) {
+      return (ok: false, message: e.toString());
+    } on InvoiceNotFoundException catch (e) {
+      return (ok: false, message: e.toString());
+    } on ReturnQuantityExceededException catch (e) {
+      return (ok: false, message: e.toString());
     } on StateError catch (e) {
       return (ok: false, message: e.message);
     } on ArgumentError catch (e) {
       return (ok: false, message: e.message?.toString() ?? 'وسائط غير صالحة');
+    } on Exception catch (e) {
+      // شبكة الأمان الأخيرة — أي استثناء متبقٍ يعود رسالة رفض ولا يُسقط
+      // الواجهة أبداً (رسائل الخدمات كلها عربية أصلاً).
+      return (ok: false, message: e.toString());
     }
   }
 

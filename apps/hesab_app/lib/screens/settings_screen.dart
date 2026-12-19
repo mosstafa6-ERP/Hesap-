@@ -4,6 +4,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:governance/governance.dart';
+import 'package:hisab_core/hisab_core.dart';
 
 import '../app_state.dart';
 import '../version.dart';
@@ -252,6 +253,403 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  // ── تجديد مستأجر (يولّد فاتورة SINV بقيد متوازن) ──
+
+  void _openSaasRenewDialog(BuildContext context) {
+    final tenants = widget.state.db.saasTenants.values
+        .where((t) => !t.isDeleted && t.status != SaasTenantStatus.cancelled)
+        .toList();
+    String? tenantId;
+    if (tenants.isNotEmpty) {
+      tenantId = tenants.first.id;
+    }
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+          insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+            title: const Text('تجديد اشتراك مستأجر',
+                style: TextStyle(fontSize: 16)),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (tenants.isEmpty)
+                  const Text('لا مستأجرين نشطين للتجديد')
+                else
+                  SizedBox(
+                    width: 240,
+                    child: DropdownButtonFormField<String>(
+                      isDense: true,
+                      style: const TextStyle(fontSize: 12),
+                      value: tenantId,
+                      decoration: const InputDecoration(
+                        labelText: 'المستأجر',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: tenants
+                          .map((t) => DropdownMenuItem(
+                                value: t.id,
+                                child: Text('${t.id}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 12)),
+                              ))
+                          .toList(),
+                      onChanged: (v) => setDialogState(() => tenantId = v),
+                    ),
+                  ),
+                const SizedBox(height: 8),
+                const Text(
+                  'التجديد يمدّ الفترة شهراً ويولّد فاتورة مرقّمة بقيد '
+                  'متوازن — السداد لاحقاً من الصندوق.',
+                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton(
+                onPressed: tenantId == null
+                    ? null
+                    : () {
+                        final result = widget.state.runOp('saas-renew', () {
+                          final inv = widget.state.saas.renew(
+                            session: widget.state.session,
+                            tenantId: tenantId!,
+                            at: DateTime.now().toUtc(),
+                          );
+                          return 'جُدّد الاشتراك — فاتورة ${inv.id} بقيمة '
+                              '${MoneyInput.format(inv.amountMinor)} ${inv.currency}';
+                        });
+                        Navigator.pop(ctx);
+                        setState(() => _feedback = result.message);
+                      },
+                child: const Text('تجديد'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ── سداد فاتورة SaaS من صندوق ──
+
+  void _openSaasPayDialog(BuildContext context) {
+    final unpaid = widget.state.db.saasInvoices
+        .where((SaasInvoiceState i) => !i.paid)
+        .toList()
+      ..sort((a, b) => a.id.compareTo(b.id));
+    String? invoiceId;
+    if (unpaid.isNotEmpty) {
+      invoiceId = unpaid.first.id;
+    }
+    final registers = widget.state.registers;
+    String? registerId;
+    if (registers.isNotEmpty) {
+      registerId = registers.first.id;
+    }
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+          insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+            title: const Text('سداد فاتورة SaaS',
+                style: TextStyle(fontSize: 16)),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (unpaid.isEmpty)
+                  const Text('لا فواتير غير مسددة')
+                else
+                  DropdownButtonFormField<String>(
+                    value: invoiceId,
+                    decoration: const InputDecoration(
+                      labelText: 'الفاتورة',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: unpaid
+                        .map((i) => DropdownMenuItem(
+                              value: i.id,
+                              child: Text('${i.id}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 12)),
+                            ))
+                        .toList(),
+                    onChanged: (v) => setDialogState(() => invoiceId = v),
+                  ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: 240,
+                  child: DropdownButtonFormField<String>(
+                    isDense: true,
+                    style: const TextStyle(fontSize: 12),
+                    value: registerId,
+                    decoration: const InputDecoration(
+                      labelText: 'الصندوق',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: registers
+                        .map((r) => DropdownMenuItem(
+                              value: r.id,
+                              child: Text('${r.id} — ${r.currencyCode}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 12)),
+                            ))
+                        .toList(),
+                    onChanged: (v) => setDialogState(() => registerId = v),
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton(
+                onPressed:
+                    (invoiceId == null || registerId == null) ? null : () {
+                  final result = widget.state.runOp('saas-pay', () {
+                    final pay = widget.state.saas.payInvoice(
+                      session: widget.state.session,
+                      invoiceId: invoiceId!,
+                      registerId: registerId!,
+                      at: DateTime.now().toUtc(),
+                    );
+                    return 'سُددت فاتورة ${pay.invoiceId} — '
+                        '${MoneyInput.format(pay.amountMinor)} ${pay.currency} '
+                        'من ${pay.registerId}';
+                  });
+                  Navigator.pop(ctx);
+                  setState(() => _feedback = result.message);
+                },
+                child: const Text('سداد'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ── تعليق / استئناف / إلغاء مستأجر ──
+
+  void _openSaasTenantActionsDialog(BuildContext context) {
+    final tenants = widget.state.db.saasTenants.values
+        .where((t) => !t.isDeleted)
+        .toList()
+      ..sort((a, b) => a.id.compareTo(b.id));
+    String? tenantId;
+    if (tenants.isNotEmpty) {
+      tenantId = tenants.first.id;
+    }
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+          insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+            title: const Text('إدارة حالة المستأجر',
+                style: TextStyle(fontSize: 16)),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (tenants.isEmpty)
+                  const Text('لا مستأجرين بعد')
+                else
+                  SizedBox(
+                    width: 240,
+                    child: DropdownButtonFormField<String>(
+                      isDense: true,
+                      style: const TextStyle(fontSize: 12),
+                      value: tenantId,
+                      decoration: const InputDecoration(
+                        labelText: 'المستأجر',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: tenants
+                          .map((t) => DropdownMenuItem(
+                                value: t.id,
+                                child: Text('${t.id}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 12)),
+                              ))
+                          .toList(),
+                      onChanged: (v) => setDialogState(() => tenantId = v),
+                    ),
+                  ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton(
+                      onPressed: tenantId == null
+                          ? null
+                          : () {
+                              final result = widget.state
+                                  .runOp('saas-suspend', () {
+                                final t = widget.state.saas.suspendTenant(
+                                  session: widget.state.session,
+                                  tenantId: tenantId!,
+                                  at: DateTime.now().toUtc(),
+                                );
+                                return 'عُلّق المستأجر «${t.name}»';
+                              });
+                              setDialogState(() {});
+                              setState(() => _feedback = result.message);
+                            },
+                      child: const Text('تعليق'),
+                    ),
+                    OutlinedButton(
+                      onPressed: tenantId == null
+                          ? null
+                          : () {
+                              final result = widget.state
+                                  .runOp('saas-resume', () {
+                                final t = widget.state.saas.resumeTenant(
+                                  session: widget.state.session,
+                                  tenantId: tenantId!,
+                                  at: DateTime.now().toUtc(),
+                                );
+                                return 'استُؤنف المستأجر «${t.name}»';
+                              });
+                              setDialogState(() {});
+                              setState(() => _feedback = result.message);
+                            },
+                      child: const Text('استئناف'),
+                    ),
+                    FilledButton.tonal(
+                      onPressed: tenantId == null
+                          ? null
+                          : () {
+                              final result = widget.state
+                                  .runOp('saas-cancel', () {
+                                final t = widget.state.saas.cancelTenant(
+                                  session: widget.state.session,
+                                  tenantId: tenantId!,
+                                  at: DateTime.now().toUtc(),
+                                );
+                                return 'أُلغي اشتراك المستأجر «${t.name}»';
+                              });
+                              setDialogState(() {});
+                              setState(() => _feedback = result.message);
+                            },
+                      child: const Text('إلغاء الاشتراك'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('إغلاق'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ── تعطيل خطة ──
+
+  void _openSaasDeactivatePlanDialog(BuildContext context) {
+    final plans = widget.state.db.saasPlans.values
+        .where((p) => !p.isDeleted)
+        .toList()
+      ..sort((a, b) => a.id.compareTo(b.id));
+    String? planId;
+    if (plans.isNotEmpty) {
+      planId = plans.first.id;
+    }
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+          insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+            title: const Text('تعطيل خطة اشتراك',
+                style: TextStyle(fontSize: 16)),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (plans.isEmpty)
+                  const Text('لا خطط بعد')
+                else
+                  SizedBox(
+                    width: 240,
+                    child: DropdownButtonFormField<String>(
+                      isDense: true,
+                      style: const TextStyle(fontSize: 12),
+                      value: planId,
+                      decoration: const InputDecoration(
+                        labelText: 'الخطة',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: plans
+                          .map((p) => DropdownMenuItem(
+                                value: p.id,
+                                child: Text('${p.id}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 12)),
+                              ))
+                          .toList(),
+                      onChanged: (v) => setDialogState(() => planId = v),
+                    ),
+                  ),
+                const SizedBox(height: 8),
+                const Text(
+                  'التعطيل حذف منطقي — تبقى الخطة بسجلات اشتراكاتها.',
+                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton.tonal(
+                onPressed: planId == null
+                    ? null
+                    : () {
+                        final result =
+                            widget.state.runOp('saas-deactivate-plan', () {
+                          final p = widget.state.saas.deactivatePlan(
+                            session: widget.state.session,
+                            planId: planId!,
+                            at: DateTime.now().toUtc(),
+                          );
+                          return 'عُطّلت الخطة «${p.name}»';
+                        });
+                        Navigator.pop(ctx);
+                        setState(() => _feedback = result.message);
+                      },
+                child: const Text('تعطيل'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = widget.state;
@@ -326,6 +724,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ElevatedButton(
                           onPressed: () => _openSaasTenantDialog(context),
                           child: const Text('تسجيل مستأجر'),
+                        ),
+                        ElevatedButton(
+                          onPressed: () => _openSaasRenewDialog(context),
+                          child: const Text('تجديد اشتراك'),
+                        ),
+                        ElevatedButton(
+                          onPressed: () => _openSaasPayDialog(context),
+                          child: const Text('سداد فاتورة'),
+                        ),
+                        OutlinedButton(
+                          onPressed: () =>
+                              _openSaasTenantActionsDialog(context),
+                          child: const Text('تعليق/استئناف/إلغاء'),
+                        ),
+                        OutlinedButton(
+                          onPressed: () =>
+                              _openSaasDeactivatePlanDialog(context),
+                          child: const Text('تعطيل خطة'),
                         ),
                       ],
                     ),
