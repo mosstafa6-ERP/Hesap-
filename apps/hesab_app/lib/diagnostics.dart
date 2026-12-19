@@ -23,6 +23,7 @@
 /// مؤقتة بحكم الوظيفة: تُحذف بعد استقرار الإقلاع على الأجهزة الحقيقية.
 library;
 
+import 'dart:async' show scheduleMicrotask;
 import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
@@ -56,7 +57,13 @@ void installErrorCapture() {
   if (identical(FlutterError.onError, _installedErrorHandler)) return;
   final previousHandler = FlutterError.onError;
   void handler(FlutterErrorDetails details) {
-    kLastUiError.value = details.exception;
+    // التأجيل بميكروتاسك إلزامي: أخطاء الرسم (overflow مثلاً) تُبلَّغ أثناء
+    // مرحلة الطلاء من الإطار — الإسناد المتزامن لـ [kLastUiError] هنا يشغّل
+    // setState في ValueListenableBuilder أثناء الإطار نفسه فترمي «Build
+    // scheduled during frame». الميكروتاسك يعمل بعد اكتمال الإطار بأمان.
+    scheduleMicrotask(() {
+      kLastUiError.value = details.exception;
+    });
     if (previousHandler != null) {
       previousHandler(details);
     } else {

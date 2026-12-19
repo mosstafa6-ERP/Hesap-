@@ -36,9 +36,12 @@ const List<Color> kSectionColors = [
   Color(0xFF0284C7), // الأصول الثابتة — سماوي
   Color(0xFF64748B), // الفواتير — رمادي أزرق
   Color(0xFF334155), // الإعدادات — رمادي داكن
+  Color(0xFF06B6D4), // الوكيل الذكي — سماوي فاتح
 ];
 
-/// بطاقات شبكة الأقسام الثلاثة عشر — عنوان القسم + نص «العلوي» المكافئ.
+/// بطاقات شبكة الأقسام — عنوان القسم + نص «العلوي» المكافئ.
+/// تغطية كاملة لكل أقسام [AppSection] عدا dashboard نفسها: بطاقات الشبكة
+/// (15) + لوحة القيادة — لا قسم بلا مدخل من اللوحة بعد إصلاح التكامل.
 const List<({AppSection section, String title, IconData icon})> kDashboardCards =
     [
   (section: AppSection.pos, title: 'المبيعات', icon: Icons.point_of_sale),
@@ -56,6 +59,8 @@ const List<({AppSection section, String title, IconData icon})> kDashboardCards 
   (section: AppSection.settings, title: 'الإعدادات', icon: Icons.settings),
   (section: AppSection.governance, title: 'الحوكمة والنسخ',
       icon: Icons.security),
+  (section: AppSection.aiAgent, title: 'الوكيل الذكي',
+      icon: Icons.smart_toy),
 ];
 
 class DashboardScreen extends StatelessWidget {
@@ -128,7 +133,7 @@ class DashboardScreen extends StatelessWidget {
                 ),
               ),
             const SizedBox(height: 12),
-            // شبكة الأقسام الثلاثة عشر — البطاقات غير المصرح بها محجوبة RBAC.
+            // شبكة الأقسام — البطاقات غير المصرح بها محجوبة RBAC.
             _SectionGrid(state: state, onOpenSection: onOpenSection),
             const SizedBox(height: 16),
             // حالة فارغة صريحة: قاعدة بلا صناديق تُشرح ولا تُترك صامتة.

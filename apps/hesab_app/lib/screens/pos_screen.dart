@@ -1108,11 +1108,24 @@ class _Keypad extends StatelessWidget {
                   ),
                 ],
                 const SizedBox(width: 4),
+                // مضاعف المرونة 2: زر المسح يحتاج عرضاً أكبر من خانة رقم
+                // واحدة (أيقونة + نص) — التساوي الكامل كان يطرح 3.3px.
                 Expanded(
+                  flex: 2,
                   child: OutlinedButton.icon(
                     onPressed: enabled ? onBackspace : null,
+                    style: OutlinedButton.styleFrom(
+                      // حشوة أفقية مضغوطة: الزر يشارك الصف مع لوحة الأرقام
+                      // في أضيق المسارات — الحشوة الافتراضية كانت تطرح 22px.
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
                     icon: const Icon(Icons.backspace_outlined, size: 16),
-                    label: const Text('مسح', style: TextStyle(fontSize: 12)),
+                    // صف الزر الداخلي يلفّ التسمية بـ Flexible تلقائياً —
+                    // FittedBox وحده يجعل النص يتقلص بدل الطرح أضيق ما يكون.
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('مسح', style: const TextStyle(fontSize: 12)),
+                    ),
                   ),
                 ),
               ],

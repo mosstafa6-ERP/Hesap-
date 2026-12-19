@@ -108,7 +108,7 @@ class _FixedAssetsScreenState extends State<FixedAssetsScreen> {
                     session: widget.state.session,
                     name: nameCtrl.text.trim(),
                     category: categoryCtrl.text.trim().isEmpty
-                        ? 'عام'
+                        ? 'general'
                         : categoryCtrl.text.trim(),
                     costMinor: cost,
                     usefulLifeMonths: life,
