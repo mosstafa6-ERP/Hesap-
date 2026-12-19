@@ -26,6 +26,73 @@ class GovernanceScreen extends StatelessWidget {
     );
   }
 
+  /// فحص نص ملصوق بحثاً عن أسرار — القاعدة 5 من الميثاق (T19).
+  Future<void> _scanSecrets(BuildContext context) async {
+    final ctrl = TextEditingController();
+    final findings = <String>[];
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('فاحص الأسرار', style: TextStyle(fontSize: 16)),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('الصق نصاً أو كوداً لفحصه قبل أي استخدام — '
+                    'القاعدة 5: صفر أسرار في أي ملف.',
+                    style: TextStyle(fontSize: 11)),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: ctrl,
+                  maxLines: 5,
+                  style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('إغلاق'),
+            ),
+            FilledButton(
+              onPressed: () {
+                findings
+                  ..clear()
+                  ..addAll(SecretScanner.scan(ctrl.text)
+                      .map((f) => f.toString()));
+                Navigator.pop(ctx);
+                showDialog<void>(
+                  context: context,
+                  builder: (ctx2) => Directionality(
+                    textDirection: TextDirection.rtl,
+                    child: AlertDialog(
+                      title: const Text('نتيجة الفحص',
+                          style: TextStyle(fontSize: 16)),
+                      content: Text(findings.isEmpty
+                          ? 'صفر أسرار — النص سليم (القاعدة 5).'
+                          : findings.take(10).join('\n')),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx2),
+                          child: const Text('إغلاق'),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+              child: const Text('فحص'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   /// تصدير نسخة JSON وعرضها في نافذة قابلة للتحديد والنسخ.
   Future<void> _exportBackup(BuildContext context) async {
     final result = state.runOp('backup-export', () {
@@ -263,6 +330,40 @@ class GovernanceScreen extends StatelessWidget {
                         style: const TextStyle(fontSize: 12),
                       ),
                     ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          // بطاقة قواعد الحوكمة الثابتة — فاحص الأسرار والحزم الموثوقة
+          // وصانع/مدقق وسيادة البيانات (T19 كامل).
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('قواعد الحوكمة الثابتة',
+                      style: TextStyle(fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 6),
+                  Text('فاحص الأسرار: 4 قواعد (مفاتيح ورموز AWS وStripe '
+                      'ومفاتيح خاصة) — القاعدة 5: صفر أسرار في أي ملف.',
+                      style: const TextStyle(fontSize: 12)),
+                  Text('الحزم الموثوقة: ${TrustedPackages.allowed.join('، ')} '
+                      '— كل حزمة خارج القائمة مرفوضة.',
+                      style: const TextStyle(fontSize: 12)),
+                  Text('صانع/مدقق: الاعتماد الذاتي مرفوض — المعتمِر مختلف '
+                      'عن الصانع إلزاماً في كل قرار يتطلب اعتماداً.',
+                      style: const TextStyle(fontSize: 12)),
+                  Text('سيادة البيانات: أي تصدير خارجي يتطلب موافقة موثقة '
+                      'وسبباً غير فارغ ومقصداً صريحاً — وإلا حجب.',
+                      style: const TextStyle(fontSize: 12)),
+                  const SizedBox(height: 8),
+                  ElevatedButton.icon(
+                    onPressed: () => _scanSecrets(context),
+                    icon: const Icon(Icons.search, size: 18),
+                    label: const Text('فحص نص بالفاحص'),
+                  ),
                 ],
               ),
             ),

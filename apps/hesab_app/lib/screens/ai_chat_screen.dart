@@ -35,6 +35,11 @@ class _AiChatScreenState extends State<AiChatScreen> {
       'أنا الوكيل الذكي لحساب+ — اكتب أمراً مالياً بالعربية. أمثلة:\n'
       '• أعط الموزع زياد 150\$\n'
       '• حوّل 725000 ل.س من صندوق الليرة إلى صندوق الدولار\n'
+      '• سلفة للموظف أحمد 500000\n'
+      '• كشف حساب العميل زبون التجربة\n'
+      '• أعمار الذمم\n'
+      '• تقييم الموردين\n'
+      '• اقتراحات\n'
       '• رصيد الصناديق\n'
       '• رصيد الصنف IT-1',
       fromUser: false,
@@ -50,7 +55,14 @@ class _AiChatScreenState extends State<AiChatScreen> {
 
   void _send(String text) {
     if (text.trim().isEmpty) return;
-    final result = widget.state.agent.execute(widget.state.session, text);
+    // توحيد الميزات 6.2.0+59: الوكيل المتقدم (T17) أولاً — أوامر مركبة
+    // (سلفة موظف، كشف حساب، أعمار، تقييم موردين، اقتراحات) — وإن لم يفهم
+    // الأمر يعود للوكيل الأساسي (أوامر الصناديق والتحويل والرصيد).
+    final advanced =
+        widget.state.agentAdvanced.execute(widget.state.session, text);
+    final result = advanced.intent == 'unknown'
+        ? widget.state.agent.execute(widget.state.session, text)
+        : advanced;
     setState(() {
       _messages.add(_ChatMessage(text, fromUser: true));
       _messages.add(
@@ -170,6 +182,10 @@ class _AiChatScreenState extends State<AiChatScreen> {
               children: [
                 for (final s in const [
                   'أعط الموزع زياد 150\$',
+                  'سلفة للموظف أحمد 500000',
+                  'أعمار الذمم',
+                  'تقييم الموردين',
+                  'اقتراحات',
                   'رصيد الصناديق',
                   'حوّل 725000 ل.س من صندوق الليرة إلى صندوق الدولار',
                   'رصيد الصنف IT-1',

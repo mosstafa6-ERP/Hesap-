@@ -12,7 +12,6 @@ export 'src/cash_statement.dart';
 export 'src/customer.dart';
 export 'src/customer_service.dart';
 export 'src/customer_supplier_advanced.dart';
-export 'src/drift_schema.dart';
 export 'src/financial_close.dart';
 export 'src/fixed_assets.dart';
 export 'src/hr.dart';

@@ -19,6 +19,7 @@ import 'screens/cash_registers_screen.dart';
 import 'screens/customers_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/fixed_assets_screen.dart';
+import 'screens/governance_screen.dart';
 import 'screens/hr_screen.dart';
 import 'screens/invoices_screen.dart';
 import 'screens/items_screen.dart';
@@ -286,6 +287,8 @@ class _RootShellState extends State<RootShell> {
         return InvoicesScreen(state: state);
       case AppSection.settings:
         return SettingsScreen(state: state);
+      case AppSection.governance:
+        return GovernanceScreen(state: state);
     }
   }
 }

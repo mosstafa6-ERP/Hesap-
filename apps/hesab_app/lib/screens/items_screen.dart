@@ -366,6 +366,110 @@ class _ItemsScreenState extends State<ItemsScreen> {
     );
   }
 
+  // ── تصنيف بهامش قسم (T13) — إنشاء التصنيف وربط صنف به ──
+
+  void _openCategoryDialog() {
+    final idCtrl = TextEditingController();
+    final nameCtrl = TextEditingController();
+    final marginCtrl = TextEditingController(text: '25');
+    final itemCtrl = TextEditingController(
+        text: _selectedId == null ? '' : _selectedId!);
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('تصنيف بهامش قسم',
+              style: TextStyle(fontSize: 16)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: idCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'معرّف التصنيف (مثل CAT-DAIRY)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'اسم القسم (مثل: الألبان)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: marginCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'هامش القسم % (0-100)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: itemCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'ربط صنف (اختياري — مثل IT-MILK)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text('السعر المقترح = الكلفة × (1 + الهامش) — يُحسب '
+                  'من بطاقة الكلفة للصنف المرتبط.',
+                  style: TextStyle(fontSize: 11)),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton.icon(
+              onPressed: () {
+                final result = widget.state.runOp('items-category', () {
+                  final percent = int.tryParse(marginCtrl.text.trim());
+                  if (percent == null || percent < 0 || percent > 100) {
+                    throw ArgumentError('الهامش نسبة بين 0 و 100');
+                  }
+                  final category = widget.state.productsAdvanced.createCategory(
+                    session: widget.state.session,
+                    id: idCtrl.text.trim(),
+                    name: nameCtrl.text.trim(),
+                    marginBps: percent * 100,
+                    at: DateTime.now().toUtc(),
+                  );
+                  var message = 'أُنشئ التصنيف ${category.id} «${category.name}» '
+                      'بهامش ${category.marginBps ~/ 100}%';
+                  final itemId = itemCtrl.text.trim();
+                  if (itemId.isNotEmpty) {
+                    widget.state.productsAdvanced.assignCategory(
+                      session: widget.state.session,
+                      productId: itemId,
+                      categoryId: category.id,
+                      at: DateTime.now().toUtc(),
+                    );
+                    final suggested = widget.state.productsAdvanced
+                        .suggestedPriceFor(itemId);
+                    message += ' — رُبط الصنف $itemId والسعر المقترح '
+                        '${MoneyInput.format(suggested)}';
+                  }
+                  return message;
+                });
+                Navigator.of(ctx).pop();
+                _showFeedback(result.message, ok: result.ok);
+              },
+              icon: const Icon(Icons.save),
+              label: const Text('حفظ'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _showBarcodeDialog(ItemState item) {
     final codes = _barcodesOf(item.id);
     final newCtrl = TextEditingController();
@@ -407,18 +511,27 @@ class _ItemsScreenState extends State<ItemsScreen> {
             FilledButton.icon(
               onPressed: () {
                 final result = widget.state.runOp('items-barcode', () {
-                  var code = newCtrl.text.trim();
-                  if (code.isEmpty) {
-                    // توليد باركود داخلي فريد: HB-<صنف>-<عدد>.
-                    code = 'HB-${item.id}-${codes.length + 1}';
+                  final typed = newCtrl.text.trim();
+                  if (typed.isEmpty) {
+                    // توحيد التوليد الداخلي 6.2.0+59: عبر الخدمة المختبرة
+                    // (ProductAdvancedService) حصراً — تولّد وتُسجّل وتُدقّق
+                    // في سطر واحد، أُلغي التوليد المرتجل HB-<صنف>-<عدد>.
+                    final generated = widget.state.productsAdvanced
+                        .generateInternalBarcode(
+                      session: widget.state.session,
+                      itemId: item.id,
+                      at: DateTime.now().toUtc(),
+                    );
+                    return 'وُلّد وسُجّل الباركود الداخلي «$generated» '
+                        'للصنف ${item.id}';
                   }
                   widget.state.transfers.registerBarcode(
                     session: widget.state.session,
-                    barcode: code,
+                    barcode: typed,
                     itemId: item.id,
                     at: DateTime.now().toUtc(),
                   );
-                  return 'سُجّل الباركود «$code» للصنف ${item.id}';
+                  return 'سُجّل الباركود «$typed» للصنف ${item.id}';
                 });
                 Navigator.of(ctx).pop();
                 _showFeedback(result.message, ok: result.ok);
@@ -609,6 +722,14 @@ class _ItemsScreenState extends State<ItemsScreen> {
                   },
                   icon: const Icon(Icons.qr_code, size: 18),
                   label: const Text('طباعة باركود'),
+                ),
+                // توحيد الميزات 6.2.0+59: التصنيفات بهامش القسم (T13)
+                // ملموسة من الشاشة نفسها — والباركود الداخلي من حقل الباركود
+                // الفارغ أعلاه عبر الخدمة المختبرة (بلا تكرار).
+                OutlinedButton.icon(
+                  onPressed: _openCategoryDialog,
+                  icon: const Icon(Icons.category, size: 18),
+                  label: const Text('تصنيف بهامش'),
                 ),
               ],
             ),

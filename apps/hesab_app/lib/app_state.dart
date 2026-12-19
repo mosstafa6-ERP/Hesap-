@@ -35,7 +35,8 @@ enum AppSection {
   hr,
   fixedAssets,
   invoices,
-  settings;
+  settings,
+  governance;
 
   String get titleAr => switch (this) {
         AppSection.dashboard => 'لوحة القيادة 2026',
@@ -53,6 +54,7 @@ enum AppSection {
         AppSection.fixedAssets => 'الأصول الثابتة',
         AppSection.invoices => 'الفواتير',
         AppSection.settings => 'الإعدادات',
+        AppSection.governance => 'الحوكمة والنسخ',
       };
 
   String get iconChar => switch (this) {
@@ -71,6 +73,7 @@ enum AppSection {
         AppSection.fixedAssets => '⌂',
         AppSection.invoices => '▦',
         AppSection.settings => '⚙',
+        AppSection.governance => '⛨',
       };
 }
 
@@ -92,11 +95,19 @@ class AppState extends ChangeNotifier {
   late final WarehouseTransferService transfers;
   late final AiAgentService agent;
   late final ProductCatalogService products;
+  late final ProductAdvancedService productsAdvanced;
   late final CustomerService customersService;
+  late final CustomerSupplierService customerSupplierService;
   late final HrService hrService;
   late final FixedAssetsService assetsService;
+  late final ExpenseService expensesService;
   late final PeriodLockingService periods;
   late final SaleReturnService returnsService;
+  late final AiAgentAdvancedService agentAdvanced;
+  late final AdvancedReportsService reportsAdvanced;
+  late final SaasService saas;
+  late final FinancialCloseService close;
+  late final LoyaltyService loyalty;
 
   /// الجلسة الحالية — قابلة للتبديل من القائمة الجانبية (عرض أدوار RBAC).
   ///
@@ -250,11 +261,19 @@ class AppState extends ChangeNotifier {
     transfers = WarehouseTransferService(db, inventory);
     agent = AiAgentService(db, cash);
     products = ProductCatalogService(db, inventory);
+    productsAdvanced = ProductAdvancedService(db, products);
     customersService = CustomerService(db);
+    customerSupplierService = CustomerSupplierService(db);
     hrService = HrService(db, cash);
     assetsService = FixedAssetsService(db, cash);
+    expensesService = ExpenseService(db, cash);
     periods = PeriodLockingService();
     returnsService = SaleReturnService(db, periods, inventory);
+    agentAdvanced = AiAgentAdvancedService(db, cash);
+    reportsAdvanced = AdvancedReportsService(db);
+    saas = SaasService(db, cash);
+    close = FinancialCloseService(db, periods);
+    loyalty = LoyaltyService(db);
   }
 
   /// تهيئة التطبيق — خطوات إقلاع مسمّاة ينتظرها التطبيق فعلياً.

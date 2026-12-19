@@ -54,6 +54,8 @@ const List<({AppSection section, String title, IconData icon})> kDashboardCards 
   (section: AppSection.fixedAssets, title: 'الأصول الثابتة', icon: Icons.home_work),
   (section: AppSection.invoices, title: 'الفواتير', icon: Icons.receipt),
   (section: AppSection.settings, title: 'الإعدادات', icon: Icons.settings),
+  (section: AppSection.governance, title: 'الحوكمة والنسخ',
+      icon: Icons.security),
 ];
 
 class DashboardScreen extends StatelessWidget {

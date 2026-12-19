@@ -1,5 +1,6 @@
-/// بطاقة 6.1.0 — لوحة القيادة بمواصفات «العلوي»: شريط KPI + شبكة الأقسام
-/// الثلاثة عشر + حجب RBAC + جولة كاملة على الشاشات الجديدة 360×800.
+/// لوحة القيادة بمواصفات «العلوي»: شريط KPI + شبكة الأقسام
+/// الأربعة عشر (توحيد 6.2.0+59) + حجب RBAC + جولة كاملة على
+/// الشاشات 360×800.
 library;
 
 import 'package:flutter/material.dart';
@@ -39,11 +40,12 @@ void main() {
       expect(find.text('تحت حد الطلب'), findsOneWidget);
     });
 
-    testWidgets('شبكة الأقسام الثلاثة عشر كاملة للمدير وتفتح شاشاتها',
+    testWidgets('شبكة الأقسام الأربعة عشر كاملة للمدير وتفتح شاشاتها',
         (tester) async {
       await _boot(tester);
 
-      // البطاقات الثلاثة عشر المطلوبة حرفياً — المدير يرى الكل.
+      // البطاقات الأربعة عشر المطلوبة حرفياً — المدير يرى الكل
+      // (الحوكمة والنسخ بطاقة توحيد 6.2.0+59).
       const cards = [
         'المبيعات',
         'المشتريات',
@@ -58,6 +60,7 @@ void main() {
         'الأصول الثابتة',
         'الفواتير',
         'الإعدادات',
+        'الحوكمة والنسخ',
       ];
       for (final card in cards) {
         expect(find.text(card), findsOneWidget, reason: 'بطاقة $card ظاهرة');
@@ -102,6 +105,7 @@ void main() {
         'التقارير',
         'الموارد البشرية',
         'الأصول الثابتة',
+        'الحوكمة والنسخ',
       ]) {
         expect(find.text(hidden), findsNothing,
             reason: 'بطاقة $hidden محجوبة عن الكاشير');
@@ -129,6 +133,7 @@ void main() {
         (AppSection.fixedAssets, 'الأصول الثابتة'),
         (AppSection.invoices, 'الفواتير'),
         (AppSection.settings, 'الإعدادات'),
+        (AppSection.governance, 'الحوكمة والنسخ'),
       ];
       for (final (section, title) in newScreens) {
         state.selectSection(section);
