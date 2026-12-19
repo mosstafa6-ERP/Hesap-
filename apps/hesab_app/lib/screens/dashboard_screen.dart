@@ -117,6 +117,10 @@ class DashboardScreen extends StatelessWidget {
             // شريط مؤشرات الأداء — أربع بطاقات مضغوطة من بيانات اليوم.
             _KpiBar(kpis: kpis),
             const SizedBox(height: 12),
+            // بطاقة التنبيهات الذكية — عين ERP 2026 على المخزون والصلاحية
+            // والذمم والسيولة والاشتراكات: الحرج أولاً ثم التحذير فالمعلومة.
+            _AlertsCard(state: state),
+            const SizedBox(height: 12),
             // بطاقة أول تشغيل: جلسة المدير الافتراضية والبذرة أُنشئتا محلياً.
             if (state.firstRunSessionCreated || state.firstRunSeedCreated)
               Card(
@@ -652,6 +656,122 @@ class _RegisterCard extends StatelessWidget {
               currency == 'USD' ? 'دولار أمريكي' : 'ليرة سورية',
               style: Theme.of(context).textTheme.bodySmall,
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// بطاقة التنبيهات الذكية — أعلى خمسة تنبيهات من خدمة النواة مرتبة
+/// حتماً (الحرج أولاً) بألوان الشدة، والعدد الكلي في الترويسة، وحالة
+/// «كل شيء سليم» عند الخلو — قراءة من [AppState.activeAlerts] فقط.
+class _AlertsCard extends StatelessWidget {
+  final AppState state;
+
+  const _AlertsCard({required this.state});
+
+  Color _severityColor(AlertSeverity severity) => switch (severity) {
+        AlertSeverity.critical => const Color(0xFFDC2626),
+        AlertSeverity.warning => const Color(0xFFEA580C),
+        AlertSeverity.info => const Color(0xFF2563EB),
+      };
+
+  IconData _severityIcon(AlertSeverity severity) => switch (severity) {
+        AlertSeverity.critical => Icons.error,
+        AlertSeverity.warning => Icons.warning_amber,
+        AlertSeverity.info => Icons.info_outline,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final alerts = state.activeAlerts;
+    final top = alerts.length > 5 ? alerts.sublist(0, 5) : alerts;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.notifications_active, size: 20),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'التنبيهات الذكية',
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(fontWeight: FontWeight.bold),
+                  ),
+                ),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    alerts.isEmpty ? 'لا تنبيهات' : 'الإجمالي: ${alerts.length}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: alerts.isEmpty
+                          ? const Color(0xFF059669)
+                          : const Color(0xFFDC2626),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (alerts.isEmpty)
+              Text(
+                'كل شيء سليم — لا نفاد مخزون ولا صلاحيات منتهية ولا ذمم '
+                'متأخرة ولا مشاكل سيولة.',
+                style: Theme.of(context).textTheme.bodySmall,
+              )
+            else
+              ...List.generate(top.length, (i) {
+                final alert = top[i];
+                final color = _severityColor(alert.severity);
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(_severityIcon(alert.severity),
+                          size: 16, color: color),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${alert.severity.ar}: ${alert.titleAr}',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: color,
+                              ),
+                            ),
+                            Text(
+                              alert.detailAr,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+            if (alerts.length > 5)
+              Text(
+                'و${alerts.length - 5} تنبيهات أخرى — راجع الأقسام ذات العلاقة.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
           ],
         ),
       ),

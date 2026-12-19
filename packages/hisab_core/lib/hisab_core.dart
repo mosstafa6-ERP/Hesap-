@@ -3,10 +3,13 @@ library hisab_core;
 
 export 'src/ai_agent.dart';
 export 'src/advanced_reports.dart';
+export 'src/aged_payables.dart';
 export 'src/ai_agent_advanced.dart';
+export 'src/alerts.dart';
 export 'src/app_transaction.dart';
 export 'src/backup_restore.dart';
 export 'src/batches.dart';
+export 'src/cash_flow.dart';
 export 'src/cash_register.dart';
 export 'src/cash_statement.dart';
 export 'src/customer.dart';

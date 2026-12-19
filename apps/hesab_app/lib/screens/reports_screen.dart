@@ -54,7 +54,111 @@ class ReportsScreen extends StatelessWidget {
     );
   }
 
-  // ── ميزان المراجعة المفصل + CSV (T18) ──
+  // ── القوائم المالية ERP 2026 ──
+
+  /// نطاق الشهر الحالي — نافذة القوائم الافتراضية.
+  (DateTime, DateTime) _monthRange() {
+    final now = DateTime.now().toUtc();
+    final from = DateTime.utc(now.year, now.month, 1);
+    return (from, now);
+  }
+
+  void _showIncomeStatement(BuildContext context) {
+    final (from, to) = _monthRange();
+    final report = IncomeStatement.of(
+      state.journalEntries,
+      from: from,
+      to: to,
+      branchId: 1,
+    );
+    _showReport(
+      context,
+      'قائمة الدخل (من بداية الشهر)',
+      'الإيراد: ${MoneyInput.format(report.revenueMinor)}\n'
+          'المردودات: ${MoneyInput.format(report.returnsMinor)}\n'
+          'صافي الإيراد: ${MoneyInput.format(report.netRevenueMinor)}\n'
+          'تكلفة البضاعة المبيعة: ${MoneyInput.format(report.cogsMinor)}\n'
+          'مجمل الربح: ${MoneyInput.format(report.grossProfitMinor)}\n'
+          'المصاريف التشغيلية: ${MoneyInput.format(report.operatingExpensesMinor)}\n'
+          'إيرادات أخرى: ${MoneyInput.format(report.otherIncomeMinor)}\n'
+          'صافي الربح: ${MoneyInput.format(report.netProfitMinor)}',
+      csv: report.csv(),
+    );
+  }
+
+  void _showBalanceSheet(BuildContext context) {
+    final report = BalanceSheet.of(
+      state.journalEntries,
+      asOf: DateTime.now().toUtc(),
+      branchId: 1,
+    );
+    _showReport(
+      context,
+      'الميزانية العمومية',
+      'النقد: ${MoneyInput.format(report.cashMinor)}\n'
+          'الذمم المدينة: ${MoneyInput.format(report.receivablesMinor)}\n'
+          'المخزون: ${MoneyInput.format(report.inventoryMinor)}\n'
+          'أصول أخرى: ${MoneyInput.format(report.otherAssetsMinor)}\n'
+          'إجمالي الأصول: ${MoneyInput.format(report.totalAssetsMinor)}\n'
+          '─ الالتزامات ─\n'
+          'ذمم الموردين: ${MoneyInput.format(report.payablesMinor)}\n'
+          'التزامات أخرى: ${MoneyInput.format(report.otherLiabilitiesMinor)}\n'
+          'إجمالي الالتزامات: ${MoneyInput.format(report.totalLiabilitiesMinor)}\n'
+          '─ حقوق الملكية ─\n'
+          'رأس المال: ${MoneyInput.format(report.ownerCapitalMinor)}\n'
+          'الأرباح المحتجزة: ${MoneyInput.format(report.retainedEarningsMinor)}\n'
+          'إجمالي حقوق الملكية: ${MoneyInput.format(report.equityMinor)}',
+      csv: report.csv(),
+    );
+  }
+
+  void _showCashFlow(BuildContext context) {
+    final (from, to) = _monthRange();
+    final report = CashFlowStatement.of(
+      state.journalEntries,
+      from: from,
+      to: to,
+      branchId: 1,
+    );
+    _showReport(
+      context,
+      'التدفقات النقدية (من بداية الشهر)',
+      'رصيد الافتتاح: ${MoneyInput.format(report.openingCashMinor)}\n'
+          '─ تشغيل ─\n'
+          'دخل: ${MoneyInput.format(report.operating.inflowMinor)} • '
+          'خروج: ${MoneyInput.format(report.operating.outflowMinor)} • '
+          'صافي: ${MoneyInput.format(report.operating.netMinor)}\n'
+          '─ استثمار ─\n'
+          'دخل: ${MoneyInput.format(report.investing.inflowMinor)} • '
+          'خروج: ${MoneyInput.format(report.investing.outflowMinor)} • '
+          'صافي: ${MoneyInput.format(report.investing.netMinor)}\n'
+          '─ تمويل ─\n'
+          'دخل: ${MoneyInput.format(report.financing.inflowMinor)} • '
+          'خروج: ${MoneyInput.format(report.financing.outflowMinor)} • '
+          'صافي: ${MoneyInput.format(report.financing.netMinor)}\n'
+          'صافي التغير النقدي: ${MoneyInput.format(report.netCashDeltaMinor)}\n'
+          'رصيد الختام: ${MoneyInput.format(report.closingCashMinor)}',
+      csv: report.csv(),
+    );
+  }
+
+  void _showAgedPayables(BuildContext context) {
+    final now = DateTime.now().toUtc();
+    final report = state.payables.agedPayablesReport(asOf: now);
+    final buffer = StringBuffer();
+    if (report.rows.isEmpty) buffer.writeln('لا ذمم دائنة للموردين حالياً.');
+    for (final r in report.rows) {
+      buffer.writeln('المورد ${r.supplierId}: الذمة '
+          '${MoneyInput.format(r.totalOutstandingMinor)} • حتى 30 '
+          '${MoneyInput.format(r.bucketsMinor[AgingBucket.current] ?? 0)} • '
+          '31–60 ${MoneyInput.format(r.bucketsMinor[AgingBucket.d30] ?? 0)} • '
+          '61–90 ${MoneyInput.format(r.bucketsMinor[AgingBucket.d60] ?? 0)} • '
+          'فوق 90 ${MoneyInput.format(r.bucketsMinor[AgingBucket.d90plus] ?? 0)}');
+    }
+    buffer.writeln('الإجمالي: ${MoneyInput.format(report.totalOutstandingMinor)}');
+    _showReport(context, 'أعمار مستحقات الموردين', buffer.toString(),
+        csv: state.payables.agedPayablesCsv(asOf: now));
+  }
 
   void _showTrialBalance(BuildContext context) {
     final report = state.reportsAdvanced.trialBalance();
@@ -273,6 +377,36 @@ class ReportsScreen extends StatelessWidget {
               '${kpis.lowStockCount}',
               Icons.warning_amber,
               const Color(0xFFEA580C),
+            ),
+            const SizedBox(height: 12),
+            Text('القوائم المالية (ERP 2026)',
+                style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () => _showIncomeStatement(context),
+                  icon: const Icon(Icons.receipt_long, size: 18),
+                  label: const Text('قائمة الدخل'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => _showBalanceSheet(context),
+                  icon: const Icon(Icons.account_balance, size: 18),
+                  label: const Text('الميزانية العمومية'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => _showCashFlow(context),
+                  icon: const Icon(Icons.water_drop_outlined, size: 18),
+                  label: const Text('التدفقات النقدية'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => _showAgedPayables(context),
+                  icon: const Icon(Icons.schedule_send, size: 18),
+                  label: const Text('أعمار الموردين'),
+                ),
+              ],
             ),
             const SizedBox(height: 12),
             Text('التقارير المتقدمة (T18)',

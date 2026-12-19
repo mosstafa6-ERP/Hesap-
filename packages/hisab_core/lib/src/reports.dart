@@ -15,6 +15,8 @@ library;
 
 import 'package:governance/governance.dart';
 
+import 'advanced_reports.dart' show CsvExporter;
+
 /// التصنيف المحاسبي الموثق — يتوسع مع كل بطاقة جديدة.
 const Set<String> _revenueAccounts = {'sales-revenue'};
 const Set<String> _contraRevenueAccounts = {'sales_returns'};
@@ -188,6 +190,21 @@ class IncomeStatement {
       netProfitMinor: net,
     );
   }
+
+  /// تصدير القائمة CSV — أسطر البنود بالأعداد الصحيحة المصغرة.
+  String csv() => CsvExporter.csv(
+        headers: const ['البند', 'القيمة'],
+        rows: [
+          ['الإيراد', '$revenueMinor'],
+          ['المردودات', '$returnsMinor'],
+          ['صافي الإيراد', '$netRevenueMinor'],
+          ['تكلفة البضاعة المبيعة', '$cogsMinor'],
+          ['مجمل الربح', '$grossProfitMinor'],
+          ['المصاريف التشغيلية', '$operatingExpensesMinor'],
+          ['إيرادات أخرى', '$otherIncomeMinor'],
+          ['صافي الربح', '$netProfitMinor'],
+        ],
+      );
 }
 
 /// الميزانية العمومية عند لحظة زمنية — الأصول = الالتزامات + حقوق الملكية.
@@ -293,4 +310,23 @@ class BalanceSheet {
       isBalanced: assets == liabilities + equity,
     );
   }
+
+  /// تصدير الميزانية CSV — الأصول ثم الالتزامات ثم حقوق الملكية.
+  String csv() => CsvExporter.csv(
+        headers: const ['البند', 'القيمة'],
+        rows: [
+          ['النقد', '$cashMinor'],
+          ['الذمم المدينة', '$receivablesMinor'],
+          ['المخزون', '$inventoryMinor'],
+          ['أصول أخرى', '$otherAssetsMinor'],
+          ['إجمالي الأصول', '$totalAssetsMinor'],
+          ['GRNI', '$grniMinor'],
+          ['ذمم الموردين', '$payablesMinor'],
+          ['التزامات أخرى', '$otherLiabilitiesMinor'],
+          ['إجمالي الالتزامات', '$totalLiabilitiesMinor'],
+          ['رأس المال', '$ownerCapitalMinor'],
+          ['الأرباح المحتجزة', '$retainedEarningsMinor'],
+          ['إجمالي حقوق الملكية', '$equityMinor'],
+        ],
+      );
 }
