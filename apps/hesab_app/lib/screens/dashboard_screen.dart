@@ -721,6 +721,10 @@ class _AlertsCard extends StatelessWidget {
                 ),
               ],
             ),
+            const SizedBox(height: 6),
+            // شعارات الوكيل الذكي: كل شارة = نوع تنبيه مجمّع بعدّه، والنقر
+            // يفتح إشعاراتها فعلياً — تُقرأ من اللقطة المخزنة حصراً.
+            _AgentBadgesRow(state: state),
             const SizedBox(height: 8),
             if (alerts.isEmpty)
               Text(
@@ -775,6 +779,144 @@ class _AlertsCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// شعارات الوكيل الذكي بالتنبيهات — صف شارات مجمّعة من خدمة النواة
+/// (AgentBadgeService عبر اللقطة المخزنة في AppState): كل شارة تحمل
+/// نوع التنبيه وعدده وأيقونته بلون الشدة، والنقر عليها يفتح نافذة
+/// إشعاراتها الفعلية مرتبة حتماً — فالشارة مدخل للإشعارات لا زخرفة.
+class _AgentBadgesRow extends StatelessWidget {
+  final AppState state;
+
+  const _AgentBadgesRow({required this.state});
+
+  Color _severityColor(AlertSeverity severity) => switch (severity) {
+        AlertSeverity.critical => const Color(0xFFDC2626),
+        AlertSeverity.warning => const Color(0xFFEA580C),
+        AlertSeverity.info => const Color(0xFF2563EB),
+      };
+
+  IconData _kindIcon(AlertKind kind) => switch (kind) {
+        AlertKind.outOfStock => Icons.remove_shopping_cart,
+        AlertKind.lowStock => Icons.inventory_2,
+        AlertKind.batchExpired => Icons.event_busy,
+        AlertKind.batchExpiringSoon => Icons.schedule,
+        AlertKind.receivableOverdue => Icons.account_balance_wallet,
+        AlertKind.payableDue => Icons.local_shipping,
+        AlertKind.cashNegative => Icons.savings,
+        AlertKind.fxRateMissing => Icons.currency_exchange,
+        AlertKind.saasExpired => Icons.cloud_off,
+        AlertKind.saasEndingSoon => Icons.cloud_queue,
+        AlertKind.saasInvoiceUnpaid => Icons.receipt_long,
+        AlertKind.payrollPending => Icons.people,
+        AlertKind.assetDepreciationPending => Icons.computer,
+      };
+
+  void _openNotifications(BuildContext context, AgentBadge badge) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: Text(
+            'إشعارات: ${badge.labelAr} (${badge.count})',
+            style: const TextStyle(fontSize: 16),
+          ),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: badge.notifications.length,
+              itemBuilder: (ctx, i) {
+                final a = badge.notifications[i];
+                final color = _severityColor(a.severity);
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('${a.severity.ar}: ${a.titleAr}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: color,
+                          )),
+                      Text(a.detailAr,
+                          style: const TextStyle(fontSize: 11)),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('إغلاق'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final summary = state.activeBadges;
+    if (summary.isSafe) {
+      return Row(
+        children: [
+          const Icon(Icons.verified_user,
+              size: 16, color: Color(0xFF059669)),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Text(summary.statusAr,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    fontSize: 11, color: Color(0xFF059669))),
+          ),
+        ],
+      );
+    }
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        for (final badge in summary.badges)
+          InkWell(
+            onTap: () => _openNotifications(context, badge),
+            borderRadius: BorderRadius.circular(14),
+            child: Container(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                    color: _severityColor(badge.severity), width: 1),
+                color: _severityColor(badge.severity).withOpacity(0.08),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(_kindIcon(badge.kind),
+                      size: 13, color: _severityColor(badge.severity)),
+                  const SizedBox(width: 4),
+                  Text(
+                    '${badge.labelAr} ${badge.count}',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: _severityColor(badge.severity),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

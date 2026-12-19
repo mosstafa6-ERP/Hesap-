@@ -110,6 +110,9 @@ class AppState extends ChangeNotifier {
   late final LoyaltyService loyalty;
   late final AgedPayablesService payables;
   late final AlertService alertService;
+  late final ItemProfitabilityService profitability;
+  late final ReconciliationService reconciliation;
+  late final AgentBadgeService agentBadges;
 
   /// الجلسة الحالية — قابلة للتبديل من القائمة الجانبية (عرض أدوار RBAC).
   ///
@@ -218,6 +221,10 @@ class AppState extends ChangeNotifier {
   List<AlertItem>? _alertsSnapshot;
   int? _alertsSnapshotStamp;
 
+  /// لقطة شعارات الوكيل الذكي — تُبنى مرة واحدة بين إشارتين حصراً.
+  AgentBadgeSummary? _badgesSnapshot;
+  int? _badgesSnapshotStamp;
+
   /// لقطة مخزنة لقائمة واحد — بصمة الصلاحية تجمع عدّاد الإشعارات وأطوال
   /// الجداول ذات العلاقة: أي كتابة عبر runOp (إشعار) أو أي تغيّر طول
   /// (إضافة/حذف) تُبطِل اللقطة، والتحديث في المكان نفسه يتبعه إشعار
@@ -282,6 +289,9 @@ class AppState extends ChangeNotifier {
     loyalty = LoyaltyService(db);
     payables = AgedPayablesService(db);
     alertService = AlertService(db);
+    profitability = ItemProfitabilityService(db);
+    reconciliation = ReconciliationService(db);
+    agentBadges = AgentBadgeService(db, alertService);
   }
 
   /// تهيئة التطبيق — خطوات إقلاع مسمّاة ينتظرها التطبيق فعلياً.
@@ -507,6 +517,20 @@ class AppState extends ChangeNotifier {
         (value, stamp) {
           _alertsSnapshot = value;
           _alertsSnapshotStamp = stamp;
+        },
+      );
+
+  /// شعارات الوكيل الذكي بالتنبيهات — لقطة مخزنة كالتنبيهات حصراً:
+  /// القراءة داخل build تقرأ القيمة المخزنة ولا تعيد التجميع أبداً.
+  AgentBadgeSummary get activeBadges => _snapshot(
+        () => Object.hash(_dataVersion,
+            DateTime.now().toUtc().millisecondsSinceEpoch ~/ 300000),
+        _badgesSnapshot,
+        _badgesSnapshotStamp,
+        () => agentBadges.badges(asOf: DateTime.now().toUtc()),
+        (value, stamp) {
+          _badgesSnapshot = value;
+          _badgesSnapshotStamp = stamp;
         },
       );
 

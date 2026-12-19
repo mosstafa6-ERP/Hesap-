@@ -303,6 +303,163 @@ class ReportsScreen extends StatelessWidget {
     _showReport(context, 'مقارنة الفترات', buffer.toString());
   }
 
+  // ── ربحية الأصناف والمصالحة (ERP 2026) ──
+
+  void _showItemProfitability(BuildContext context) {
+    final now = DateTime.now().toUtc();
+    final perCurrency = state.profitability.byCurrency(asOf: now);
+    if (perCurrency.isEmpty) {
+      _showReport(context, 'ربحية الأصناف',
+          'لا فواتير بيع بعد — أول عملية بيع تبني التقرير فوراً.');
+      return;
+    }
+    final codes = perCurrency.keys.toList();
+    final buf = StringBuffer();
+    final csvParts = <String>[];
+    var lossCount = 0;
+    for (final code in codes) {
+      final report = perCurrency[code]!;
+      final symbol = code == 'SYP' ? 'ل.س' : code == 'USD' ? '\$' : code;
+      buf.writeln('ربحية الأصناف ($symbol) — أفضل الأصناف ربحاً:');
+      if (report.rows.isEmpty) {
+        buf.writeln('• لا مبيعات بهذه العملة بعد');
+      }
+      final top = report.topProfitable(limit: 8);
+      for (final r in top) {
+        buf.writeln('• ${r.itemName} (${r.itemId}): مبيعة ${r.soldQty} '
+            'ورجعت ${r.returnedQty} — صافي إيراد '
+            '${MoneyInput.format(r.netRevenueMinor)} وربح '
+            '${MoneyInput.format(r.grossProfitMinor)} '
+            'بهامش ${(r.marginBps / 100).toStringAsFixed(1)}٪');
+      }
+      if (report.rows.length > top.length) {
+        buf.writeln('... و${report.rows.length - top.length} أصناف أخرى');
+      }
+      buf.writeln('الإجمالي ($symbol): صافي إيراد '
+          '${MoneyInput.format(report.totalNetRevenueMinor)} وربح '
+          '${MoneyInput.format(report.totalGrossProfitMinor)} بهامش '
+          '${(report.overallMarginBps / 100).toStringAsFixed(1)}٪');
+      lossCount += report.lossMakers.length;
+      csvParts.add('ربحية الأصناف ($symbol)\n${report.csv()}');
+    }
+    if (lossCount > 0) {
+      buf.writeln('تنبيه الوكيل الذكي: $lossCount صنفاً سالب الربح — '
+          'راجع الأسعار والتكاليف قبل استمرار بيعها.');
+    }
+    _showReport(context, 'ربحية الأصناف', buf.toString(),
+        csv: csvParts.join('\n'));
+  }
+
+  void _showReconciliation(BuildContext context) {
+    final report =
+        state.reconciliation.run(asOf: DateTime.now().toUtc());
+    final buf = StringBuffer();
+    buf.writeln(report.isAllMatched
+        ? 'المصالحة الكاملة: كل الفحوص متوافقة — الدفتر والحالة متطابقان.'
+        : 'انفصام قائم في ${report.mismatchCount} فحصاً — الأقسام أدناه:');
+    buf.writeln();
+    for (final c in report.checks) {
+      buf.writeln('[${c.status.ar}] ${c.titleAr}');
+      buf.writeln('   ${c.detailAr}');
+    }
+    _showReport(context, 'المصالحة', buf.toString(), csv: report.csv());
+  }
+
+  void _showCashCount(BuildContext context) {
+    final registers = state.registers;
+    if (registers.isEmpty) {
+      _showReport(context, 'الجرد الفعلي', 'لا صناديق نشطة بعد — أنشئ '
+          'صندوقاً من قسم الصناديق أولاً.');
+      return;
+    }
+    String? registerId = registers.first.id;
+    final countCtrl = TextEditingController();
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('جرد فعلي للصندوق',
+              style: TextStyle(fontSize: 16)),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  value: registerId,
+                  isDense: true,
+                  decoration: const InputDecoration(
+                    labelText: 'الصندوق',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: [
+                    for (final r in registers)
+                      DropdownMenuItem(
+                        value: r.id,
+                        child: Text('${r.name} (${r.currencyCode})',
+                            overflow: TextOverflow.ellipsis),
+                      ),
+                  ],
+                  onChanged: (v) => registerId = v,
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: countCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'العدّ الفعلي (وحدة كاملة)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                const Text('يُقارن العدّ برصيد النظام: عجز يعني صرفاً '
+                    'غير موثق وزيادة تعني إيراداً غير مسجّل.',
+                    style: TextStyle(fontSize: 11)),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final counted = int.tryParse(countCtrl.text.trim());
+                if (registerId == null || counted == null || counted < 0) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(
+                      content: Text('اختر الصندوق وأدخل عدّاً صحيحاً')));
+                  return;
+                }
+                Navigator.pop(ctx);
+                final report = state.reconciliation.run(
+                  asOf: DateTime.now().toUtc(),
+                  countedRegisterId: registerId,
+                  countedMinor: counted,
+                );
+                final check = report.checks
+                    .lastWhere((c) => c.id.startsWith('cash-count-'));
+                _showReport(
+                  context,
+                  'نتيجة الجرد الفعلي',
+                  '${check.titleAr}\n'
+                      'رصيد النظام: ${MoneyInput.format(check.ledgerMinor)}\n'
+                      'العدّ الفعلي: ${MoneyInput.format(check.sourceMinor)}\n'
+                      'الفرق: ${MoneyInput.format(check.differenceMinor)}\n\n'
+                      '${check.detailAr}\n\n'
+                      'مصالحة الدفتر الكاملة: '
+                      '${report.isAllMatched ? "كل الفحوص متوافقة" : "${report.mismatchCount} انفصام"}',
+                );
+              },
+              child: const Text('مصالحة'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final kpis = state.dashboardKpis;
@@ -405,6 +562,31 @@ class ReportsScreen extends StatelessWidget {
                   onPressed: () => _showAgedPayables(context),
                   icon: const Icon(Icons.schedule_send, size: 18),
                   label: const Text('أعمار الموردين'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text('الربحية والمصالحة (ERP 2026)',
+                style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () => _showItemProfitability(context),
+                  icon: const Icon(Icons.trending_up, size: 18),
+                  label: const Text('ربحية الأصناف'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => _showReconciliation(context),
+                  icon: const Icon(Icons.fact_check, size: 18),
+                  label: const Text('المصالحة'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => _showCashCount(context),
+                  icon: const Icon(Icons.inventory, size: 18),
+                  label: const Text('جرد فعلي'),
                 ),
               ],
             ),
