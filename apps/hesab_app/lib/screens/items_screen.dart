@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:hisab_core/hisab_core.dart';
 
 import '../app_state.dart';
+import '../widgets/app_ui.dart';
 import '../widgets/barcode_label.dart';
 
 class ItemsScreen extends StatefulWidget {
@@ -25,14 +26,20 @@ class ItemsScreen extends StatefulWidget {
 class _ItemsScreenState extends State<ItemsScreen> {
   String? _selectedId;
 
-  String _feedback = '';
+  /// شريط البحث والفلترة — طبقة عرض حصراً فوق قائمة الأصناف الحية.
+  final _searchCtrl = TextEditingController();
+  String _filter = 'all'; // all | low | weight
 
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  /// التغذية الراجعة الموحدة — SnackBar بدل نص دائم يشغل مساحة الشاشة.
   void _showFeedback(String message, {bool ok = true}) {
-    setState(() => _feedback = message);
-    if (!ok) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message), backgroundColor: Colors.red.shade700),
-      );
+    if (mounted) {
+      showSnack(context, message, ok: ok);
     }
   }
 
@@ -258,19 +265,15 @@ class _ItemsScreenState extends State<ItemsScreen> {
     );
   }
 
-  void _deactivate() {
-    final id = _selectedId;
-    if (id == null) {
-      _showFeedback('حدد صنفاً من الجدول أولاً', ok: false);
-      return;
-    }
+  /// تنفيذ الحذف المنطقي عبر الخدمة نفسها — المسار والقيدان كما هما.
+  void _performDeactivate(ItemState item) {
     final result = widget.state.runOp('items-deactivate', () {
-      final item = widget.state.inventory.deactivateItem(
-        itemId: id,
+      final updated = widget.state.inventory.deactivateItem(
+        itemId: item.id,
         by: widget.state.session.userId,
         reason: 'حذف من شاشة الأصناف',
       );
-      return 'حُذف الصنف «${item.name}» حذفاً منطقياً (يبقى بسجلاته)';
+      return 'حُذف الصنف «${updated.name}» حذفاً منطقياً (يبقى بسجلاته)';
     });
     _showFeedback(result.message, ok: result.ok);
     if (result.ok) setState(() => _selectedId = null);
@@ -650,249 +653,439 @@ class _ItemsScreenState extends State<ItemsScreen> {
   @override
   Widget build(BuildContext context) {
     final items = widget.state.items;
-    final lowCount =
-        items.where((i) => i.minQty > 0 && i.qty < i.minQty).length;
+    final lowCount = items
+        .where((i) => !i.isDeleted && i.minQty > 0 && i.qty < i.minQty)
+        .length;
+    final isWide = MediaQuery.of(context).size.width >= 700;
+    // الفلترة والبحث — عرضية حصراً فوق القائمة الحية بلا أي تعديل بيانات.
+    final query = _searchCtrl.text.trim().toLowerCase();
+    final filtered = [
+      for (final item in items)
+        if (!item.isDeleted)
+          if (query.isEmpty ||
+              item.name.toLowerCase().contains(query) ||
+              item.id.toLowerCase().contains(query) ||
+              _barcodesOf(item.id)
+                  .any((b) => b.toLowerCase().contains(query)))
+            if (_filter == 'all' ||
+                (_filter == 'low' &&
+                    item.minQty > 0 &&
+                    item.qty < item.minQty) ||
+                (_filter == 'weight' && _isWeightUnit(item.unit)))
+              item,
+    ];
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        // زر «إضافة صنف» العائم — نموذج الإضافة/التعديل في نافذة منبثقة.
+        floatingActionButton: FloatingActionButton.extended(
+          key: const ValueKey('items-add-fab'),
+          onPressed: () => _openItemDialog(),
+          icon: const Icon(Icons.add),
+          label: const Text('إضافة صنف'),
+        ),
+        body: Column(
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text('الأصناف والمخزون',
-                      style: Theme.of(context).textTheme.headlineSmall),
-                ),
-                if (lowCount > 0)
-                  Chip(
-                    avatar: const Icon(Icons.warning_amber,
-                        size: 16, color: Colors.red),
-                    label: Text('$lowCount تحت الحد',
-                        style: const TextStyle(color: Colors.red)),
-                    backgroundColor: Colors.red.shade50,
-                  ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                FilledButton.icon(
-                  onPressed: () => _openItemDialog(),
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('إضافة'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () {
-                    final item = _selectedItem(items);
-                    if (item == null) {
-                      _showFeedback('حدد صنفاً من الجدول أولاً', ok: false);
-                      return;
-                    }
-                    _openItemDialog(existing: item);
-                  },
-                  icon: const Icon(Icons.edit, size: 18),
-                  label: const Text('تعديل'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: _deactivate,
-                  icon: const Icon(Icons.delete_outline, size: 18),
-                  label: const Text('حذف'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () {
-                    final item = _selectedItem(items);
-                    if (item == null) {
-                      _showFeedback('حدد صنفاً من الجدول أولاً', ok: false);
-                      return;
-                    }
-                    _showCostCard(item);
-                  },
-                  icon: const Icon(Icons.account_balance, size: 18),
-                  label: const Text('بطاقة الكلفة'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () {
-                    final item = _selectedItem(items);
-                    if (item == null) {
-                      _showFeedback('حدد صنفاً من الجدول أولاً', ok: false);
-                      return;
-                    }
-                    _showMovements(item);
-                  },
-                  icon: const Icon(Icons.swap_vert, size: 18),
-                  label: const Text('حركة المادة'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () {
-                    final item = _selectedItem(items);
-                    if (item == null) {
-                      _showFeedback('حدد صنفاً من الجدول أولاً', ok: false);
-                      return;
-                    }
-                    _showStockTakeDialog(item);
-                  },
-                  icon: const Icon(Icons.scale, size: 18),
-                  label: const Text('موازين/جرد'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () {
-                    // تفعيل الطباعة السلسة 6.2.6: بلا تحديد سابق يُطبع
-                    // ملصق أول صنف حي بدل الردّ المسدّد — الزر يعمل دائماً.
-                    final item = _selectedItem(items) ??
-                        (items.isNotEmpty ? items.first : null);
-                    if (item == null) {
-                      _showFeedback('لا أصناف — أضف صنفاً أولاً', ok: false);
-                      return;
-                    }
-                    _showBarcodeDialog(item);
-                  },
-                  icon: const Icon(Icons.qr_code, size: 18),
-                  label: const Text('طباعة باركود'),
-                ),
-                // توحيد الميزات 6.2.0+59: التصنيفات بهامش القسم (T13)
-                // ملموسة من الشاشة نفسها — والباركود الداخلي من حقل الباركود
-                // الفارغ أعلاه عبر الخدمة المختبرة (بلا تكرار).
-                OutlinedButton.icon(
-                  onPressed: _openCategoryDialog,
-                  icon: const Icon(Icons.category, size: 18),
-                  label: const Text('تصنيف بهامش'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            if (_feedback.isNotEmpty)
-              Text(
-                _feedback,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: _feedback.startsWith('حُفظ') ||
-                          _feedback.startsWith('سُجّل') ||
-                          _feedback.startsWith('حُذف') ||
-                          _feedback.startsWith('زيادة') ||
-                          _feedback.startsWith('نقص') ||
-                          _feedback.startsWith('الجرد')
-                      ? Colors.green.shade700
-                      : Colors.red.shade700,
-                ),
-              ),
-            const SizedBox(height: 4),
-            if (items.isEmpty)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
+            // شريط الأدوات العلوي: البحث + رقائق الفلترة + عدّاد تحت الحد
+            // بدل صف الكبسولات السبعة الذي كان يشغل نص الشاشة.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
                     children: [
-                      const Icon(Icons.inventory_2_outlined, size: 40),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'لا أصناف بعد',
-                        style: TextStyle(fontWeight: FontWeight.bold),
+                      Expanded(
+                        child: Text('الأصناف والمخزون',
+                            style:
+                                Theme.of(context).textTheme.headlineSmall),
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'اضغط «إضافة» لتعريف أول صنف بأسعاره الثلاثة وحد الأدنى.',
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
+                      if (lowCount > 0)
+                        Chip(
+                          avatar: const Icon(Icons.warning_amber,
+                              size: 16, color: Colors.red),
+                          label: Text('$lowCount تحت الحد',
+                              style:
+                                  const TextStyle(color: Colors.red)),
+                          backgroundColor: Colors.red.shade50,
+                        ),
                     ],
                   ),
-                ),
-              )
-            else
-              // جدول كثيف قابل للتمرير الأفقي — عشرة أعمدة كاملة.
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: DataTable(
-                  headingRowHeight: 36,
-                  dataRowMinHeight: 34,
-                  dataRowMaxHeight: 36,
-                  columnSpacing: 14,
-                  columns: const [
-                    DataColumn(label: Text('الرقم', style: _colStyle)),
-                    DataColumn(label: Text('الباركود', style: _colStyle)),
-                    DataColumn(label: Text('الاسم', style: _colStyle)),
-                    DataColumn(label: Text('الوحدة', style: _colStyle)),
-                    DataColumn(label: Text('سعر المفرد', style: _colStyle)),
-                    DataColumn(label: Text('سعر الجملة', style: _colStyle)),
-                    DataColumn(label: Text('نصف الجملة', style: _colStyle)),
-                    DataColumn(label: Text('الكلفة', style: _colStyle)),
-                    DataColumn(label: Text('الكمية', style: _colStyle)),
-                    DataColumn(label: Text('الحد الأدنى', style: _colStyle)),
-                  ],
-                  rows: [
-                    for (final item in items)
-                      DataRow(
-                        selected: _selectedId == item.id,
-                        onSelectChanged: (_) =>
-                            setState(() => _selectedId = item.id),
-                        cells: [
-                          DataCell(Text(item.id, style: _cellStyle)),
-                          DataCell(Text(
-                            _barcodesOf(item.id).join(' , '),
-                            style: _cellStyle,
-                          )),
-                          DataCell(Text(item.name, style: _cellStyle)),
-                          DataCell(Text(item.unit, style: _cellStyle)),
-                          DataCell(Text(
-                            item.retailPriceMinor > 0
-                                ? MoneyInput.format(item.retailPriceMinor)
-                                : '—',
-                            style: _cellStyle,
-                          )),
-                          DataCell(Text(
-                            item.wholesalePriceMinor > 0
-                                ? MoneyInput.format(item.wholesalePriceMinor)
-                                : '—',
-                            style: _cellStyle,
-                          )),
-                          DataCell(Text(
-                            item.halfWholesalePriceMinor > 0
-                                ? MoneyInput.format(item.halfWholesalePriceMinor)
-                                : '—',
-                            style: _cellStyle,
-                          )),
-                          DataCell(Text(
-                            MoneyInput.format(item.costMinor),
-                            style: _cellStyle,
-                          )),
-                          DataCell(Text(
-                            item.minQty > 0 && item.qty < item.minQty
-                                ? '${item.qty} !'
-                                : '${item.qty}',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: item.minQty > 0 && item.qty < item.minQty
-                                  ? Colors.red
-                                  : null,
-                            ),
-                          )),
-                          DataCell(Text(
-                            item.minQty > 0 ? '${item.minQty}' : '—',
-                            style: _cellStyle,
-                          )),
+                  const SizedBox(height: 8),
+                  TextField(
+                    key: const ValueKey('items-search'),
+                    controller: _searchCtrl,
+                    onChanged: (_) => setState(() {}),
+                    decoration: const InputDecoration(
+                      labelText: 'بحث بالاسم أو الرقم أو الباركود',
+                      border: OutlineInputBorder(),
+                      prefixIcon: Icon(Icons.search),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      _filterChip('الكل', 'all'),
+                      const SizedBox(width: 6),
+                      _filterChip('تحت حد الطلب', 'low'),
+                      const SizedBox(width: 6),
+                      _filterChip('وحدات الوزن', 'weight'),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 6),
+            Expanded(
+              child: filtered.isEmpty
+                  ? SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        children: [
+                          const Icon(Icons.inventory_2_outlined, size: 40),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'لا أصناف مطابقة',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'استخدم زر «إضافة صنف» العائم لتعريف أول صنف '
+                            'بأسعاره الثلاثة وحد الأدنى، أو عدّل البحث والفلترة.',
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
                         ],
                       ),
-                  ],
-                ),
-              ),
+                    )
+                  : isWide
+                      // العريض: جدول كثيف قابل للتمرير الأفقي — عشرة أعمدة.
+                      ? SingleChildScrollView(
+                          padding: const EdgeInsets.all(12),
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: DataTable(
+                              headingRowHeight: 36,
+                              dataRowMinHeight: 34,
+                              dataRowMaxHeight: 36,
+                              columnSpacing: 14,
+                              columns: const [
+                                DataColumn(
+                                    label: Text('الرقم', style: _colStyle)),
+                                DataColumn(
+                                    label: Text('الباركود', style: _colStyle)),
+                                DataColumn(
+                                    label: Text('الاسم', style: _colStyle)),
+                                DataColumn(
+                                    label: Text('الوحدة', style: _colStyle)),
+                                DataColumn(
+                                    label:
+                                        Text('سعر المفرد', style: _colStyle)),
+                                DataColumn(
+                                    label:
+                                        Text('سعر الجملة', style: _colStyle)),
+                                DataColumn(
+                                    label:
+                                        Text('نصف الجملة', style: _colStyle)),
+                                DataColumn(
+                                    label: Text('الكلفة', style: _colStyle)),
+                                DataColumn(
+                                    label: Text('الكمية', style: _colStyle)),
+                                DataColumn(
+                                    label:
+                                        Text('الحد الأدنى', style: _colStyle)),
+                              ],
+                              rows: [
+                                for (final item in filtered)
+                                  DataRow(
+                                    selected: _selectedId == item.id,
+                                    onSelectChanged: (_) {
+                                      setState(() => _selectedId = item.id);
+                                      _openItemDetailsSheet(item);
+                                    },
+                                    cells: [
+                                      DataCell(
+                                          Text(item.id, style: _cellStyle)),
+                                      DataCell(Text(
+                                        _barcodesOf(item.id).join(' , '),
+                                        style: _cellStyle,
+                                      )),
+                                      DataCell(Text(item.name,
+                                          style: _cellStyle)),
+                                      DataCell(Text(item.unit,
+                                          style: _cellStyle)),
+                                      DataCell(Text(
+                                        item.retailPriceMinor > 0
+                                            ? MoneyInput.format(
+                                                item.retailPriceMinor)
+                                            : '—',
+                                        style: _cellStyle,
+                                      )),
+                                      DataCell(Text(
+                                        item.wholesalePriceMinor > 0
+                                            ? MoneyInput.format(
+                                                item.wholesalePriceMinor)
+                                            : '—',
+                                        style: _cellStyle,
+                                      )),
+                                      DataCell(Text(
+                                        item.halfWholesalePriceMinor > 0
+                                            ? MoneyInput.format(
+                                                item.halfWholesalePriceMinor)
+                                            : '—',
+                                        style: _cellStyle,
+                                      )),
+                                      DataCell(Text(
+                                        MoneyInput.format(item.costMinor),
+                                        style: _cellStyle,
+                                      )),
+                                      DataCell(Text(
+                                        item.minQty > 0 &&
+                                                item.qty < item.minQty
+                                            ? '${item.qty} !'
+                                            : '${item.qty}',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold,
+                                          color: item.minQty > 0 &&
+                                                  item.qty < item.minQty
+                                              ? Colors.red
+                                              : null,
+                                        ),
+                                      )),
+                                      DataCell(Text(
+                                        item.minQty > 0
+                                            ? '${item.minQty}'
+                                            : '—',
+                                        style: _cellStyle,
+                                      )),
+                                    ],
+                                  ),
+                              ],
+                            ),
+                          ),
+                        )
+                      // الهاتف: بطاقات أصناف مضغوطة — لا تمرير أفقي إطلاقاً.
+                      : ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(12, 4, 12, 84),
+                          itemCount: filtered.length,
+                          itemBuilder: (context, index) {
+                            final item = filtered[index];
+                            final low =
+                                item.minQty > 0 && item.qty < item.minQty;
+                            final barcodes = _barcodesOf(item.id);
+                            return Card(
+                              margin:
+                                  const EdgeInsets.symmetric(vertical: 4),
+                              child: InkWell(
+                                key: ValueKey('item-card-${item.id}'),
+                                borderRadius: BorderRadius.circular(12),
+                                onTap: () {
+                                  setState(() => _selectedId = item.id);
+                                  _openItemDetailsSheet(item);
+                                },
+                                child: Padding(
+                                  padding: const EdgeInsets.all(10),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              '${item.name} (${item.id})',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 14,
+                                              ),
+                                            ),
+                                          ),
+                                          Chip(
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            label: Text(
+                                              '${item.qty} ${item.unit}',
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                color:
+                                                    low ? Colors.red : null,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                            backgroundColor: low
+                                                ? Colors.red.shade50
+                                                : Colors.green.shade50,
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        'مفرد: ${item.retailPriceMinor > 0 ? MoneyInput.format(item.retailPriceMinor) : "—"}'
+                                        ' • جملة: ${item.wholesalePriceMinor > 0 ? MoneyInput.format(item.wholesalePriceMinor) : "—"}'
+                                        ' • كلفة: ${MoneyInput.format(item.costMinor)}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style:
+                                            const TextStyle(fontSize: 11),
+                                      ),
+                                      Text(
+                                        barcodes.isEmpty
+                                            ? 'لا باركود مسجل'
+                                            : 'باركود: ${barcodes.join(" • ")}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          color: Theme.of(context)
+                                              .textTheme
+                                              .bodySmall
+                                              ?.color,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+            ),
           ],
         ),
       ),
     );
   }
 
-  ItemState? _selectedItem(List<ItemState> items) {
-    final id = _selectedId;
-    if (id == null) return null;
-    for (final i in items) {
-      if (i.id == id) return i;
-    }
-    return null;
+  static bool _isWeightUnit(String unit) =>
+      unit == 'كيلوغرام' || unit == 'غرام' || unit == 'كيلو';
+
+  /// رقاقة الفلترة — الكل / تحت حد الطلب / وحدات الوزن.
+  Widget _filterChip(String label, String value) {
+    return ChoiceChip(
+      label: Text(label, style: const TextStyle(fontSize: 12)),
+      selected: _filter == value,
+      onSelected: (_) => setState(() => _filter = value),
+    );
+  }
+
+  /// نافذة تفاصيل الصنف — ملخص البيانات والأزرار الفرعية السبعة
+  /// (تعديل، حذف منطقي بتأكيد، حركة المادة، بطاقة الكلفة، جرد، طباعة
+  /// باركود، تصنيف بهامش) كلها من نافذة واحدة بدل صف كبسولات طويل.
+  void _openItemDetailsSheet(ItemState item) {
+    final barcodes = _barcodesOf(item.id);
+    AppSheet.show<void>(
+      context,
+      title: '${item.name} (${item.id})',
+      initialHeight: 0.62,
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'الوحدة: ${item.unit} • الكمية: ${item.qty} • '
+            'الحد الأدنى: ${item.minQty > 0 ? item.minQty : "—"}\n'
+            'مفرد: ${item.retailPriceMinor > 0 ? MoneyInput.format(item.retailPriceMinor) : "—"} • '
+            'جملة: ${item.wholesalePriceMinor > 0 ? MoneyInput.format(item.wholesalePriceMinor) : "—"} • '
+            'نصف الجملة: ${item.halfWholesalePriceMinor > 0 ? MoneyInput.format(item.halfWholesalePriceMinor) : "—"} • '
+            'الكلفة: ${MoneyInput.format(item.costMinor)}',
+            style: const TextStyle(fontSize: 12, height: 1.5),
+          ),
+          Text(
+            barcodes.isEmpty
+                ? 'الباركودات: لا باركود مسجل'
+                : 'الباركودات: ${barcodes.join(" • ")}',
+            style: const TextStyle(fontSize: 12),
+          ),
+          const Divider(height: 20),
+          ListTile(
+            key: const ValueKey('item-action-edit'),
+            leading: const Icon(Icons.edit),
+            title: const Text('تعديل الصنف'),
+            onTap: () {
+              Navigator.of(ctx).pop();
+              _openItemDialog(existing: item);
+            },
+          ),
+          ListTile(
+            key: const ValueKey('item-action-delete'),
+            leading: Icon(Icons.delete_outline, color: Colors.red.shade700),
+            title: Text('حذف منطقي (إيقاف بيع)',
+                style: TextStyle(color: Colors.red.shade700)),
+            onTap: () {
+              Navigator.of(ctx).pop();
+              _confirmDeactivate(item);
+            },
+          ),
+          ListTile(
+            key: const ValueKey('item-action-movements'),
+            leading: const Icon(Icons.swap_vert),
+            title: const Text('حركة المادة'),
+            onTap: () {
+              Navigator.of(ctx).pop();
+              _showMovements(item);
+            },
+          ),
+          ListTile(
+            key: const ValueKey('item-action-cost'),
+            leading: const Icon(Icons.account_balance),
+            title: const Text('بطاقة الكلفة'),
+            onTap: () {
+              Navigator.of(ctx).pop();
+              _showCostCard(item);
+            },
+          ),
+          ListTile(
+            key: const ValueKey('item-action-count'),
+            leading: const Icon(Icons.scale),
+            title: const Text('جرد / موازين'),
+            onTap: () {
+              Navigator.of(ctx).pop();
+              _showStockTakeDialog(item);
+            },
+          ),
+          ListTile(
+            key: const ValueKey('item-action-barcode'),
+            leading: const Icon(Icons.qr_code),
+            title: const Text('طباعة باركود'),
+            onTap: () {
+              Navigator.of(ctx).pop();
+              _showBarcodeDialog(item);
+            },
+          ),
+          ListTile(
+            key: const ValueKey('item-action-category'),
+            leading: const Icon(Icons.category),
+            title: const Text('تصنيف بهامش ربح'),
+            onTap: () {
+              Navigator.of(ctx).pop();
+              _openCategoryDialog();
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// تأكيد الحذف المنطقي ثم تنفيذه — نفس الخدمة والمسار السابق حرفياً.
+  Future<void> _confirmDeactivate(ItemState item) async {
+    final ok = await AppConfirmDialog.show(
+      context,
+      title: 'حذف منطقي للصنف',
+      message:
+          'سيُوقَف بيع «${item.name} (${item.id})» من كل الشاشات مع الإبقاء '
+          'على كل قيوده وحركاته السابقة — هل تريد المتابعة؟',
+      confirmLabel: 'حذف منطقي',
+      danger: true,
+    );
+    if (!ok) return;
+    if (!mounted) return;
+    _performDeactivate(item);
   }
 
   static const _colStyle = TextStyle(fontSize: 11, fontWeight: FontWeight.bold);

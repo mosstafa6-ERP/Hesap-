@@ -122,7 +122,13 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(body: ReportsScreen(state: state)),
     ));
-    expect(find.text('الربحية والمصالحة (ERP 2026)'), findsOneWidget);
+    // القسم مطوٍّ افتراضياً (واجهة 2026) — العنوان ظاهر والأزرار
+    // تُبنى بعد التوسيع حصراً.
+    expect(find.text('الربحية والمصالحة'), findsOneWidget);
+    expect(find.text('ربحية الأصناف'), findsNothing,
+        reason: 'القسم مطوٍّ — أزراره لا تُبنى قبل التوسيع');
+    await tester.tap(find.text('الربحية والمصالحة'));
+    await tester.pumpAndSettle();
     expect(find.text('ربحية الأصناف'), findsOneWidget);
     expect(find.text('المصالحة'), findsOneWidget);
     expect(find.text('جرد فعلي'), findsOneWidget);
@@ -154,6 +160,8 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(body: ReportsScreen(state: state)),
     ));
+    await tester.tap(find.text('الربحية والمصالحة'));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('ربحية الأصناف'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('ربحية الأصناف'));
@@ -161,7 +169,7 @@ void main() {
     // البذرة تحمل أسماء عربية — السطر يعرف بالمعرّف حصراً.
     expect(find.textContaining('IT-1'), findsOneWidget);
     expect(find.textContaining('الإجمالي'), findsOneWidget);
-    expect(find.text('نسخ CSV'), findsOneWidget,
+    expect(find.text('تصدير CSV'), findsOneWidget,
         reason: 'الربحية قابلة للتصدير كما القوائم المالية');
   });
 
@@ -172,6 +180,8 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(body: ReportsScreen(state: state)),
     ));
+    await tester.tap(find.text('الربحية والمصالحة'));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('المصالحة'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('المصالحة'));
@@ -180,7 +190,7 @@ void main() {
         reason: 'البذرة السليمة: نص التوافق الكامل صريح');
     // بقية الفحوص تحت تمرير النافذة — محتواها كامل يُثبت في اختبار
     // الأسلاك على مستوى الخدمة (كل الفحوص بأسمائها).
-    expect(find.text('نسخ CSV'), findsOneWidget,
+    expect(find.text('تصدير CSV'), findsOneWidget,
         reason: 'المصالحة قابلة للتصدير CSV كما القوائم المالية');
   });
 
@@ -191,6 +201,8 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(body: ReportsScreen(state: state)),
     ));
+    await tester.tap(find.text('الربحية والمصالحة'));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('جرد فعلي'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('جرد فعلي'));

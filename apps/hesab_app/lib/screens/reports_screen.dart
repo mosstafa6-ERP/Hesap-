@@ -8,48 +8,68 @@ import 'package:flutter/services.dart';
 import 'package:hisab_core/hisab_core.dart';
 
 import '../app_state.dart';
+import '../widgets/app_ui.dart';
 
 class ReportsScreen extends StatelessWidget {
   final AppState state;
 
   const ReportsScreen({super.key, required this.state});
 
-  // ── نافذة عرض نص تقرير ──
+  // ── نافذة عرض تقرير — Sheet واسعة بجدول نصي قابل للتمرير وتصدير CSV
+  // ومشاركة نصية — تسميات تجارية واضحة بلا ملاحظات مطوّرين.
 
   void _showReport(BuildContext context, String title, String body,
       {String? csv}) {
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          title: Text(title, style: const TextStyle(fontSize: 16)),
-          content: SizedBox(
-            width: double.maxFinite,
-            child: SingleChildScrollView(
-              child: Text(body,
-                  style:
-                      const TextStyle(fontSize: 12, fontFamily: 'monospace')),
+    AppSheet.show<void>(
+      context,
+      title: title,
+      initialHeight: 0.8,
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: Theme.of(ctx).colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: SelectableText(
+              body,
+              style:
+                  const TextStyle(fontSize: 12, fontFamily: 'monospace'),
             ),
           ),
-          actions: [
-            if (csv != null)
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              if (csv != null)
+                TextButton.icon(
+                  key: const ValueKey('report-export-csv'),
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: csv));
+                    showSnack(ctx, 'نُسخ CSV إلى الحافظة — جاهز للتصدير');
+                  },
+                  icon: const Icon(Icons.file_download_outlined, size: 16),
+                  label: const Text('تصدير CSV'),
+                ),
               TextButton.icon(
+                key: const ValueKey('report-share'),
                 onPressed: () {
-                  Clipboard.setData(ClipboardData(text: csv));
-                  ScaffoldMessenger.of(ctx).showSnackBar(
-                    const SnackBar(content: Text('نُسخ CSV إلى الحافظة')),
-                  );
+                  Clipboard.setData(ClipboardData(text: body));
+                  showSnack(ctx, 'نُسخ نص التقرير إلى الحافظة — جاهز للمشاركة');
                 },
-                icon: const Icon(Icons.copy, size: 16),
-                label: const Text('نسخ CSV'),
+                icon: const Icon(Icons.share, size: 16),
+                label: const Text('مشاركة'),
               ),
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('إغلاق'),
-            ),
-          ],
-        ),
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('إغلاق'),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -536,12 +556,12 @@ class ReportsScreen extends StatelessWidget {
               const Color(0xFFEA580C),
             ),
             const SizedBox(height: 12),
-            Text('القوائم المالية (ERP 2026)',
-                style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
+            // الأقسام قابلة للتوسيع — بطاقات مطوية افتراضياً فلا كل
+            // الأزرار دفعة واحدة، والضغط يفتح قسمه حصراً. تسميات تجارية
+            // واضحة بلا ملاحظات مطوّرين.
+            _ReportSection(
+              title: 'القوائم المالية',
+              icon: Icons.account_book_outlined,
               children: [
                 OutlinedButton.icon(
                   onPressed: () => _showIncomeStatement(context),
@@ -565,13 +585,10 @@ class ReportsScreen extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            Text('الربحية والمصالحة (ERP 2026)',
-                style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
+            const SizedBox(height: 10),
+            _ReportSection(
+              title: 'الربحية والمصالحة',
+              icon: Icons.trending_up,
               children: [
                 OutlinedButton.icon(
                   onPressed: () => _showItemProfitability(context),
@@ -590,13 +607,10 @@ class ReportsScreen extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            Text('التقارير المتقدمة (T18)',
-                style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
+            const SizedBox(height: 10),
+            _ReportSection(
+              title: 'الضريبة والمراجعة',
+              icon: Icons.balance,
               children: [
                 OutlinedButton.icon(
                   onPressed: () => _showTrialBalance(context),
@@ -657,6 +671,53 @@ class ReportsScreen extends StatelessWidget {
               color: color,
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// قسم تقارير قابل للتوسيع — بطاقة مطوية بعنوان تجاري وأيقونة، والضغط
+/// يفتح أزرار تقاريره فلا كل الأزرار معروضة دفعة واحدة على الشاشة.
+class _ReportSection extends StatelessWidget {
+  final String title;
+  final IconData icon;
+  final List<Widget> children;
+
+  const _ReportSection({
+    required this.title,
+    required this.icon,
+    required this.children,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          tilePadding: const EdgeInsets.symmetric(horizontal: 14),
+          childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+          leading: Icon(icon, color: const Color(0xFF059669)),
+          title: Text(
+            title,
+            style: const TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 14,
+            ),
+          ),
+          children: [
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: children,
+              ),
+            ),
+          ],
         ),
       ),
     );

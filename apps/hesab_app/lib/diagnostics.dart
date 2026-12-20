@@ -41,6 +41,17 @@ bool get _isTestEnvironment => Platform.environment.containsKey('FLUTTER_TEST');
 /// آخر خطأ واجهة التُقط عبر `FlutterError.onError` — يظهر في [DiagnosticBar].
 final ValueNotifier<Object?> kLastUiError = ValueNotifier<Object?>(null);
 
+/// هل شريط التشخيص ظاهر؟ — مخفي افتراضياً على كل الشاشات العادية بعد
+/// استقرار الإقلاع: بياناته محفوظة كاملة لكنه لا يشغل مساحة دائمة أعلى
+/// كل شاشة. يُعرض عند الضغط المطول على عنوان الـ AppBar، أو من
+/// الإعدادات ← تشخيص متقدم (تفعيل/تعطيل) للجلسة كلها.
+final ValueNotifier<bool> kDiagnosticsVisible = ValueNotifier<bool>(false);
+
+/// إظهار/إخفاء شريط التشخيص — نقطة التحكم الواحدة (ضغط مطول على العنوان
+/// أو مفتاح الإعدادات) فلا تنفصام حالة العرض بين الهيكل والشاشات.
+void toggleDiagnosticsBar() => kDiagnosticsVisible.value =
+    !kDiagnosticsVisible.value;
+
 /// المعالج المُركَّب حالياً — لمنع تكديس طبقات فوق بعضها عند تعدد مسارات
 /// الإقلاع (main الجذري + main التطبيق + إعادة تركيب الهيكل في الاختبارات):
 /// إذا كان `FlutterError.onError` هو معالجنا نفسه فالتركيب قد تم ولا يُعاد.
@@ -146,7 +157,10 @@ class DiagnosticErrorPanel extends StatelessWidget {
 
 /// شريط التشخيص المضغوط — يُبنى من [AppState] الحية لا من نسخ مجمدة.
 ///
-/// صف واحد ملفوف يقبل الانكسار لأكثر من سطر على أضيق الشاشات (Wrap لا Row)،
+/// مخفي افتراضياً ([kDiagnosticsVisible] = false): لا يشغل مساحة دائمة
+/// أعلى كل شاشة بعد استقرار الإقلاع — بياناته محفوظة كاملة ويظهر فوراً
+/// عند الضغط المطول على عنوان AppBar أو من مفتاح الإعدادات. وصف واحد
+/// ملفوف يقبل الانكسار لأكثر من سطر على أضيق الشاشات (Wrap لا Row)،
 /// والنقر عليه يبدّل بين المختصر والتفصيل (بما فيه آخر خطأ واجهة).
 class DiagnosticBar extends StatefulWidget {
   final AppState state;
@@ -181,6 +195,18 @@ class _DiagnosticBarState extends State<DiagnosticBar> {
 
   @override
   Widget build(BuildContext context) {
+    // المخفي افتراضياً: صفّر كامل المساحة — البيانات باقية والمفتاح
+    // (الضغط المطول على العنوان / مفتاح الإعدادات) يعيده في أي لحظة.
+    return ValueListenableBuilder<bool>(
+      valueListenable: kDiagnosticsVisible,
+      builder: (context, visible, _) {
+        if (!visible) return const SizedBox.shrink();
+        return _buildBar(context);
+      },
+    );
+  }
+
+  Widget _buildBar(BuildContext context) {
     final (registersCount, itemsCount, invoicesCount) = _counts;
     final bootError = widget.state.bootError;
     return Material(

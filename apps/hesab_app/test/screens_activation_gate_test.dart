@@ -1,4 +1,4 @@
-/// بوابة تفعيل الشاشات والأوامر — ERP 2026 (6.2.6+65):
+/// بوابة تفعيل الشاشات والأوامر — ERP 2026 (6.2.7+66):
 ///
 /// 1) تنظيم الشاشات: بطاقات اللوحة بأربع مجموعات عملية بترتيب دورة
 ///    العمل (التشغيل ← الجهات ← المال ← الإدارة) — التغطية كاملة للـ
@@ -308,12 +308,14 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(body: ItemsScreen(state: state)),
     ));
-    // زر الطباعة لأول صنف (IT-1) — قد يظهر أكثر من زر للصفوف.
-    final printBtn = find.text('طباعة باركود');
-    expect(printBtn, findsWidgets);
-    await tester.ensureVisible(printBtn.first);
+    // واجهة 2026: فتح تفاصيل الصنف أولاً — أزراره الفرعية في Sheet حصراً.
+    expect(find.text('طباعة باركود'), findsNothing,
+        reason: 'لا صف كبسولات — الأزرار داخل نافذة التفاصيل');
+    await tester.tap(find.byKey(const ValueKey('item-card-IT-1')));
     await tester.pumpAndSettle();
-    await tester.tap(printBtn.first);
+    final printBtn = find.text('طباعة باركود');
+    expect(printBtn, findsOneWidget);
+    await tester.tap(printBtn);
     await tester.pumpAndSettle();
     // الملصق الحقيقي ظهر: أشرطة + النص المقروء + زر نسخ.
     expect(find.textContaining('باركودات الصنف'), findsOneWidget);
@@ -334,21 +336,21 @@ void main() {
 
   // ── 5) اتساق الإصدار ──
 
-  test('اتساق الإصدار: 6.2.6+65 في pubspecين وversion.dart والإطار ASCII',
+  test('اتساق الإصدار: 6.2.7+66 في pubspecين وversion.dart والإطار ASCII',
       () {
-    expect(kAppVersion, '6.2.6');
-    expect(kAppBuild, 65);
+    expect(kAppVersion, '6.2.7');
+    expect(kAppBuild, 66);
     // pubspec التطبيق (من الجذر أو من التطبيق حسب مكان التشغيل).
     final appPubspec = File('apps/hesab_app/pubspec.yaml').existsSync()
         ? File('apps/hesab_app/pubspec.yaml').readAsStringSync()
         : File('pubspec.yaml').readAsStringSync();
-    expect(appPubspec, contains('version: 6.2.6+65'));
+    expect(appPubspec, contains('version: 6.2.7+66'));
     // pubspec الجذر عند التشغيل من الجذر.
     final rootPubspec = File('pubspec.yaml');
     if (rootPubspec.existsSync()) {
-      expect(rootPubspec.readAsStringSync(), contains('version: 6.2.6+65'));
+      expect(rootPubspec.readAsStringSync(), contains('version: 6.2.7+66'));
     }
     // الإطار الأول ASCII يحمل رقم البناء الحقيقي.
-    expect(kAsciiBootTitle, 'HESAB+ BUILD 65');
+    expect(kAsciiBootTitle, 'HESAB+ BUILD 66');
   });
 }

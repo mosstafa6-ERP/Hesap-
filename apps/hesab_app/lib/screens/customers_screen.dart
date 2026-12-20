@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:hisab_core/hisab_core.dart';
 
 import '../app_state.dart';
+import '../widgets/app_ui.dart';
 
 /// أسماء عربية لشرائح أعمار الذمم.
 const Map<AgingBucket, String> kAgingBucketAr = {
@@ -29,14 +30,18 @@ class CustomersScreen extends StatefulWidget {
 }
 
 class _CustomersScreenState extends State<CustomersScreen> {
-  String _feedback = '';
+  /// شريط بحث العملاء — طبقة عرض حصراً فوق القائمة الحية.
+  final _searchCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
 
   void _showFeedback(String message, {bool ok = true}) {
-    setState(() => _feedback = message);
-    if (!ok) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message), backgroundColor: Colors.red.shade700),
-      );
+    if (mounted) {
+      showSnack(context, message, ok: ok);
     }
   }
 
@@ -653,23 +658,216 @@ class _CustomersScreenState extends State<CustomersScreen> {
   // ── نافذة عرض النصوص ──
 
   void _showRowsDialog(String title, String body) {
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          title: Text(title, style: const TextStyle(fontSize: 16)),
-          content: SizedBox(
-            width: double.maxFinite,
-            child: SingleChildScrollView(
-              child: Text(body,
-                  style: const TextStyle(fontSize: 12, fontFamily: 'monospace')),
+    AppSheet.show<void>(
+      context,
+      title: title,
+      initialHeight: 0.8,
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: Theme.of(ctx).colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: SelectableText(
+              body,
+              style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
             ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('إغلاق'),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              OutlinedButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('إغلاق'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ── الواجهة ──
+
+  @override
+  Widget build(BuildContext context) {
+    final customers = widget.state.customers;
+    final query = _searchCtrl.text.trim().toLowerCase();
+    final filtered = [
+      for (final c in customers)
+        if (!c.isDeleted)
+          if (query.isEmpty ||
+              c.name.toLowerCase().contains(query) ||
+              c.id.toLowerCase().contains(query) ||
+              (c.phone ?? '').toLowerCase().contains(query))
+            c,
+    ];
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        // زر «إضافة عميل» العائم — نموذج الإضافة في نافذة منبثقة.
+        floatingActionButton: FloatingActionButton.extended(
+          key: const ValueKey('customers-add-fab'),
+          onPressed: _openAddDialog,
+          icon: const Icon(Icons.person_add),
+          label: const Text('إضافة عميل'),
+        ),
+        body: Column(
+          children: [
+            // شريط أعلى الشاشة: العنوان + قائمة «أدوات العملاء»
+            // (أعمار الذمم، قاعدة الولاء، العروض الموسمية) بدل صف أزرار
+            // دائم، وشريط بحث برصيد كل عميل في البطاقات.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text('العملاء',
+                            style: Theme.of(context).textTheme.headlineSmall),
+                      ),
+                      PopupMenuButton<String>(
+                        key: const ValueKey('customers-tools'),
+                        tooltip: 'أدوات العملاء',
+                        icon: const Icon(Icons.more_vert),
+                        onSelected: (v) {
+                          switch (v) {
+                            case 'aging':
+                              _showAging();
+                            case 'loyalty-rule':
+                              _openLoyaltyRuleDialog();
+                            case 'seasonal':
+                              _openSeasonalOfferDialog();
+                          }
+                        },
+                        itemBuilder: (ctx) => const [
+                          PopupMenuItem(
+                            value: 'aging',
+                            child: ListTile(
+                              dense: true,
+                              leading: Icon(Icons.schedule),
+                              title: Text('أعمار الذمم'),
+                            ),
+                          ),
+                          PopupMenuItem(
+                            value: 'loyalty-rule',
+                            child: ListTile(
+                              dense: true,
+                              leading: Icon(Icons.stars),
+                              title: Text('قاعدة الولاء'),
+                            ),
+                          ),
+                          PopupMenuItem(
+                            value: 'seasonal',
+                            child: ListTile(
+                              dense: true,
+                              leading: Icon(Icons.card_giftcard),
+                              title: Text('عرض موسمي'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    key: const ValueKey('customers-search'),
+                    controller: _searchCtrl,
+                    onChanged: (_) => setState(() {}),
+                    decoration: const InputDecoration(
+                      labelText: 'بحث بالاسم أو الهاتف أو الرقم',
+                      border: OutlineInputBorder(),
+                      prefixIcon: Icon(Icons.search),
+                      isDense: true,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 6),
+            Expanded(
+              child: filtered.isEmpty
+                  ? SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        children: [
+                          const Icon(Icons.groups_outlined, size: 40),
+                          const SizedBox(height: 8),
+                          const Text('لا عملاء مسجلين بعد',
+                              style: TextStyle(fontWeight: FontWeight.bold)),
+                          const SizedBox(height: 4),
+                          Text(
+                            'أضف عملاءك لتشتري آجلاً وتُطابق كشوفهم وأعمار '
+                            'ديونهم وتجمع نقاط ولائهم.',
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 84),
+                      itemCount: filtered.length,
+                      itemBuilder: (context, index) {
+                        final c = filtered[index];
+                        final outstanding =
+                            widget.state.customersService.outstandingOf(c.id);
+                        return Card(
+                          margin: const EdgeInsets.symmetric(vertical: 4),
+                          child: InkWell(
+                            key: ValueKey('customer-card-${c.id}'),
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () => _openCustomerProfile(c),
+                            child: ListTile(
+                              leading: const Icon(Icons.person_outline),
+                              title: Text('${c.name} (${c.id})',
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 14)),
+                              subtitle: Text(
+                                'هاتف: ${c.phone ?? "—"} • حد الائتمان: '
+                                '${MoneyInput.format(c.creditLimitMinor)} ${c.currency}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                              trailing: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Text('الرصيد',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall),
+                                    Text(
+                                      '${MoneyInput.format(outstanding)} ${c.currency}',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: outstanding > 0
+                                            ? Colors.red.shade700
+                                            : Colors.green.shade700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
             ),
           ],
         ),
@@ -677,111 +875,63 @@ class _CustomersScreenState extends State<CustomersScreen> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final customers = widget.state.customers;
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('العملاء', style: Theme.of(context).textTheme.headlineSmall),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                FilledButton.icon(
-                  onPressed: _openAddDialog,
-                  icon: const Icon(Icons.person_add, size: 18),
-                  label: const Text('إضافة عميل'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: _showAging,
-                  icon: const Icon(Icons.schedule, size: 18),
-                  label: const Text('أعمار الذمم'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: _openLoyaltyRuleDialog,
-                  icon: const Icon(Icons.stars, size: 18),
-                  label: const Text('قاعدة الولاء'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: _openSeasonalOfferDialog,
-                  icon: const Icon(Icons.card_giftcard, size: 18),
-                  label: const Text('عرض موسمي'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            if (_feedback.isNotEmpty) Text(_feedback, style: const TextStyle(fontSize: 12)),
-            if (customers.isEmpty)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    children: [
-                      const Icon(Icons.groups_outlined, size: 40),
-                      const SizedBox(height: 8),
-                      const Text('لا عملاء مسجلين بعد',
-                          style: TextStyle(fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 4),
-                      Text(
-                        'أضف عملاءك لتشتري آجلاً وتُطابق كشوفهم وأعمار ديونهم '
-                        'وتجمع نقاط ولائهم.',
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
-              )
-            else
-              ...customers.map(
-                (c) => Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('${c.name} (${c.id})',
-                            style: const TextStyle(fontWeight: FontWeight.bold)),
-                        Text(
-                          'هاتف: ${c.phone ?? "—"} • حد الائتمان: '
-                          '${MoneyInput.format(c.creditLimitMinor)} ${c.currency}',
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                        const SizedBox(height: 6),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            OutlinedButton(
-                              onPressed: () => _showStatement(c),
-                              child: const Text('كشف حساب',
-                                  style: TextStyle(fontSize: 12)),
-                            ),
-                            OutlinedButton(
-                              onPressed: () => _openCreditNoteDialog(c),
-                              child: const Text('إشعار دائن',
-                                  style: TextStyle(fontSize: 12)),
-                            ),
-                            OutlinedButton(
-                              onPressed: () => _openLoyaltyDialog(c),
-                              child: const Text('الولاء',
-                                  style: TextStyle(fontSize: 12)),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
+  /// ملف العميل — نافذة قابلة للتمرير ببيانات العميل وأزراره
+  /// (كشف حساب، إشعار دائن، الولاء، تطبيق عرض موسمي).
+  void _openCustomerProfile(Customer c) {
+    final outstanding = widget.state.customersService.outstandingOf(c.id);
+    AppSheet.show<void>(
+      context,
+      title: 'ملف العميل — ${c.name}',
+      initialHeight: 0.62,
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'الرقم: ${c.id} • الهاتف: ${c.phone ?? "—"}\n'
+            'حد الائتمان: ${MoneyInput.format(c.creditLimitMinor)} ${c.currency} • '
+            'الرصيد المستحق: ${MoneyInput.format(outstanding)} ${c.currency}',
+            style: const TextStyle(fontSize: 12, height: 1.6),
+          ),
+          const Divider(height: 20),
+          ListTile(
+            key: const ValueKey('customer-action-statement'),
+            leading: const Icon(Icons.receipt_long),
+            title: const Text('كشف الحساب'),
+            subtitle: const Text('قابل للتمرير والتصدير'),
+            onTap: () {
+              Navigator.of(ctx).pop();
+              _showStatement(c);
+            },
+          ),
+          ListTile(
+            key: const ValueKey('customer-action-credit-note'),
+            leading: const Icon(Icons.note_add),
+            title: const Text('إشعار دائن'),
+            onTap: () {
+              Navigator.of(ctx).pop();
+              _openCreditNoteDialog(c);
+            },
+          ),
+          ListTile(
+            key: const ValueKey('customer-action-loyalty'),
+            leading: const Icon(Icons.stars),
+            title: const Text('الولاء والنقاط'),
+            onTap: () {
+              Navigator.of(ctx).pop();
+              _openLoyaltyDialog(c);
+            },
+          ),
+          ListTile(
+            key: const ValueKey('customer-action-offer'),
+            leading: const Icon(Icons.card_giftcard),
+            title: const Text('تطبيق عرض موسمي'),
+            onTap: () {
+              Navigator.of(ctx).pop();
+              _openApplyOfferDialog(c);
+            },
+          ),
+        ],
       ),
     );
   }

@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:hisab_core/hisab_core.dart';
 
 import '../app_state.dart';
+import '../widgets/app_ui.dart';
 
 /// نافذة تحصيل فاتورة آجلة — اختيار صندوق التحصيل وتنفيذ السداد.
 ///
@@ -21,63 +22,55 @@ import '../app_state.dart';
 /// من طبقة الخدمة داخل runOp (لا شاشة حمراء ولا تعديل ناقص).
 void _showSettleDialog(BuildContext context, AppState state, SalesInvoiceState inv) {
   final registers = state.registers;
-  showDialog<void>(
-    context: context,
-    builder: (ctx) => Directionality(
-      textDirection: TextDirection.rtl,
-      child: AlertDialog(
-        title: Text('تحصيل الفاتورة الآجلة ${inv.id}'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('المتبقي: ${MoneyInput.format(inv.remainingMinor)} ${inv.currencyCode}'),
-            Text('العميل: ${inv.customerId ?? "—"}'),
-            const SizedBox(height: 8),
-            if (registers.isEmpty)
-              const Text('لا صناديق نشطة — أنشئ صندوقاً أولاً.',
-                  style: TextStyle(color: Colors.red))
-            else
-              ...registers.map(
-                (r) => ListTile(
-                  dense: true,
-                  leading: Icon(
-                    r.currencyCode == 'USD' ? Icons.attach_money : Icons.payments,
-                    color: Colors.blue.shade700,
-                  ),
-                  title: Text('${r.name} (${r.currencyCode})'),
-                  subtitle: Text('الرصيد: ${MoneyInput.format(r.balanceMinor)}'),
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    final result = state.runOp('settle-credit-invoice', () {
-                      final paid = state.sales.paySalesInvoice(
-                        session: state.session,
-                        invoiceId: inv.id,
-                        registerId: r.id,
-                        at: DateTime.now().toUtc(),
-                      );
-                      return 'حُصّلت ${paid.id} كاملة — رصيد '
-                          '${r.name}: ${MoneyInput.format(state.db.cashRegisters[r.id]!.balanceMinor)}';
-                    });
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(result.message),
-                        backgroundColor:
-                            result.ok ? Colors.green.shade700 : Colors.red.shade700,
-                      ),
-                    );
-                  },
-                ),
+  AppSheet.show<void>(
+    context,
+    title: 'تحصيل الفاتورة الآجلة ${inv.id}',
+    initialHeight: 0.5,
+    builder: (ctx) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('المتبقي: ${MoneyInput.format(inv.remainingMinor)} ${inv.currencyCode}'),
+        Text('العميل: ${inv.customerId ?? "—"}'),
+        const SizedBox(height: 8),
+        if (registers.isEmpty)
+          const Text('لا صناديق نشطة — أنشئ صندوقاً أولاً.',
+              style: TextStyle(color: Colors.red))
+        else
+          ...registers.map(
+            (r) => ListTile(
+              dense: true,
+              leading: Icon(
+                r.currencyCode == 'USD' ? Icons.attach_money : Icons.payments,
+                color: Colors.blue.shade700,
               ),
-          ],
-        ),
-        actions: [
-          TextButton(
+              title: Text('${r.name} (${r.currencyCode})'),
+              subtitle: Text('الرصيد: ${MoneyInput.format(r.balanceMinor)}'),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                final result = state.runOp('settle-credit-invoice', () {
+                  final paid = state.sales.paySalesInvoice(
+                    session: state.session,
+                    invoiceId: inv.id,
+                    registerId: r.id,
+                    at: DateTime.now().toUtc(),
+                  );
+                  return 'حُصّلت ${paid.id} كاملة — رصيد '
+                      '${r.name}: ${MoneyInput.format(state.db.cashRegisters[r.id]!.balanceMinor)}';
+                });
+                showSnack(context, result.message, ok: result.ok);
+              },
+            ),
+          ),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton(
             onPressed: () => Navigator.of(ctx).pop(),
             child: const Text('إلغاء'),
           ),
-        ],
-      ),
+        ),
+      ],
     ),
   );
 }
@@ -104,12 +97,12 @@ void _showInvoiceComposer(BuildContext context, AppState state) {
   final qtyCtrl = TextEditingController(text: '1');
   final priceCtrl = TextEditingController();
 
-  showDialog<void>(
-    context: context,
-    builder: (ctx) => Directionality(
-      textDirection: TextDirection.rtl,
-      child: StatefulBuilder(
-        builder: (ctx, setDialogState) {
+  AppSheet.show<void>(
+    context,
+    title: 'إضافة فاتورة جديدة',
+    initialHeight: 0.8,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setDialogState) {
           // العملة تعاقد النقدية/العميل حصراً — لا خلط عملات أبداً.
           // (بحث يدوي بلا إضافات خارجية — firstOrNull ليس في النواة)
           final selectedRegister = registerId == null
@@ -193,15 +186,10 @@ void _showInvoiceComposer(BuildContext context, AppState state) {
             );
           }
 
-          return AlertDialog(
-            title: const Text('إضافة فاتورة جديدة'),
-            content: SizedBox(
-              width: 340,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
                     // نوع الفاتورة — ChoiceChips بدل SegmentedButton
                     // لتوافق كل إصدارات Flutter على الجهاز.
                     Row(
@@ -356,135 +344,243 @@ void _showInvoiceComposer(BuildContext context, AppState state) {
                         'الفاتورة الآجلة تتطلب اختيار العميل أولاً',
                         style: TextStyle(color: Colors.red, fontSize: 12),
                       ),
-                  ],
-                ),
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('إلغاء'),
-              ),
-              FilledButton.icon(
-                key: const ValueKey('create-invoice'),
-                onPressed: () {
-                  if (lines.isEmpty) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('أضف سطراً واحداً على الأقل'),
-                        backgroundColor: Colors.red,
-                      ),
-                    );
-                    return;
-                  }
-                  if (isCredit && customerId == null) return;
-                  if (!isCredit && registerId == null) return;
-                  create();
-                },
-                icon: const Icon(Icons.receipt_long, size: 18),
-                label: const Text('إنشاء الفاتورة'),
-              ),
+                    const SizedBox(height: 10),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        TextButton(
+                          onPressed: () => Navigator.of(ctx).pop(),
+                          child: const Text('إلغاء'),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton.icon(
+                          key: const ValueKey('create-invoice'),
+                          onPressed: () {
+                            if (lines.isEmpty) {
+                              showSnack(context, 'أضف سطراً واحداً على الأقل', ok: false);
+                              return;
+                            }
+                            if (isCredit && customerId == null) return;
+                            if (!isCredit && registerId == null) return;
+                            create();
+                          },
+                          icon: const Icon(Icons.receipt_long, size: 18),
+                          label: const Text('إنشاء الفاتورة'),
+                        ),
+                      ],
+                    ),
             ],
           );
         },
       ),
-    ),
   );
 }
 
-class InvoicesScreen extends StatelessWidget {
+class InvoicesScreen extends StatefulWidget {
   final AppState state;
 
   const InvoicesScreen({super.key, required this.state});
 
   @override
+  State<InvoicesScreen> createState() => _InvoicesScreenState();
+}
+
+class _InvoicesScreenState extends State<InvoicesScreen> {
+  /// فلترة القائمة — الكل / مسددة / آجلة (طبقة عرض حصراً).
+  String _filter = 'all';
+
+  @override
   Widget build(BuildContext context) {
-    final invoices = state.invoices;
+    final invoices = widget.state.invoices;
+    final filtered = [
+      for (final i in invoices)
+        if (_filter == 'all' ||
+            (_filter == 'paid' && i.status == SalesInvoiceStatus.paid) ||
+            (_filter == 'credit' && i.status == SalesInvoiceStatus.credit))
+          i,
+    ];
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: Column(
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text('الفواتير',
-                      style: Theme.of(context).textTheme.headlineSmall),
-                ),
-                FilledButton.icon(
-                  key: const ValueKey('add-invoice-btn'),
-                  onPressed: () => _showInvoiceComposer(context, state),
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('إضافة فاتورة'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text('عدد الفواتير: ${invoices.length}',
-                style: Theme.of(context).textTheme.bodySmall),
-            const SizedBox(height: 8),
-            if (invoices.isEmpty)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
+            // شريط أعلى الشاشة: العنوان + زر «إضافة فاتورة» الدائم +
+            // رقائق الفلترة (الكل/مسددة/آجلة).
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
                     children: [
-                      const Icon(Icons.receipt_outlined, size: 40),
-                      const SizedBox(height: 8),
-                      const Text('لا فواتير بعد',
-                          style: TextStyle(fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 4),
-                      const Text(
-                        'كل بيع من نقطة البيع يولّد فاتورة مرقّمة هنا — '
-                        'أو أنشئ فاتورة يدوياً من زر «إضافة فاتورة».',
-                        textAlign: TextAlign.center,
+                      Expanded(
+                        child: Text('الفواتير',
+                            style: Theme.of(context).textTheme.headlineSmall),
                       ),
-                      const SizedBox(height: 8),
-                      // زر الإنشاء أيضاً في الحالة الفارغة — الأمر متاح
-                      // من أول لحظة ولا ينتظر وجود فاتورة سابقة.
                       FilledButton.icon(
-                        key: const ValueKey('add-invoice-empty'),
-                        onPressed: () => _showInvoiceComposer(context, state),
+                        key: const ValueKey('add-invoice-btn'),
+                        onPressed: () =>
+                            _showInvoiceComposer(context, widget.state),
                         icon: const Icon(Icons.add, size: 18),
                         label: const Text('إضافة فاتورة'),
                       ),
                     ],
                   ),
-                ),
-              )
-            else
-              ...invoices.map(
-                (i) => Card(
-                  child: ListTile(
-                    leading: Icon(
-                      i.status == SalesInvoiceStatus.paid
-                          ? Icons.check_circle
-                          : Icons.schedule,
-                      color: i.status == SalesInvoiceStatus.paid
-                          ? Colors.green
-                          : Colors.orange,
-                    ),
-                    title: Text('${i.id} — ${MoneyInput.format(i.totalMinor)} ${i.currencyCode}'),
-                    subtitle: Text(
-                      'العميل: ${i.customerId ?? "بيع نقدي"} • '
-                      '${i.status == SalesInvoiceStatus.paid ? "مسددة كاملة" : "آجلة — متبقي ${MoneyInput.format(i.remainingMinor)}"}',
-                    ),
-                    trailing: i.status == SalesInvoiceStatus.credit
-                        ? FilledButton.icon(
-                            key: ValueKey('settle-${i.id}'),
-                            onPressed: () =>
-                                _showSettleDialog(context, state, i),
-                            icon: const Icon(Icons.payments, size: 18),
-                            label: const Text('تحصيل'),
-                          )
-                        : Text('${i.lines.length} أسطر'),
+                  const SizedBox(height: 4),
+                  Text('عدد الفواتير: ${invoices.length}',
+                      style: Theme.of(context).textTheme.bodySmall),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      _chip('الكل', 'all'),
+                      const SizedBox(width: 6),
+                      _chip('مسددة', 'paid'),
+                      const SizedBox(width: 6),
+                      _chip('آجلة', 'credit'),
+                    ],
                   ),
-                ),
+                ],
               ),
+            ),
+            const SizedBox(height: 6),
+            Expanded(
+              child: filtered.isEmpty
+                  ? SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        children: [
+                          const Icon(Icons.receipt_outlined, size: 40),
+                          const SizedBox(height: 8),
+                          const Text('لا فواتير بعد',
+                              style: TextStyle(fontWeight: FontWeight.bold)),
+                          const SizedBox(height: 4),
+                          const Text(
+                            'كل بيع من نقطة البيع يولّد فاتورة مرقّمة هنا — '
+                            'أو أنشئ فاتورة يدوياً من زر «إضافة فاتورة».',
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 8),
+                          // زر الإنشاء أيضاً في الحالة الفارغة — الأمر متاح
+                          // من أول لحظة ولا ينتظر وجود فاتورة سابقة.
+                          FilledButton.icon(
+                            key: const ValueKey('add-invoice-empty'),
+                            onPressed: () =>
+                                _showInvoiceComposer(context, widget.state),
+                            icon: const Icon(Icons.add, size: 18),
+                            label: const Text('إضافة فاتورة'),
+                          ),
+                        ],
+                      ),
+                    )
+                  // قائمة الفواتير — النقر يفتح تفاصيل الفاتورة في نافذة.
+                  : ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+                      itemCount: filtered.length,
+                      itemBuilder: (context, index) {
+                        final i = filtered[index];
+                        return Card(
+                          child: ListTile(
+                            leading: Icon(
+                              i.status == SalesInvoiceStatus.paid
+                                  ? Icons.check_circle
+                                  : Icons.schedule,
+                              color: i.status == SalesInvoiceStatus.paid
+                                  ? Colors.green
+                                  : Colors.orange,
+                            ),
+                            title: Text(
+                                '${i.id} — ${MoneyInput.format(i.totalMinor)} ${i.currencyCode}'),
+                            subtitle: Text(
+                              'العميل: ${i.customerId ?? "بيع نقدي"} • '
+                              '${i.status == SalesInvoiceStatus.paid ? "مسددة كاملة" : "آجلة — متبقي ${MoneyInput.format(i.remainingMinor)}"}',
+                            ),
+                            onTap: () => _openInvoiceDetails(i),
+                            trailing: i.status == SalesInvoiceStatus.credit
+                                ? FilledButton.icon(
+                                    key: ValueKey('settle-${i.id}'),
+                                    onPressed: () => _showSettleDialog(
+                                        context, widget.state, i),
+                                    icon: const Icon(Icons.payments, size: 18),
+                                    label: const Text('تحصيل'),
+                                  )
+                                : Text('${i.lines.length} أسطر'),
+                          ),
+                        );
+                      },
+                    ),
+            ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// رقاقة الفلترة — الكل / مسددة / آجلة.
+  Widget _chip(String label, String value) {
+    return ChoiceChip(
+      label: Text(label, style: const TextStyle(fontSize: 12)),
+      selected: _filter == value,
+      onSelected: (_) => setState(() => _filter = value),
+    );
+  }
+
+  /// نافذة تفاصيل الفاتورة — البنود والإجماليات والضريبة والدفعات،
+  /// ومنها أزرار التحصيل والنسخ مباشرة.
+  void _openInvoiceDetails(SalesInvoiceState inv) {
+    AppSheet.show<void>(
+      context,
+      title: 'تفاصيل الفاتورة ${inv.id}',
+      initialHeight: 0.72,
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'الحالة: ${inv.status == SalesInvoiceStatus.paid ? "مسددة كاملة" : "آجلة"} • '
+            'العميل: ${inv.customerId ?? "بيع نقدي"} • '
+            'الصندوق: ${inv.registerId ?? "—"}\n'
+            'الإجمالي: ${MoneyInput.format(inv.totalMinor)} ${inv.currencyCode} • '
+            'المتبقي: ${MoneyInput.format(inv.remainingMinor)}\n'
+            'سعر الصرف المسجل: ${(inv.exchangeRateMicro / 1000000).toStringAsFixed(2)}',
+            style: const TextStyle(fontSize: 12, height: 1.6),
+          ),
+          const Divider(height: 16),
+          Text('البنود (${inv.lines.length}):',
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+          for (var i = 0; i < inv.lines.length; i++)
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: Text('${i + 1}'),
+              title: Text('${inv.lines[i].itemId} — كمية ${inv.lines[i].qty}'),
+              trailing: Text(
+                MoneyInput.format(inv.lines[i].lineTotalMinor),
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+              ),
+            ),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              if (inv.status == SalesInvoiceStatus.credit)
+                FilledButton.icon(
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    _showSettleDialog(context, widget.state, inv);
+                  },
+                  icon: const Icon(Icons.payments, size: 18),
+                  label: const Text('تحصيل/تسجيل دفعة'),
+                ),
+              const SizedBox(width: 8),
+              OutlinedButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('إغلاق'),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

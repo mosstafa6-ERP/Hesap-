@@ -1,13 +1,14 @@
-/// شاشة الحسابات — قيود اليومية المزدوجة بسلسلة الهاش + الإقفال المالي
-/// (T21): ملخص الفترة وإقفالها وإعادة فتحها.
-///
-/// توحيد الميزات 6.2.0+59: الإقفال المالي ملموس من هذه الشاشة حصراً —
-/// تصفية النتيجة بقيد متوازن واحد وقفل الفترة ومنع أي قيد لاحق عليها.
+/// شاشة الحسابات — قيود اليومية المزدوجة بسلسلة الهاش + الإقفال المالي:
+/// ملخص الفترة وإقفالها وإعادة فتحها — بواجهة 2026 بتبويبات واضحة
+/// (القيود اليومية | إقفال الفترة | ميزان المراجعة) ونوافذ منبثقة.
 library;
 
 import 'package:flutter/material.dart';
+import 'package:governance/governance.dart';
+import 'package:hisab_core/hisab_core.dart';
 
 import '../app_state.dart';
+import '../widgets/app_ui.dart';
 
 class AccountsScreen extends StatefulWidget {
   final AppState state;
@@ -20,7 +21,6 @@ class AccountsScreen extends StatefulWidget {
 
 class _AccountsScreenState extends State<AccountsScreen> {
   final _periodCtrl = TextEditingController();
-  String _feedback = '';
 
   @override
   void dispose() {
@@ -28,15 +28,11 @@ class _AccountsScreenState extends State<AccountsScreen> {
     super.dispose();
   }
 
+  /// التغذية الراجعة الموحدة — SnackBar أخضر للنجاح وأحمر للرفض.
   void _run(String opName, String Function() body) {
     final result = widget.state.runOp(opName, body);
-    setState(() => _feedback = result.message);
-    if (!result.ok) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text(result.message),
-            backgroundColor: Colors.red.shade700),
-      );
+    if (mounted) {
+      showSnack(context, result.message, ok: result.ok);
     }
   }
 
@@ -51,7 +47,8 @@ class _AccountsScreenState extends State<AccountsScreen> {
   void _summarize() {
     final key = _periodKey();
     if (key == null) {
-      setState(() => _feedback = 'أدخل مفتاح الفترة بصيغة YYYY-MM مثل 2026-12');
+      showSnack(context, 'أدخل مفتاح الفترة بصيغة YYYY-MM مثل 2026-12',
+          ok: false);
       return;
     }
     try {
@@ -62,31 +59,35 @@ class _AccountsScreenState extends State<AccountsScreen> {
       final expense = s.expenseByAccount.entries
           .map((e) => '${e.key}: ${MoneyInput.format(e.value)}')
           .join(' • ');
-      showDialog<void>(
-        context: context,
-        builder: (ctx) => Directionality(
-          textDirection: TextDirection.rtl,
-          child: AlertDialog(
-            title: Text('ملخص الفترة $key', style: const TextStyle(fontSize: 16)),
-            content: Text(
+      AppSheet.show<void>(
+        context,
+        title: 'ملخص الفترة $key',
+        initialHeight: 0.6,
+        builder: (ctx) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
               'الإيرادات: ${MoneyInput.format(s.revenueMinor)} ل.س\n'
               '${revenue.isEmpty ? '(لا إيرادات)' : revenue}\n\n'
               'المصروفات: ${MoneyInput.format(s.expenseMinor)} ل.س\n'
               '${expense.isEmpty ? '(لا مصروفات)' : expense}\n\n'
               'النتيجة الصافية: ${MoneyInput.format(s.netMinor)} ل.س',
-              style: const TextStyle(fontSize: 12),
+              style: const TextStyle(fontSize: 12, height: 1.6),
             ),
-            actions: [
-              TextButton(
+            const SizedBox(height: 10),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: OutlinedButton(
                 onPressed: () => Navigator.pop(ctx),
                 child: const Text('إغلاق'),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       );
     } catch (e) {
-      setState(() => _feedback = e.toString());
+      showSnack(context, '$e', ok: false);
     }
   }
 
@@ -95,7 +96,8 @@ class _AccountsScreenState extends State<AccountsScreen> {
   void _closePeriod() {
     final key = _periodKey();
     if (key == null) {
-      setState(() => _feedback = 'أدخل مفتاح الفترة بصيغة YYYY-MM مثل 2026-12');
+      showSnack(context, 'أدخل مفتاح الفترة بصيغة YYYY-MM مثل 2026-12',
+          ok: false);
       return;
     }
     _run('period-close', () {
@@ -114,7 +116,8 @@ class _AccountsScreenState extends State<AccountsScreen> {
   void _reopenPeriod() {
     final key = _periodKey();
     if (key == null) {
-      setState(() => _feedback = 'أدخل مفتاح الفترة بصيغة YYYY-MM مثل 2026-12');
+      showSnack(context, 'أدخل مفتاح الفترة بصيغة YYYY-MM مثل 2026-12',
+          ok: false);
       return;
     }
     _run('period-reopen', () {
@@ -127,132 +130,344 @@ class _AccountsScreenState extends State<AccountsScreen> {
     });
   }
 
+  /// نافذة تفاصيل القيد — بنوده مدين/دائن في نافذة قابلة للتمرير.
+  void _openEntryDetails(JournalEntry e) {
+    AppSheet.show<void>(
+      context,
+      title: 'القيد ${e.docType} — ${e.docId}',
+      initialHeight: 0.6,
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'التاريخ: ${e.at.toLocal().toString().substring(0, 19)}',
+            style: const TextStyle(fontSize: 12),
+          ),
+          const Divider(height: 14),
+          for (final line in e.lines)
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.account_tree, size: 18),
+              title: Text(line.account,
+                  style: const TextStyle(fontSize: 13)),
+              subtitle: Text(
+                'مدين ${MoneyInput.format(line.debitMinor)} • '
+                'دائن ${MoneyInput.format(line.creditMinor)}',
+                style: const TextStyle(fontSize: 11),
+              ),
+            ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: OutlinedButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('إغلاق'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ── الواجهة ──
+
   @override
   Widget build(BuildContext context) {
     final entries = widget.state.journalEntries;
     final chainOk = widget.state.db.audit.verify();
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('الحسابات وقيود اليومية',
-                style: Theme.of(context).textTheme.headlineSmall),
-            const SizedBox(height: 6),
-            Card(
-              color: chainOk ? Colors.green.shade50 : Colors.red.shade50,
-              child: ListTile(
-                leading: Icon(
-                  chainOk ? Icons.verified : Icons.gpp_bad,
-                  color: chainOk ? Colors.green : Colors.red,
-                ),
-                title: const Text('سلامة سلسلة هاش التدقيق'),
-                trailing: Text(chainOk ? 'سليمة' : 'مخترقة'),
-              ),
-            ),
-            const SizedBox(height: 8),
-            // بطاقة الإقفال المالي (T21) — تصفية النتيجة وقفل الفترة.
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('الإقفال المالي للفترة',
-                        style: TextStyle(fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 6),
-                    TextField(
-                      controller: _periodCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'مفتاح الفترة (YYYY-MM مثل 2026-12)',
-                        border: OutlineInputBorder(),
+      child: DefaultTabController(
+        length: 3,
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: PreferredSize(
+            preferredSize: const Size.fromHeight(kToolbarHeight + 8),
+            child: AppBar(
+              automaticallyImplyLeading: false,
+              backgroundColor: Colors.transparent,
+              title: Row(
+                children: [
+                  Expanded(
+                    child: Text('الحسابات وقيود اليومية',
+                        style: Theme.of(context).textTheme.titleMedium),
+                  ),
+                  // شارة سلامة سلسلة التدقيق — مؤشر صغير والنقر يفتح
+                  // تفاصيل سجل التدقيق.
+                  InkWell(
+                    key: const ValueKey('audit-chain-badge'),
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: () => _openAuditLog(),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: chainOk
+                            ? Colors.green.shade50
+                            : Colors.red.shade50,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            chainOk ? Icons.verified : Icons.gpp_bad,
+                            size: 16,
+                            color:
+                                chainOk ? Colors.green : Colors.red,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            chainOk ? 'سليمة' : 'مخترقة',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color:
+                                  chainOk ? Colors.green : Colors.red,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        OutlinedButton(
-                          onPressed: _summarize,
-                          child: const Text('ملخص الفترة'),
-                        ),
-                        FilledButton(
-                          onPressed: _closePeriod,
-                          child: const Text('إقفال الفترة'),
-                        ),
-                        OutlinedButton(
-                          onPressed: _reopenPeriod,
-                          child: const Text('إعادة الفتح'),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    const Text('الإقفال يصفي الإيرادات والمصروفات بقيد '
-                        'متوازن واحد ويقفل الفترة — المدير والمحاسب حصراً.',
-                        style: TextStyle(fontSize: 11)),
-                  ],
-                ),
+                  ),
+                ],
+              ),
+              bottom: const TabBar(
+                isScrollable: true,
+                tabAlignment: TabAlignment.start,
+                tabs: [
+                  Tab(text: 'القيود اليومية', icon: Icon(Icons.receipt_long, size: 18)),
+                  Tab(text: 'إقفال الفترة', icon: Icon(Icons.lock_clock, size: 18)),
+                  Tab(text: 'ميزان المراجعة', icon: Icon(Icons.balance, size: 18)),
+                ],
               ),
             ),
-            const SizedBox(height: 8),
-            if (_feedback.isNotEmpty) Text(_feedback, style: const TextStyle(fontSize: 12)),
-            Text('آخر القيود (${entries.length})',
-                style: Theme.of(context).textTheme.titleMedium),
-            if (entries.isEmpty)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
+          ),
+          body: TabBarView(
+            children: [
+              _buildEntriesTab(entries),
+              _buildPeriodTab(),
+              _buildTrialBalanceTab(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// تبويب القيود اليومية — عرض مبسط (المستند، التاريخ، مدين/دائن،
+  /// الحالة) والنقر يفتح نافذة بنود القيد.
+  Widget _buildEntriesTab(List<JournalEntry> entries) {
+    return entries.isEmpty
+        ? SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              children: [
+                const Icon(Icons.receipt_long_outlined, size: 40),
+                const SizedBox(height: 8),
+                const Text('لا قيود بعد',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 4),
+                Text(
+                  'كل عملية بيع أو شراء أو سند تُنشئ قيدها المزدوج تلقائياً هنا.',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          )
+        : ListView.builder(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+            itemCount: entries.length,
+            itemBuilder: (context, index) {
+              final e = entries[index];
+              final debit = e.lines.fold<int>(0, (a, l) => a + l.debitMinor);
+              final credit =
+                  e.lines.fold<int>(0, (a, l) => a + l.creditMinor);
+              final balanced = debit == credit;
+              return Card(
+                margin: const EdgeInsets.symmetric(vertical: 3),
+                child: InkWell(
+                  key: ValueKey('entry-${e.docId}'),
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => _openEntryDetails(e),
+                  child: ListTile(
+                    leading: Icon(
+                      balanced ? Icons.check_circle_outline : Icons.error_outline,
+                      color: balanced ? Colors.green : Colors.red,
+                      size: 22,
+                    ),
+                    title: Text('${e.docType} — ${e.docId}',
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 13)),
+                    subtitle: Text(
+                      '${e.at.toLocal().toString().substring(0, 16)} • '
+                      '${e.lines.length} بنود • مدين ${MoneyInput.format(debit)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 11),
+                    ),
+                    trailing: const Icon(Icons.chevron_left),
+                  ),
+                ),
+              );
+            },
+          );
+  }
+
+  /// تبويب إقفال الفترة — حقل YYYY-MM + ملخص + إقفال/إعادة فتح
+  /// (المدير/المحاسب حصراً — الرفض من طبقة الخدمة).
+  Widget _buildPeriodTab() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('الإقفال المالي للفترة',
+                      style: TextStyle(fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: _periodCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'مفتاح الفترة (YYYY-MM مثل 2026-12)',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
-                      const Icon(Icons.receipt_long_outlined, size: 40),
-                      const SizedBox(height: 8),
-                      const Text('لا قيود بعد',
-                          style: TextStyle(fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 4),
-                      Text(
-                        'كل عملية بيع أو شراء أو سند تُنشئ قيدها المزدوج تلقائياً هنا.',
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodySmall,
+                      OutlinedButton(
+                        onPressed: _summarize,
+                        child: const Text('ملخص الفترة'),
+                      ),
+                      FilledButton(
+                        onPressed: _closePeriod,
+                        child: const Text('إقفال الفترة'),
+                      ),
+                      OutlinedButton(
+                        onPressed: _reopenPeriod,
+                        child: const Text('إعادة الفتح'),
                       ),
                     ],
                   ),
-                ),
-              )
-            else
-              ...entries.take(20).map(
-                    (e) => Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(10),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${e.docType} — ${e.docId}',
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.bold, fontSize: 13),
-                            ),
-                            const SizedBox(height: 4),
-                            for (final line in e.lines)
-                              Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 1),
-                                child: Text(
-                                  '${line.account}: مدين '
-                                  '${MoneyInput.format(line.debitMinor)} • '
-                                  'دائن ${MoneyInput.format(line.creditMinor)}',
-                                  style: const TextStyle(fontSize: 11),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'الإقفال يصفي الإيرادات والمصروفات بقيد متوازن واحد '
+                    'ويقفل الفترة — المدير والمحاسب حصراً.',
+                    style: TextStyle(fontSize: 11),
                   ),
-          ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// تبويب ميزان المراجعة — قراءة حصراً من القيود الحية مع التوازن
+  /// الإجمالي والنقر على أي حساب يفتح قيوده.
+  Widget _buildTrialBalanceTab() {
+    final tb = TrialBalance.of(widget.state.journalEntries);
+    final accounts = tb.byAccount.keys.toList()..sort();
+    final totalDebit = tb.totalDebitMinor;
+    final totalCredit = tb.totalCreditMinor;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+      children: [
+        Card(
+          color: totalDebit == totalCredit
+              ? Colors.green.shade50
+              : Colors.red.shade50,
+          child: ListTile(
+            leading: Icon(
+              totalDebit == totalCredit
+                  ? Icons.verified
+                  : Icons.gpp_bad,
+              color: totalDebit == totalCredit ? Colors.green : Colors.red,
+            ),
+            title: const Text('توازن الميزان'),
+            subtitle: Text(
+              'مدين ${MoneyInput.format(totalDebit)} • دائن ${MoneyInput.format(totalCredit)}',
+            ),
+          ),
         ),
+        if (accounts.isEmpty)
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('لا حسابات بعد — أول عملية مالية تبني الميزان.'),
+            ),
+          ),
+        for (final account in accounts)
+          Card(
+            margin: const EdgeInsets.symmetric(vertical: 2),
+            child: ListTile(
+              dense: true,
+              leading: const Icon(Icons.account_balance_wallet, size: 18),
+              title: Text(account,
+                  style: const TextStyle(fontSize: 12)),
+              trailing: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  MoneyInput.format(tb.byAccount[account]!.signedMinor),
+                  style: const TextStyle(
+                      fontSize: 12, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// سجل التدقيق — نافذة قابلة للتمرير بكل صفوف السلسلة.
+  void _openAuditLog() {
+    final rows = widget.state.db.audit.rows;
+    final buf = StringBuffer();
+    for (final row in rows) {
+      buf.writeln('#${row.seq} ${row.actor} — ${row.action} (${row.docRef})');
+    }
+    if (rows.isEmpty) buf.writeln('لا صفوف بعد.');
+    AppSheet.show<void>(
+      context,
+      title: 'سجل التدقيق — سلسلة الهاش',
+      initialHeight: 0.8,
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: Theme.of(ctx).colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: SelectableText(
+              buf.toString(),
+              style: const TextStyle(fontSize: 11, fontFamily: 'monospace'),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: OutlinedButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('إغلاق'),
+            ),
+          ),
+        ],
       ),
     );
   }

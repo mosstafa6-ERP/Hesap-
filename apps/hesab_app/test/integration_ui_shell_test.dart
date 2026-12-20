@@ -181,24 +181,60 @@ void main() {
   });
 
   group('الشريط التشخيصي وطبقة التشخيص', () {
-    testWidgets('DiagnosticBar يعرض البناء والحالة وعدادات البيانات',
+    testWidgets('الشريط التشخيصي مخفي افتراضياً ويظهر بمفتاحه بكل بياناته',
         (tester) async {
       final state = await _readyState(tester);
       await tester.pumpWidget(HesabApp(appState: state));
       await _frame(tester);
 
-      expect(find.textContaining('البناء $kAppBuild'), findsOneWidget);
-      // عدّادات البيانات تظهر في الشريط وفي سطر تشخيص اللوحة معاً.
-      expect(find.textContaining('صناديق:'), findsWidgets);
-      expect(find.textContaining('أصناف:'), findsWidgets);
-      expect(find.textContaining('فواتير:'), findsWidgets);
+      // المخفي افتراضياً بعد استقرار الإقلاع — لا مساحة دائمة أعلى الشاشة.
+      expect(find.textContaining('البناء $kAppBuild'), findsNothing);
+      expect(find.textContaining('صناديق:'), findsNothing);
+      expect(find.textContaining('فواتير:'), findsNothing);
 
-      // النقر يبدّل التفصيل: سطر المستخدم والقسم يظهران بعد التوسيع
-      // (قد يتكرر «المستخدم» في ترويسة اللوحة أيضاً — findsWidgets).
+      // المفتاح الموحد (الإعدادات/الضغط المطول) يظهره بكل بياناته.
+      kDiagnosticsVisible.value = true;
+      await _frame(tester);
+      expect(find.textContaining('البناء $kAppBuild'), findsOneWidget);
+      expect(find.textContaining('الحالة:'), findsOneWidget);
+      expect(find.textContaining('صناديق:'), findsOneWidget);
+      expect(find.textContaining('أصناف:'), findsOneWidget);
+      expect(find.textContaining('فواتير:'), findsOneWidget);
+
+      // النقر يبدّل التفصيل: سطر المستخدم والقسم يظهران بعد التوسيع.
       await tester.tap(find.byIcon(Icons.expand_more));
       await _frame(tester);
       expect(find.textContaining('المستخدم:'), findsWidgets);
       expect(find.textContaining('القسم:'), findsOneWidget);
+
+      // إخفاؤه من جديد يعيد المساحة فوراً.
+      kDiagnosticsVisible.value = false;
+      await _frame(tester);
+      expect(find.textContaining('البناء $kAppBuild'), findsNothing);
+    });
+
+    testWidgets('الضغط المطول على عنوان الـ AppBar يُظهر الشريط التشخيصي',
+        (tester) async {
+      tester.view.physicalSize = const Size(600, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final state = await _readyState(tester);
+      await tester.pumpWidget(HesabApp(appState: state));
+      await _frame(tester);
+
+      expect(find.textContaining('البناء $kAppBuild'), findsNothing);
+      // ضغط مطول على عنوان الشريط العلوي = مفتاح العرض الموحد.
+      await tester.longPress(find.text(AppSection.dashboard.titleAr).first);
+      await _frame(tester);
+      expect(find.textContaining('البناء $kAppBuild'), findsOneWidget);
+      expect(find.textContaining('صناديق:'), findsOneWidget);
+
+      // ضغط مطول ثانٍ يخفيه.
+      await tester.longPress(find.text(AppSection.dashboard.titleAr).first);
+      await _frame(tester);
+      expect(find.textContaining('البناء $kAppBuild'), findsNothing);
     });
 
     test('installErrorCapture لا يُكدّس المعالجات ولا يرمي أبداً', () {

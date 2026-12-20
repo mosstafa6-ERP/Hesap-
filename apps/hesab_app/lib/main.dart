@@ -173,15 +173,27 @@ class _RootShellState extends State<RootShell> {
             ),
           );
         }
-        // الهاتف: بلا شريط ثابت — Drawer منسدل + شريط علوي بزر القائمة.
-        // الـ Drawer طبقة عابرة فوق الجسم ولا يدفع المحتوى خارج الشاشة.
+        // الهاتف: بلا شريط ثابت — شريط تنقل سفلي بأهم الأقسام + Drawer
+        // منسدل لباقي الأقسام + شريط علوي بعنوان القسم (الضغط المطول على
+        // العنوان يُظهر/يخفي شريط التشخيص). الـ Drawer طبقة عابرة فوق الجسم
+        // ولا يدفع المحتوى خارج الشاشة. Builder يضمن سياقاً تحت الـ Scaffold
+        // لفتح الـ Drawer من زر «المزيد».
         final section = state.selectedSection;
-        return Scaffold(
+        return Builder(
+          builder: (scaffoldCtx) => Scaffold(
           appBar: AppBar(
-            title: Text(
-              section.titleAr,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+            // الضغط المطول على العنوان = مفتاح شريط التشخيص — مخفي
+            // افتراضياً ولا يشغل مساحة دائمة أعلى الشاشة.
+            title: GestureDetector(
+              onLongPress: () {
+                toggleDiagnosticsBar();
+                setState(() {});
+              },
+              child: Text(
+                section.titleAr,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
             actions: [
               IconButton(
@@ -202,14 +214,25 @@ class _RootShellState extends State<RootShell> {
               ),
             ),
           ),
-          // شريط التشخيص مثبت أعلى الجسم دائماً — لا شاشة يطبع فيها
-          // استثناء فراغاً صامتاً، وعدادات البيانات ظاهرة على الجهاز نفسه.
+          // شريط التشخيص مخفي افتراضياً ([DiagnosticBar] يقرأ المفتاح
+          // نفسه) — لا شاشة يطبع فيها استثناء فراغاً صامتاً حين يُظهره
+          // المفتاح، وعدادات البيانات متاحة عند الطلب لا دائمة.
           body: Column(
             children: [
               DiagnosticBar(state: state),
               Expanded(child: _bodyFor(section)),
             ],
           ),
+          // شريط التنقل السفلي Material 3 — أهم أقسام العمل اليومي
+          // (الرئيسية/البيع/المخزون/الفواتير) مرشّحة RBAC، و«المزيد»
+          // يفتح الـ Drawer لباقي الأقسام كاملة.
+          bottomNavigationBar: PhoneNavBar(
+            state: state,
+            current: section,
+            onSelect: _select,
+            onOpenDrawer: () => Scaffold.of(scaffoldCtx).openDrawer(),
+          ),
+        ),
         );
       },
     );
@@ -291,6 +314,79 @@ class _RootShellState extends State<RootShell> {
         return GovernanceScreen(state: state);
     }
   }
+}
+
+/// شريط التنقل السفلي للهاتف — Material 3 NavigationBar بأهم أقسام
+/// العمل اليومي. المقاعد: الرئيسية، البيع، المخزون، الفواتير، والمزيد
+/// (يفتح الـ Drawer لباقي الأقسام). المقاعد مرشّحة RBAC نفسها فلا
+/// يظهر للكاشير مقعد قسم محجوب عنه، والقسم الحالي خارج الأربعة
+/// يبرز «المزيد» إشارةً أن القسم يُفتح من القائمة الكاملة.
+class PhoneNavBar extends StatelessWidget {
+  final AppState state;
+  final AppSection current;
+  final void Function(AppSection) onSelect;
+  final VoidCallback onOpenDrawer;
+
+  const PhoneNavBar({
+    super.key,
+    required this.state,
+    required this.current,
+    required this.onSelect,
+    required this.onOpenDrawer,
+  });
+
+  /// الأقسام الأربعة الثابتة للعمل اليومي — بالترتيب من اليمين.
+  static const List<AppSection> _primary = [
+    AppSection.dashboard,
+    AppSection.pos,
+    AppSection.items,
+    AppSection.invoices,
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final visible = _primary.where(state.canSee).toList();
+    var selectedIndex = visible.indexOf(current);
+    if (selectedIndex < 0) selectedIndex = visible.length; // «المزيد»
+    return NavigationBar(
+      height: 64,
+      selectedIndex: selectedIndex,
+      destinations: [
+        for (final s in visible)
+          NavigationDestination(
+            icon: Icon(_iconFor(s), size: 22),
+            label: _labelFor(s),
+          ),
+        const NavigationDestination(
+          icon: Icon(Icons.grid_view, size: 22),
+          label: 'المزيد',
+        ),
+      ],
+      onDestinationSelected: (i) {
+        if (i < visible.length) {
+          onSelect(visible[i]);
+        } else {
+          onOpenDrawer();
+        }
+      },
+    );
+  }
+
+  static String _labelFor(AppSection s) => switch (s) {
+        AppSection.dashboard => 'الرئيسية',
+        AppSection.pos => 'البيع',
+        AppSection.items => 'المخزون',
+        AppSection.invoices => 'الفواتير',
+        _ => s.titleAr,
+      };
+
+  static IconData _iconFor(AppSection s) => switch (s) {
+        AppSection.dashboard => Icons.home_outlined,
+        AppSection.pos => Icons.point_of_sale,
+        AppSection.items => Icons.inventory_2_outlined,
+        AppSection.invoices => Icons.receipt_outlined,
+        _ => Icons.widgets_outlined,
+      };
 }
 
 /// حالة التحميل الصريحة — مؤشر دوّار + نص عربي، لا شاشة فارغة أبداً.

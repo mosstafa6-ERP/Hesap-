@@ -525,17 +525,25 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(body: ReportsScreen(state: state)),
     ));
-    expect(find.text('القوائم المالية (ERP 2026)'), findsOneWidget);
+    // القسم مطوٍّ افتراضياً (واجهة 2026) — التسمية التجارية ظاهرة
+    // والأزرار تُبنى بعد التوسيع حصراً.
+    expect(find.text('القوائم المالية'), findsOneWidget);
+    expect(find.text('قائمة الدخل'), findsNothing,
+        reason: 'القسم مطوٍّ — أزراره لا تُبنى قبل التوسيع');
+    await tester.tap(find.text('القوائم المالية'));
+    await tester.pumpAndSettle();
     expect(find.text('قائمة الدخل'), findsOneWidget);
     expect(find.text('الميزانية العمومية'), findsOneWidget);
     expect(find.text('التدفقات النقدية'), findsOneWidget);
     expect(find.text('أعمار الموردين'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('قائمة الدخل'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('قائمة الدخل'));
     await tester.pumpAndSettle();
     expect(find.textContaining('صافي الربح'), findsOneWidget);
     expect(find.textContaining('مجمل الربح'), findsOneWidget);
-    expect(find.text('نسخ CSV'), findsOneWidget);
+    expect(find.text('تصدير CSV'), findsOneWidget);
   });
 
   testWidgets('التطبيق: لوحة القيادة تعرض بطاقة التنبيهات الذكية السليمة',

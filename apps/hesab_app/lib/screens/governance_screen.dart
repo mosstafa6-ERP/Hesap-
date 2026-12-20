@@ -11,6 +11,7 @@ import 'package:governance/governance.dart';
 import 'package:hisab_core/hisab_core.dart';
 
 import '../app_state.dart';
+import '../widgets/app_ui.dart';
 
 class GovernanceScreen extends StatelessWidget {
   final AppState state;
@@ -203,135 +204,324 @@ class GovernanceScreen extends StatelessWidget {
     _notify(context, result);
   }
 
+  // ── نوافذ الحوكمة 2026 ──
+
+  /// حالة ZATCA — عرض فقط داخل نافذة.
+  void _showZatcaSheet(BuildContext context, dynamic zatca) {
+    AppSheet.show<void>(
+      context,
+      title: 'حالة الفوترة الإلكترونية (ZATCA)',
+      initialHeight: 0.5,
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'المرحلة: ${zatca.phase.ar}\n'
+            'فواتير البيع: ${zatca.salesInvoicesCount}\n'
+            'الإشعارات الدائنة: ${zatca.creditNotesCount}',
+            style: const TextStyle(fontSize: 13, height: 1.6),
+          ),
+          const SizedBox(height: 6),
+          Text(zatca.message, style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 10),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: OutlinedButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('إغلاق'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// النسخ الاحتياطي والاستعادة — Sheet فيها «تصدير نسخة» و«استعادة»؛
+  /// الاستعادة تفتح Dialog تأكيد + حقل لصق JSON (المدير حصراً من النواة).
+  void _showBackupSheet(BuildContext context) {
+    AppSheet.show<void>(
+      context,
+      title: 'النسخ الاحتياطي والاستعادة',
+      initialHeight: 0.45,
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            key: const ValueKey('backup-export-tile'),
+            leading: const Icon(Icons.file_download),
+            title: const Text('تصدير نسخة'),
+            subtitle: const Text('نص JSON قابل للنسخ والحفظ'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () {
+              Navigator.pop(ctx);
+              _exportBackup(context);
+            },
+          ),
+          ListTile(
+            key: const ValueKey('backup-restore-tile'),
+            leading: const Icon(Icons.restore),
+            title: const Text('استعادة'),
+            subtitle: const Text('لصق نسخة JSON مع تأكيد صريح'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () {
+              Navigator.pop(ctx);
+              _restoreBackup(context);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// سجل التدقيق — نافذة قابلة للتمرير مع فلتر نصي حي.
+  void _showAuditSheet(BuildContext context) {
+    final filterCtrl = TextEditingController();
+    AppSheet.show<void>(
+      context,
+      title: 'سجل التدقيق — سلسلة الهاش',
+      initialHeight: 0.8,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final query = filterCtrl.text.trim().toLowerCase();
+          final rows = state.db.audit.rows
+              .where((r) =>
+                  query.isEmpty ||
+                  r.actor.toLowerCase().contains(query) ||
+                  r.action.toLowerCase().contains(query) ||
+                  r.docRef.toLowerCase().contains(query))
+              .toList()
+              .reversed
+              .toList();
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: filterCtrl,
+                onChanged: (_) => setSheetState(() {}),
+                decoration: const InputDecoration(
+                  labelText: 'فلترة بالمستخدم أو الإجراء أو المستند',
+                  border: OutlineInputBorder(),
+                  prefixIcon: Icon(Icons.search),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 8),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(ctx).size.height * 0.5,
+                ),
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (rows.isEmpty)
+                        const Text('لا صفوف مطابقة.',
+                            style: TextStyle(fontSize: 11)),
+                      for (final row in rows)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: Text(
+                            '#${row.seq} ${row.actor} — ${row.action} (${row.docRef})',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontSize: 11, fontFamily: 'monospace'),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: OutlinedButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('إغلاق'),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  /// الأدوار والصلاحيات — المصفوفة داخل نافذة.
+  void _showRolesSheet(BuildContext context) {
+    AppSheet.show<void>(
+      context,
+      title: 'الأدوار والصلاحيات',
+      initialHeight: 0.6,
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final role in Role.values)
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(
+                role == state.session.role
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_off,
+                size: 18,
+              ),
+              title: Text(role.ar, style: const TextStyle(fontSize: 13)),
+              trailing: Text(
+                '${Rbac.permissionsOf(role).length} صلاحية',
+                style: const TextStyle(fontSize: 12),
+              ),
+            ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: OutlinedButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('إغلاق'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// المستخدمون والإدارة (RBAC UI) — للمدير حصراً: الجلسة الحالية
+  /// وتبديل الأدوار ومرجع المصفوفة.
+  void _showUsersSheet(BuildContext context) {
+    if (state.session.role != Role.manager) {
+      _notify(context, (
+        ok: false,
+        message: 'إدارة المستخدمين والأدوار للمدير حصراً',
+      ));
+      return;
+    }
+    AppSheet.show<void>(
+      context,
+      title: 'المستخدمون والإدارة',
+      initialHeight: 0.55,
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Card(
+            margin: EdgeInsets.zero,
+            child: ListTile(
+              leading: const Icon(Icons.account_circle),
+              title: Text('${state.session.userId}'),
+              subtitle: Text(
+                'الدور: ${state.session.role.ar} — الفرع ${state.session.branchId}',
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'تبديل الدور الحالي — يظهر سلوك RBAC فوراً على كل الشاشات '
+            '(الرفض النهائي من طبقة الخدمة):',
+            style: TextStyle(fontSize: 12),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final role in Role.values)
+                ChoiceChip(
+                  label: Text(role.ar, style: const TextStyle(fontSize: 12)),
+                  selected: state.session.role == role,
+                  onSelected: (_) {
+                    state.switchRole(role);
+                    Navigator.pop(ctx);
+                    _notify(context, (
+                      ok: true,
+                      message: 'سُجّل الدخول بدور ${role.ar}',
+                    ));
+                  },
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: OutlinedButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('إغلاق'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final zatca = ZatcaStatusService(state.db).status();
-    final auditRows = state.db.audit.rows.reversed.take(12).toList();
+    final chainOk = state.db.audit.verify();
     return Directionality(
       textDirection: TextDirection.rtl,
       child: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
         children: [
-          Text('الحوكمة والنسخ', style: Theme.of(context).textTheme.headlineSmall),
-          const SizedBox(height: 12),
-          // بطاقة حالة ZATCA — عرض فقط بلا أي اتصال.
+          Text('الحوكمة والنسخ',
+              style: Theme.of(context).textTheme.headlineSmall),
+          const SizedBox(height: 8),
+          // قائمة ListTiles — كل بطاقة تفتح نافذتها المخصصة بدل
+          // بطاقات متراصة تملأ الشاشة بمحتواها الكامل.
           Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('حالة الفوترة الإلكترونية (ZATCA)',
-                      style: TextStyle(fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 6),
-                  Text('المرحلة: ${zatca.phase.ar}'),
-                  Text('فواتير البيع: ${zatca.salesInvoicesCount}'),
-                  Text('الإشعارات الدائنة: ${zatca.creditNotesCount}'),
-                  Text(zatca.message,
-                      style: Theme.of(context).textTheme.bodySmall),
-                ],
-              ),
+            child: ListTile(
+              key: const ValueKey('gov-zatca-tile'),
+              leading: const Icon(Icons.receipt_long),
+              title: const Text('حالة الفوترة الإلكترونية (ZATCA)'),
+              subtitle: Text('المرحلة: ${zatca.phase.ar}'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () => _showZatcaSheet(context, zatca),
             ),
           ),
-          const SizedBox(height: 8),
-          // بطاقة النسخ الاحتياطي والاستعادة — المدير حصراً من طبقة الخدمة.
           Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('النسخ الاحتياطي والاستعادة',
-                      style: TextStyle(fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 6),
-                  const Text('نسخة JSON كاملة لكل الجداول — الاستعادة تتحقق '
-                      'من سلسلة الهاش قبل أي كتابة (المدير حصراً).',
-                      style: TextStyle(fontSize: 12)),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      ElevatedButton.icon(
-                        onPressed: () => _exportBackup(context),
-                        icon: const Icon(Icons.download),
-                        label: const Text('تصدير نسخة'),
-                      ),
-                      ElevatedButton.icon(
-                        onPressed: () => _restoreBackup(context),
-                        icon: const Icon(Icons.restore),
-                        label: const Text('استعادة'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+            child: ListTile(
+              key: const ValueKey('gov-backup-tile'),
+              leading: const Icon(Icons.backup_outlined),
+              title: const Text('النسخ الاحتياطي والاستعادة'),
+              subtitle: const Text('تصدير نسخة JSON أو استعادتها'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () => _showBackupSheet(context),
             ),
           ),
-          const SizedBox(height: 8),
-          // بطاقة سجل التدقيق — آخر 12 صفاً.
           Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: Text('سجل التدقيق (آخر الصفوف)',
-                            style: TextStyle(fontWeight: FontWeight.bold)),
-                      ),
-                      Icon(
-                        state.db.audit.verify() ? Icons.verified : Icons.error,
-                        color: state.db.audit.verify()
-                            ? Colors.green.shade700
-                            : Colors.red.shade700,
-                        size: 18,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(state.db.audit.verify() ? 'السلسلة سليمة' : 'سلسلة مكسورة!',
-                          style: const TextStyle(fontSize: 11)),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  for (final row in auditRows)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Text(
-                        '#${row.seq} ${row.actor} — ${row.action} (${row.docRef})',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 11, fontFamily: 'monospace'),
-                      ),
-                    ),
-                  if (auditRows.isEmpty)
-                    const Text('لا صفوف بعد', style: TextStyle(fontSize: 11)),
-                ],
+            child: ListTile(
+              key: const ValueKey('gov-audit-tile'),
+              leading: const Icon(Icons.history),
+              title: const Text('سجل التدقيق'),
+              subtitle: Text(
+                '${state.db.audit.rows.length} صف — بسلسلة هاش متحققة',
               ),
+              trailing: Icon(
+                chainOk ? Icons.verified : Icons.gpp_bad,
+                color: chainOk ? Colors.green : Colors.red,
+              ),
+              onTap: () => _showAuditSheet(context),
             ),
           ),
-          const SizedBox(height: 8),
-          // بطاقة الأدوار والصلاحيات — المصفوفة الثابتة.
           Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('الأدوار والصلاحيات',
-                      style: TextStyle(fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 6),
-                  for (final role in Role.values)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Text(
-                        '${role.ar}: ${Rbac.permissionsOf(role).length} صلاحية',
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                    ),
-                ],
-              ),
+            child: ListTile(
+              key: const ValueKey('gov-roles-tile'),
+              leading: const Icon(Icons.admin_panel_settings_outlined),
+              title: const Text('الأدوار والصلاحيات'),
+              subtitle: const Text('المصفوفة الكاملة لكل دور'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () => _showRolesSheet(context),
+            ),
+          ),
+          Card(
+            child: ListTile(
+              key: const ValueKey('gov-users-tile'),
+              leading: const Icon(Icons.manage_accounts),
+              title: const Text('المستخدمون والإدارة'),
+              subtitle: const Text('إدارة الجلسة والأدوار — للمدير حصراً'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () => _showUsersSheet(context),
             ),
           ),
           const SizedBox(height: 8),
@@ -359,10 +549,13 @@ class GovernanceScreen extends StatelessWidget {
                       'وسبباً غير فارغ ومقصداً صريحاً — وإلا حجب.',
                       style: const TextStyle(fontSize: 12)),
                   const SizedBox(height: 8),
-                  ElevatedButton.icon(
-                    onPressed: () => _scanSecrets(context),
-                    icon: const Icon(Icons.search, size: 18),
-                    label: const Text('فحص نص بالفاحص'),
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: ElevatedButton.icon(
+                      onPressed: () => _scanSecrets(context),
+                      icon: const Icon(Icons.search, size: 18),
+                      label: const Text('فحص نص بالفاحص'),
+                    ),
                   ),
                 ],
               ),

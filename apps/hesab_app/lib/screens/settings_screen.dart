@@ -7,7 +7,9 @@ import 'package:governance/governance.dart';
 import 'package:hisab_core/hisab_core.dart';
 
 import '../app_state.dart';
+import '../diagnostics.dart' show toggleDiagnosticsBar, kDiagnosticsVisible;
 import '../version.dart';
+import '../widgets/app_ui.dart';
 
 class SettingsScreen extends StatefulWidget {
   final AppState state;
@@ -19,71 +21,77 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  String _feedback = '';
+  /// تغذية راجعة موحدة — SnackBar أخضر للنجاح وأحمر للرفض.
+  void _notify(String message) {
+    if (mounted) {
+      showSnack(context, message, ok: snackIsOk(message));
+    }
+  }
 
   void _openFxDialog() {
     final rateCtrl = TextEditingController(
         text: widget.state.fxRateUsdToSypMicro > 0
             ? '${widget.state.fxRateUsdToSypMicro ~/ 1000000}'
             : '');
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          title: const Text('تحديث سعر الصرف دولار → ليرة'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
+    AppDialog.show<void>(
+      context,
+      title: 'تحديث سعر الصرف دولار → ليرة',
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'السعر الحالي: ${widget.state.fxRateUsdToSypMicro > 0 ? widget.state.fxRateUsdToSypMicro ~/ 1000000 : "غير معيّن"} ل.س للدولار',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          TextField(
+            controller: rateCtrl,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            decoration: const InputDecoration(
+              labelText: 'السعر الجديد (ل.س للدولار الواحد)',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'تحديث سعر الصرف للمدير حصراً — غير المصرح يرفض في الخدمة.',
+            style: TextStyle(fontSize: 11),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
             children: [
-              Text(
-                'السعر الحالي: ${widget.state.fxRateUsdToSypMicro > 0 ? widget.state.fxRateUsdToSypMicro ~/ 1000000 : "غير معيّن"} ل.س للدولار',
-                style: Theme.of(context).textTheme.bodySmall,
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('إلغاء'),
               ),
-              TextField(
-                controller: rateCtrl,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: const InputDecoration(
-                  labelText: 'السعر الجديد (ل.س للدولار الواحد)',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'تحديث سعر الصرف للمدير حصراً — غير المصرح يرفض في الخدمة.',
-                style: TextStyle(fontSize: 11),
+              const SizedBox(width: 8),
+              FilledButton.icon(
+                onPressed: () {
+                  final result = widget.state.runOp('settings-fx', () {
+                    final rate = int.tryParse(rateCtrl.text.trim());
+                    if (rate == null || rate <= 0) {
+                      throw ArgumentError('السعر رقم موجب');
+                    }
+                    widget.state.cash.setExchangeRate(
+                      session: widget.state.session,
+                      fromCurrency: 'USD',
+                      toCurrency: 'SYP',
+                      rateMicro: rate * 1000000,
+                      at: DateTime.now().toUtc(),
+                    );
+                    return 'حُدّث سعر الصرف: 1\$ = $rate ل.س';
+                  });
+                  Navigator.of(ctx).pop();
+                  _notify(result.message);
+                },
+                icon: const Icon(Icons.save),
+                label: const Text('اعتماد'),
               ),
             ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('إلغاء'),
-            ),
-            FilledButton.icon(
-              onPressed: () {
-                final result = widget.state.runOp('settings-fx', () {
-                  final rate = int.tryParse(rateCtrl.text.trim());
-                  if (rate == null || rate <= 0) {
-                    throw ArgumentError('السعر رقم موجب');
-                  }
-                  widget.state.cash.setExchangeRate(
-                    session: widget.state.session,
-                    fromCurrency: 'USD',
-                    toCurrency: 'SYP',
-                    rateMicro: rate * 1000000,
-                    at: DateTime.now().toUtc(),
-                  );
-                  return 'حُدّث سعر الصرف: 1\$ = $rate ل.س';
-                });
-                Navigator.of(ctx).pop();
-                setState(() => _feedback = result.message);
-              },
-              icon: const Icon(Icons.save),
-              label: const Text('حفظ'),
-            ),
-          ],
-        ),
+        ],
       ),
     );
   }
@@ -184,7 +192,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       '${MoneyInput.format(plan.monthlyFeeMinor)} ل.س';
                 });
                 Navigator.pop(ctx);
-                setState(() => _feedback = result.message);
+                _notify(result.message);
               },
               child: const Text('حفظ'),
             ),
@@ -243,7 +251,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       'نشط حتى ${t.periodEnd.toLocal().toString().substring(0, 10)}';
                 });
                 Navigator.pop(ctx);
-                setState(() => _feedback = result.message);
+                _notify(result.message);
               },
               child: const Text('حفظ'),
             ),
@@ -327,7 +335,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               '${MoneyInput.format(inv.amountMinor)} ${inv.currency}';
                         });
                         Navigator.pop(ctx);
-                        setState(() => _feedback = result.message);
+                        _notify(result.message);
                       },
                 child: const Text('تجديد'),
               ),
@@ -431,7 +439,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         'من ${pay.registerId}';
                   });
                   Navigator.pop(ctx);
-                  setState(() => _feedback = result.message);
+                  _notify(result.message);
                 },
                 child: const Text('سداد'),
               ),
@@ -509,7 +517,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 return 'عُلّق المستأجر «${t.name}»';
                               });
                               setDialogState(() {});
-                              setState(() => _feedback = result.message);
+                              _notify(result.message);
                             },
                       child: const Text('تعليق'),
                     ),
@@ -527,7 +535,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 return 'استُؤنف المستأجر «${t.name}»';
                               });
                               setDialogState(() {});
-                              setState(() => _feedback = result.message);
+                              _notify(result.message);
                             },
                       child: const Text('استئناف'),
                     ),
@@ -545,7 +553,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 return 'أُلغي اشتراك المستأجر «${t.name}»';
                               });
                               setDialogState(() {});
-                              setState(() => _feedback = result.message);
+                              _notify(result.message);
                             },
                       child: const Text('إلغاء الاشتراك'),
                     ),
@@ -639,7 +647,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           return 'عُطّلت الخطة «${p.name}»';
                         });
                         Navigator.pop(ctx);
-                        setState(() => _feedback = result.message);
+                        _notify(result.message);
                       },
                 child: const Text('تعطيل'),
               ),
@@ -650,18 +658,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  // ── الواجهة ──
+
   @override
   Widget build(BuildContext context) {
     final state = widget.state;
+    final isManager = state.session.role == Role.manager;
+    final activePlans = state.db.saasPlans.values.where((p) => !p.isDeleted);
+    final tenants = state.db.saasTenants.values.where((t) => !t.isDeleted);
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
           children: [
             Text('الإعدادات', style: Theme.of(context).textTheme.headlineSmall),
             const SizedBox(height: 8),
+            // سعر الصرف — نافذة صغيرة بالحقل وزر اعتماد.
             Card(
               child: ListTile(
                 leading: const Icon(Icons.currency_exchange),
@@ -678,10 +692,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
             Card(
-              child: ListTile(
-                leading: const Icon(Icons.store),
-                title: const Text('الفرع النشط'),
-                subtitle: const Text('الفرع الرئيسي (branch 1) — المستودع 1'),
+              child: const ListTile(
+                leading: Icon(Icons.store),
+                title: Text('الفرع النشط'),
+                subtitle: Text('الفرع الرئيسي (branch 1) — المستودع 1'),
               ),
             ),
             Card(
@@ -693,59 +707,68 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
             ),
-            // بطاقة المنصة كخدمة SaaS (T19) — الخطط والمستأجرون والتجديد.
+            // بطاقة المنصة كخدمة SaaS — الخطة الحالية والحدود فقط، وأزرار
+            // الإدارة كلها خلف «إدارة المنصة» للمدير حصراً.
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('المنصة كخدمة (SaaS)',
-                        style: TextStyle(fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        const Icon(Icons.cloud_business),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text('المنصة كخدمة (SaaS)',
+                              style: TextStyle(fontWeight: FontWeight.bold)),
+                        ),
+                        if (isManager)
+                          OutlinedButton.icon(
+                            key: const ValueKey('saas-admin-open'),
+                            onPressed: _openSaasAdminSheet,
+                            icon: const Icon(Icons.admin_panel_settings,
+                                size: 18),
+                            label: const Text('إدارة المنصة'),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
                     Text(
-                      'الخطط: ${state.db.saasPlans.values.where((p) => !p.isDeleted).map((p) => "${p.name} (${p.monthlyFeeMinor ~/ 100} ${p.currency}، ${p.maxUsers} مستخدمين، ${p.maxInvoicesPerMonth} فاتورة/شهر)").join(" • ")}',
+                      'الخطط المتاحة: ${activePlans.map((p) => "${p.name} (${p.monthlyFeeMinor ~/ 100} ${p.currency}، ${p.maxUsers} مستخدمين، ${p.maxInvoicesPerMonth} فاتورة/شهر)").join(" • ")}',
                       style: const TextStyle(fontSize: 12),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'المستأجرون: ${state.db.saasTenants.values.where((t) => !t.isDeleted).map((t) => "${t.name} (${t.status.name})").join(" • ")}',
+                      tenants.isEmpty
+                          ? 'لا مستأجرين مسجلين بعد'
+                          : 'المستأجرون: ${tenants.map((t) => "${t.name} (${t.status.name})").join(" • ")}',
                       style: const TextStyle(fontSize: 12),
                     ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        ElevatedButton(
-                          onPressed: () => _openSaasPlanDialog(context),
-                          child: const Text('إنشاء خطة'),
-                        ),
-                        ElevatedButton(
-                          onPressed: () => _openSaasTenantDialog(context),
-                          child: const Text('تسجيل مستأجر'),
-                        ),
-                        ElevatedButton(
-                          onPressed: () => _openSaasRenewDialog(context),
-                          child: const Text('تجديد اشتراك'),
-                        ),
-                        ElevatedButton(
-                          onPressed: () => _openSaasPayDialog(context),
-                          child: const Text('سداد فاتورة'),
-                        ),
-                        OutlinedButton(
-                          onPressed: () =>
-                              _openSaasTenantActionsDialog(context),
-                          child: const Text('تعليق/استئناف/إلغاء'),
-                        ),
-                        OutlinedButton(
-                          onPressed: () =>
-                              _openSaasDeactivatePlanDialog(context),
-                          child: const Text('تعطيل خطة'),
-                        ),
-                      ],
-                    ),
                   ],
+                ),
+              ),
+            ),
+            // تشخيص متقدم — مفتاح إظهار/إخفاء شريط التشخيص وبياناته
+            // (نفس مفتاح الضغط المطول على عنوان الـ AppBar).
+            ValueListenableBuilder<bool>(
+              valueListenable: kDiagnosticsVisible,
+              builder: (context, visible, _) => Card(
+                child: ListTile(
+                  key: const ValueKey('settings-diagnostics'),
+                  leading: const Icon(Icons.monitor_heart_outlined),
+                  title: const Text('تشخيص متقدم'),
+                  subtitle: const Text(
+                    'إظهار شريط التشخيص وبيانات الإقلاع — أو اضغط مطولاً '
+                    'عنوان أي شاشة',
+                  ),
+                  trailing: Switch(
+                    value: visible,
+                    onChanged: (_) {
+                      toggleDiagnosticsBar();
+                      setState(() {});
+                    },
+                  ),
                 ),
               ),
             ),
@@ -757,15 +780,118 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   'واجهة 2026 — لوحة قيادة، نقطة بيع، أصناف وصناديق متعددة '
                   'العملات، مشتريات ومخازن وتقارير.',
                 ),
+                onTap: _openAboutDialog,
               ),
             ),
-            if (_feedback.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(_feedback, style: const TextStyle(fontSize: 12)),
-              ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// «حول التطبيق» يبقى Dialog — الإصدار والبناء ظاهران بوضوح.
+  void _openAboutDialog() {
+    AppDialog.show<void>(
+      context,
+      title: '$kAppName — حول التطبيق',
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'الإصدار: $kAppVersion (بناء $kAppBuild)',
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'واجهة 2026 الاستجابية — شريط تنقل سفلي على الهاتف، شريط ثابت '
+            'على الشاشات العريضة.',
+            style: TextStyle(fontSize: 13),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'مال int بالوحدة الصغرى حصراً، RBAC وتدقيق بسلسلة هاش، ومحرك '
+            'عملات ليرة سورية ودولار.',
+            style: TextStyle(fontSize: 13),
+          ),
+          const SizedBox(height: 14),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('إغلاق'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// نافذة «إدارة المنصة» — للمدير حصراً: كل أزرار SaaS القديمة
+  /// (إنشاء خطة، تسجيل مستأجر، تجديد، سداد، تعليق/إلغاء، تعطيل)
+  /// من نافذة واحدة فلا تظهر للتابع العادي إطلاقاً.
+  void _openSaasAdminSheet() {
+    // حاجز RBAC واضح في الواجهة أيضاً — الرفض النهائي في طبقة الخدمة.
+    if (widget.state.session.role != Role.manager) {
+      showSnack(context, 'إدارة المنصة للمدير حصراً', ok: false);
+      return;
+    }
+    AppSheet.show<void>(
+      context,
+      title: 'إدارة المنصة (SaaS)',
+      initialHeight: 0.6,
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            leading: const Icon(Icons.add_business),
+            title: const Text('إنشاء خطة'),
+            onTap: () {
+              Navigator.of(ctx).pop();
+              _openSaasPlanDialog(context);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.person_add_alt),
+            title: const Text('تسجيل مستأجر'),
+            onTap: () {
+              Navigator.of(ctx).pop();
+              _openSaasTenantDialog(context);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.event_repeat),
+            title: const Text('تجديد اشتراك'),
+            onTap: () {
+              Navigator.of(ctx).pop();
+              _openSaasRenewDialog(context);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.receipt),
+            title: const Text('سداد فاتورة'),
+            onTap: () {
+              Navigator.of(ctx).pop();
+              _openSaasPayDialog(context);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.pause_circle_outline),
+            title: const Text('تعليق/استئناف/إلغاء مستأجر'),
+            onTap: () {
+              Navigator.of(ctx).pop();
+              _openSaasTenantActionsDialog(context);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.block),
+            title: const Text('تعطيل خطة اشتراك'),
+            onTap: () {
+              Navigator.of(ctx).pop();
+              _openSaasDeactivatePlanDialog(context);
+            },
+          ),
+        ],
       ),
     );
   }

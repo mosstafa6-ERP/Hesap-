@@ -3,19 +3,72 @@
 /// مثال مرجعي: «أعط الموزع زياد 150$» ⇒ يفك الأمر، يجد صندوق الدولار،
 /// وإن لم يكفِ رصيده يحوّل آلياً من صندوق الليرة بالسعر المعتمد ثم يدفع
 /// ويسجل كل شيء. الرفض من طبقة الخدمة (RBAC) يظهر برسالة واضحة.
+///
+/// واجهة 2026: أي عملية مالية (أعط/ادفع/سدد/سلفة/حوّل) تمر أولاً على
+/// نافذة تأكيد تعرض الأمر والعملية المقترحة والمبلغ قبل التنفيذ،
+/// والأوامر الاستعلامية تعرض النتيجة داخل فقاعة مع زر «عرض التفاصيل»
+/// يفتح تقريرها في نافذة قابلة للتمرير.
 library;
 
 import 'package:flutter/material.dart';
-import 'package:governance/governance.dart';
 
 import '../app_state.dart';
+import '../widgets/app_ui.dart';
 
 class _ChatMessage {
   final String text;
   final bool fromUser;
   final List<String> steps;
 
-  const _ChatMessage(this.text, {required this.fromUser, this.steps = const []});
+  /// أمر استعلامي — فقاعته تحمل زر «عرض التفاصيل».
+  final bool isQuery;
+
+  const _ChatMessage(
+    this.text, {
+    required this.fromUser,
+    this.steps = const [],
+    this.isQuery = false,
+  });
+}
+
+/// تصنيف الأمر قبل التنفيذ — عرضية حصراً: يحدد هل يحتاج نافذة تأكيد
+/// قبل لمس النواة، ويستخرج المبلغ للعرض فقط (التنفيذ يبقى من الخدمة).
+class _CommandClassification {
+  final bool financial;
+  final String verbAr;
+  final String? amountText;
+
+  const _CommandClassification({
+    required this.financial,
+    required this.verbAr,
+    this.amountText,
+  });
+
+  static _CommandClassification of(String text) {
+    final t = text.trim();
+    const financialVerbs = {
+      'أعط': 'صرف من صندوق وتسجيل سند',
+      'ادفع': 'صرف من صندوق وتسجيل سند',
+      'سدد': 'صرف من صندوق وتسجيل سند',
+      'سلفة': 'سلفة موظف من صندوق',
+      'حوّل': 'تحويل بين الصناديق بالسعر المعتمد',
+      'حول': 'تحويل بين الصناديق بالسعر المعتمد',
+      'اعتمد': 'سداد مستحقات',
+    };
+    for (final entry in financialVerbs.entries) {
+      if (t.contains(entry.key)) {
+        // استخراج المبلغ للعرض — أول رقم متسلسل في النص.
+        final match = RegExp(r'\d[\d,\.]*').firstMatch(t);
+        return _CommandClassification(
+          financial: true,
+          verbAr: entry.value,
+          amountText: match?.group(0),
+        );
+      }
+    }
+    return const _CommandClassification(
+        financial: false, verbAr: 'استعلام');
+  }
 }
 
 class AiChatScreen extends StatefulWidget {
@@ -53,11 +106,9 @@ class _AiChatScreenState extends State<AiChatScreen> {
     super.dispose();
   }
 
-  void _send(String text) {
-    if (text.trim().isEmpty) return;
-    // توحيد الميزات 6.2.0+59: الوكيل المتقدم (T17) أولاً — أوامر مركبة
-    // (سلفة موظف، كشف حساب، أعمار، تقييم موردين، اقتراحات) — وإن لم يفهم
-    // الأمر يعود للوكيل الأساسي (أوامر الصناديق والتحويل والرصيد).
+  /// تنفيذ الأمر فعلياً — نفس المسار القوي عبر النواة (الوكيل المتقدم
+  /// أولاً ثم الأساسي) بلا أي مسار مختصر.
+  void _execute(String text) {
     final advanced =
         widget.state.agentAdvanced.execute(widget.state.session, text);
     final result = advanced.intent == 'unknown'
@@ -70,10 +121,137 @@ class _AiChatScreenState extends State<AiChatScreen> {
           result.message,
           fromUser: false,
           steps: result.steps,
+          isQuery: !result.ok || _CommandClassification.of(text).financial == false,
         ),
       );
       _inputCtrl.clear();
     });
+    _scrollToBottom();
+  }
+
+  /// إرسال أمر من المستخدم — المالي يفتح نافذة التأكيد أولاً.
+  void _send(String text) {
+    if (text.trim().isEmpty) return;
+    final classification = _CommandClassification.of(text);
+    if (classification.financial) {
+      _showConfirmationSheet(text, classification);
+    } else {
+      _execute(text);
+    }
+  }
+
+  /// نافذة التأكيد قبل أي عملية مالية — الأمر والعملية المقترحة
+  /// والمبلغ والصندوق/الحساب الذي يحدده الوكيل من النواة، بزري
+  /// «تأكيد» و«إلغاء» بلا أي تنفيذ قبل الضغط.
+  void _showConfirmationSheet(
+      String command, _CommandClassification classification) {
+    AppSheet.show<void>(
+      context,
+      title: 'تأكيد العملية المالية',
+      initialHeight: 0.55,
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Card(
+            color: Theme.of(ctx).colorScheme.surfaceContainerHighest,
+            margin: EdgeInsets.zero,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('الأمر: $command',
+                      style: const TextStyle(
+                          fontSize: 13, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 6),
+                  Text('العملية المقترحة: ${classification.verbAr}',
+                      style: const TextStyle(fontSize: 13)),
+                  if (classification.amountText != null)
+                    Text('المبلغ: ${classification.amountText}',
+                        style: const TextStyle(
+                            fontSize: 13, fontWeight: FontWeight.bold)),
+                  const Text(
+                    'الصندوق/الحساب: يحدده الوكيل من النواة ويعرضه في '
+                    'خطوات التنفيذ قبل القيد النهائي.',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              TextButton(
+                key: const ValueKey('agent-cancel'),
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('إلغاء'),
+              ),
+              const SizedBox(width: 8),
+              FilledButton.icon(
+                key: const ValueKey('agent-confirm'),
+                onPressed: () {
+                  Navigator.of(ctx).pop();
+                  _execute(command);
+                },
+                icon: const Icon(Icons.check_circle, size: 18),
+                label: const Text('تأكيد'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// نافذة تفاصيل نتيجة استعلامية — النص الكامل وخطوات التنفيذ.
+  void _openResultDetails(_ChatMessage m) {
+    AppSheet.show<void>(
+      context,
+      title: 'تفاصيل النتيجة',
+      initialHeight: 0.8,
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: Theme.of(ctx).colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: SelectableText(
+              m.text,
+              style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
+            ),
+          ),
+          if (m.steps.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            const Text('خطوات التنفيذ:',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+            for (final step in m.steps)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Text('↳ $step',
+                    style: const TextStyle(fontSize: 12)),
+              ),
+          ],
+          const SizedBox(height: 10),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: OutlinedButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('إغلاق'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scrollCtrl.hasClients) {
         _scrollCtrl.animateTo(
@@ -92,7 +270,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
       child: Column(
         children: [
           Container(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(12),
             child: Row(
               children: [
                 const Icon(Icons.auto_awesome, color: Color(0xFF2563EB)),
@@ -123,7 +301,9 @@ class _AiChatScreenState extends State<AiChatScreen> {
                     padding: const EdgeInsets.all(12),
                     constraints: const BoxConstraints(maxWidth: 560),
                     decoration: BoxDecoration(
-                      color: m.fromUser ? const Color(0xFF2563EB) : Colors.grey.shade200,
+                      color: m.fromUser
+                          ? const Color(0xFF2563EB)
+                          : Colors.grey.shade200,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Column(
@@ -132,7 +312,8 @@ class _AiChatScreenState extends State<AiChatScreen> {
                         Text(
                           m.text,
                           style: TextStyle(
-                            color: m.fromUser ? Colors.white : Colors.black87,
+                            color:
+                                m.fromUser ? Colors.white : Colors.black87,
                           ),
                         ),
                         for (final step in m.steps) ...[
@@ -141,8 +322,27 @@ class _AiChatScreenState extends State<AiChatScreen> {
                             '↳ $step',
                             style: TextStyle(
                               fontSize: 12,
-                              color: m.fromUser ? Colors.white70 : Colors.black54,
+                              color: m.fromUser
+                                  ? Colors.white70
+                                  : Colors.black54,
                             ),
+                          ),
+                        ],
+                        // زر «عرض التفاصيل» على الفقاعات الاستعلامية —
+                        // يفتح التقرير الكامل في نافذة قابلة للتمرير.
+                        if (!m.fromUser && m.isQuery) ...[
+                          const SizedBox(height: 6),
+                          TextButton.icon(
+                            key: ValueKey('agent-details-$i'),
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8),
+                              minimumSize: const Size(0, 32),
+                            ),
+                            onPressed: () => _openResultDetails(m),
+                            icon: const Icon(Icons.open_in_new, size: 14),
+                            label: const Text('عرض التفاصيل',
+                                style: TextStyle(fontSize: 12)),
                           ),
                         ],
                       ],

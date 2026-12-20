@@ -20,6 +20,8 @@ import 'package:governance/governance.dart';
 import 'package:hisab_core/hisab_core.dart';
 
 import '../app_state.dart';
+import '../diagnostics.dart' show kDiagnosticsVisible;
+import '../widgets/app_ui.dart';
 
 /// ألوان بطاقات الأقسام — هوية بصرية ثابتة لكل إدارة.
 const List<Color> kSectionColors = [
@@ -120,158 +122,180 @@ class DashboardScreen extends StatelessWidget {
     final kpis = state.dashboardKpis;
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'لوحة القيادة 2026',
-              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'الفرع الرئيسي — المستخدم: ${state.session.userId} (${state.session.role.ar})',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            const SizedBox(height: 12),
-            // سطر التشخيص الحي أعلى اللوحة (مؤقت): حالة المخزن، الدور،
-            // عدد الأصناف والفواتير، واسم الخطوة التي ينتظرها التطبيق.
-            _BootDiagnosticsLine(state: state),
-            const SizedBox(height: 12),
-            // شريط مؤشرات الأداء — أربع بطاقات مضغوطة من بيانات اليوم.
-            _KpiBar(kpis: kpis),
-            const SizedBox(height: 12),
-            // بطاقة التنبيهات الذكية — عين ERP 2026 على المخزون والصلاحية
-            // والذمم والسيولة والاشتراكات: الحرج أولاً ثم التحذير فالمعلومة.
-            _AlertsCard(state: state),
-            const SizedBox(height: 12),
-            // بطاقة أول تشغيل: جلسة المدير الافتراضية والبذرة أُنشئتا محلياً.
-            if (state.firstRunSessionCreated || state.firstRunSeedCreated)
-              Card(
-                color: const Color(0xFFEFF6FF),
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Text(
-                    'أول تشغيل: أُنشئ دور مدير افتراضي محلي وجلسة '
-                    '«${state.session.userId}» مع الفرع الرئيسي وصندوقي '
-                    'الليرة والدولار (عملة أساسية SYP). يمكنك البدء من '
-                    'نقطة البيع مباشرة.',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ),
-              ),
-            const SizedBox(height: 12),
-            // شبكة الأقسام — البطاقات غير المصرح بها محجوبة RBAC.
-            _SectionGrid(state: state, onOpenSection: onOpenSection),
-            const SizedBox(height: 16),
-            // حالة فارغة صريحة: قاعدة بلا صناديق تُشرح ولا تُترك صامتة.
-            if (registers.isEmpty)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    children: [
-                      const Icon(Icons.account_balance_wallet_outlined, size: 40),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'لا توجد صناديق نقدية بعد',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'افتح شاشة «الصناديق والعملات» وأضف صندوقاً لتظهر أرصدته هنا.',
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
-              )
-            else
-              _RegistersGrid(registers: registers),
-            const SizedBox(height: 24),
-            Center(
-              child: Column(
-                children: [
-                  // ElevatedButton عادي (لا .icon) — نوعه الحقيقي ElevatedButton
-                  // حرفياً فتعثر عليه باحثو الاختبارات على كل إصدارات Flutter.
-                  SizedBox(
-                    width: 260,
-                    height: 120,
-                    child: ElevatedButton(
-                      onPressed: onOpenPos,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF2563EB),
-                        foregroundColor: Colors.white,
-                        elevation: 8,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: const [
-                          Icon(Icons.point_of_sale, size: 34),
-                          SizedBox(width: 8),
-                          // FittedBox داخل Flexible: النص يتقلص بدل الفيض
-                          // مهما كان عرض الزر أو حجم الخط الفعلي.
-                          Flexible(
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                'نقطة البيع',
-                                style: TextStyle(
-                                    fontSize: 24, fontWeight: FontWeight.bold),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        // زر الإجراءات السريعة — أي إجراء إضافي من نافذة واحدة فلا
+        // صفوف أزرار دائمة تشغل جسم اللوحة.
+        floatingActionButton: FloatingActionButton.extended(
+          key: const ValueKey('dashboard-quick-actions'),
+          onPressed: _showQuickActions,
+          icon: const Icon(Icons.bolt),
+          label: const Text('إجراءات سريعة'),
+        ),
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 84),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'لوحة القيادة 2026',
+                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    'بيع سريع — تحصيل فوري في صندوق العملة',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
               ),
-            ),
-            const SizedBox(height: 24),
-            Text(
-              'آخر فواتير البيع',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            ...state.invoices.take(5).map((i) => Card(
-                  child: ListTile(
-                    leading: const Icon(Icons.receipt_long),
-                    title: Text('${i.id} — ${i.customerId ?? "بيع نقدي"}'),
-                    subtitle: Text(
-                      '${MoneyInput.format(i.totalMinor)} ${i.currencyCode}'
-                      ' • صرف ${(i.exchangeRateMicro / 1000000).toStringAsFixed(2)}'
-                      ' • ${i.status == SalesInvoiceStatus.paid ? "مسددة" : "آجلة"}',
-                    ),
-                    trailing: Text(
-                      '${i.lines.length} أسطر',
+              const SizedBox(height: 6),
+              Text(
+                'الفرع الرئيسي — المستخدم: ${state.session.userId} (${state.session.role.ar})',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 12),
+              // سطر تشخيص الإقلاع مخفي افتراضياً بعد استقرار الإقلاع
+              // (نفس مفتاح شريط التشخيص) — بياناته باقية والمساحة حرّة.
+              ValueListenableBuilder<bool>(
+                valueListenable: kDiagnosticsVisible,
+                builder: (context, visible, _) => visible
+                    ? Column(children: [
+                        _BootDiagnosticsLine(state: state),
+                        const SizedBox(height: 12),
+                      ])
+                    : const SizedBox.shrink(),
+              ),
+              // شريط مؤشرات الأداء — أربع بطاقات مضغوطة من بيانات اليوم.
+              _KpiBar(kpis: kpis),
+              const SizedBox(height: 12),
+              // بطاقة التنبيهات الذكية — عين ERP 2026 على المخزون والصلاحية
+              // والذمم والسيولة والاشتراكات: الحرج أولاً ثم التحذير فالمعلومة.
+              _AlertsCard(state: state),
+              const SizedBox(height: 12),
+              // بطاقة أول تشغيل: جلسة المدير الافتراضية والبذرة أُنشئتا محلياً.
+              if (state.firstRunSessionCreated || state.firstRunSeedCreated)
+                Card(
+                  color: const Color(0xFFEFF6FF),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Text(
+                      'أول تشغيل: أُنشئ دور مدير افتراضي محلي وجلسة '
+                      '«${state.session.userId}» مع الفرع الرئيسي وصندوقي '
+                      'الليرة والدولار (عملة أساسية SYP). يمكنك البدء من '
+                      'نقطة البيع مباشرة.',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ),
-                )),
-            if (state.invoices.isEmpty)
-              Text(
-                'لا فواتير بعد — ابدأ من نقطة البيع.',
-                style: Theme.of(context).textTheme.bodySmall,
+                ),
+              const SizedBox(height: 12),
+              // شبكة الأقسام — البطاقات غير المصرح بها محجوبة RBAC.
+              _SectionGrid(state: state, onOpenSection: onOpenSection),
+              const SizedBox(height: 16),
+              // حالة فارغة صريحة: قاعدة بلا صناديق تُشرح ولا تُترك صامتة.
+              if (registers.isEmpty)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      children: [
+                        const Icon(Icons.account_balance_wallet_outlined, size: 40),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'لا توجد صناديق نقدية بعد',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'افتح شاشة «الصناديق والعملات» وأضف صندوقاً لتظهر أرصدته هنا.',
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              else
+                _RegistersGrid(registers: registers),
+              const SizedBox(height: 20),
+              // آخر الفواتير — قائمة مضغوطة بأول 3 فواتير فقط، و«عرض
+              // الكل» يفتح تبويب الفواتير فلا القائمة الطويلة تشغل اللوحة.
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'آخر فواتير البيع',
+                      style: Theme.of(context).textTheme.titleMedium
+                          ?.copyWith(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                  if (onOpenSection != null)
+                    TextButton.icon(
+                      key: const ValueKey('view-all-invoices'),
+                      onPressed: () => onOpenSection!(AppSection.invoices),
+                      icon: const Icon(Icons.arrow_back, size: 16),
+                      label: const Text('عرض الكل'),
+                    ),
+                ],
               ),
-          ],
+              const SizedBox(height: 8),
+              ...state.invoices.take(3).map((i) => Card(
+                    child: ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.receipt_long),
+                      title: Text('${i.id} — ${i.customerId ?? "بيع نقدي"}'),
+                      subtitle: Text(
+                        '${MoneyInput.format(i.totalMinor)} ${i.currencyCode}'
+                        ' • ${(i.exchangeRateMicro / 1000000).toStringAsFixed(2)}'
+                        ' • ${i.status == SalesInvoiceStatus.paid ? "مسددة" : "آجلة"}',
+                      ),
+                    ),
+                  )),
+              if (state.invoices.isEmpty)
+                Text(
+                  'لا فواتير بعد — ابدأ من نقطة البيع.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+            ],
+          ),
         ),
       ),
+    );
+  }
+
+  /// نافذة «الإجراءات السريعة» — بيع، فاتورة، تقارير، أصناف، صناديق:
+  /// كلها من زر واحد بدل صفوف أزرار دائمة في جسم اللوحة.
+  void _showQuickActions() {
+    final ctx = context;
+    AppActionMenu.show(
+      ctx,
+      title: 'إجراءات سريعة',
+      actions: [
+        AppAction(
+          'بيع سريع — نقطة البيع',
+          icon: Icons.point_of_sale,
+          color: const Color(0xFF2563EB),
+          onTap: onOpenPos,
+        ),
+        if (onOpenSection != null) ...[
+          AppAction(
+            'إنشاء فاتورة',
+            icon: Icons.receipt,
+            onTap: () => onOpenSection!(AppSection.invoices),
+          ),
+          AppAction(
+            'تقارير اليوم',
+            icon: Icons.bar_chart,
+            onTap: () => onOpenSection!(AppSection.reports),
+          ),
+          AppAction(
+            'الأصناف والمخزون',
+            icon: Icons.inventory_2,
+            onTap: () => onOpenSection!(AppSection.items),
+          ),
+          AppAction(
+            'الصناديق والعملات',
+            icon: Icons.account_balance_wallet,
+            onTap: () => onOpenSection!(AppSection.cashRegisters),
+          ),
+        ],
+      ],
     );
   }
 }

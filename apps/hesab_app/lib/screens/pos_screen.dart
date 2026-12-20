@@ -23,6 +23,7 @@ import 'package:flutter/services.dart';
 import 'package:hisab_core/hisab_core.dart';
 
 import '../app_state.dart';
+import '../widgets/app_ui.dart';
 
 /// سطر في سلة نقطة البيع.
 class _CartLine {
@@ -79,7 +80,6 @@ class _PosScreenState extends State<PosScreen> {
   final _priceCtrl = TextEditingController();
   final _focusBarcode = FocusNode();
   String _registerId = 'R-SYP';
-  String _feedback = '';
   final List<_CartLine> _cart = [];
   final List<List<_CartLine>> _heldInvoices = [];
   int? _selectedLine;
@@ -104,14 +104,13 @@ class _PosScreenState extends State<PosScreen> {
     final code = barcode.trim();
     if (code.isEmpty) return;
     final itemId = widget.state.transfers.findByBarcode(code);
-    setState(() => _feedback = '');
     if (itemId == null) {
       _showBindBarcodeDialog(code);
       return;
     }
     final item = widget.state.db.items[itemId];
     if (item == null || item.isDeleted) {
-      setState(() => _feedback = 'الصنف «$itemId» غير متاح');
+      showSnack(context, 'الصنف «$itemId» غير متاح', ok: false);
       return;
     }
     final byWeight = _isWeightUnit(item.unit);
@@ -130,9 +129,9 @@ class _PosScreenState extends State<PosScreen> {
         byWeight: byWeight,
       ));
       _selectedLine = _cart.length - 1;
-      _feedback = 'أُضيف «${item.name}» إلى السلة';
       _barcodeCtrl.clear();
     });
+    showSnack(context, 'أُضيف «${item.name}» إلى السلة');
     _focusBarcode.requestFocus();
   }
 
@@ -148,80 +147,83 @@ class _PosScreenState extends State<PosScreen> {
   void _showBindBarcodeDialog(String code) {
     final items = widget.state.items.where((i) => !i.isDeleted).toList();
     String? selectedItemId = items.isNotEmpty ? items.first.id : null;
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: StatefulBuilder(
-          builder: (ctx, setDialogState) => AlertDialog(
-            title: Text('باركود غير مسجّل — $code'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'الباركود «$code» غير مرتبط بأي صنف — اختر الصنف '
-                  'لربطه فوراً وسيُضاف للسلة بعد الربط.',
-                  style: const TextStyle(fontSize: 13),
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  key: const ValueKey('bind-item-pick'),
-                  value: selectedItemId,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'الصنف المراد ربط الباركود به',
-                    border: OutlineInputBorder(),
+    AppDialog.show<void>(
+      context,
+      title: 'باركود غير مسجّل — $code',
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'الباركود «$code» غير مرتبط بأي صنف — اختر الصنف '
+              'لربطه فوراً وسيُضاف للسلة بعد الربط.',
+              style: const TextStyle(fontSize: 13),
+            ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              key: const ValueKey('bind-item-pick'),
+              value: selectedItemId,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'الصنف المراد ربط الباركود به',
+                border: OutlineInputBorder(),
+              ),
+              items: [
+                for (final i in items)
+                  DropdownMenuItem(
+                    value: i.id,
+                    child: Text('${i.id} — ${i.name}',
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
                   ),
-                  items: [
-                    for (final i in items)
-                      DropdownMenuItem(
-                        value: i.id,
-                        child: Text('${i.id} — ${i.name}',
-                            maxLines: 1, overflow: TextOverflow.ellipsis),
-                      ),
-                  ],
-                  onChanged: (v) =>
-                      setDialogState(() => selectedItemId = v),
+              ],
+              onChanged: (v) =>
+                  setDialogState(() => selectedItemId = v),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(
+                  key: const ValueKey('bind-cancel'),
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: const Text('إلغاء'),
+                ),
+                const SizedBox(width: 8),
+                FilledButton.icon(
+                  key: const ValueKey('bind-confirm'),
+                  onPressed: selectedItemId == null
+                      ? null
+                      : () {
+                          final target = selectedItemId!;
+                          final result = widget.state.runOp('pos-bind-barcode', () {
+                            widget.state.productsAdvanced.registerItemBarcode(
+                              session: widget.state.session,
+                              barcode: code,
+                              itemId: target,
+                              at: DateTime.now().toUtc(),
+                            );
+                            return 'رُبط الباركود «$code» بالصنف $target';
+                          });
+                          Navigator.of(ctx).pop();
+                          if (result.ok) {
+                            // إعادة الإضافة بعد الربط الناجح — الصنف يدخل السلة.
+                            _addByBarcode(code);
+                            // الرسالة المجمعة — الربط والإضافة معاً صريحتان.
+                            if (mounted) {
+                              showSnack(context,
+                                  '${result.message} — أُضيف للسلة');
+                            }
+                          } else if (mounted) {
+                            showSnack(context, result.message, ok: false);
+                          }
+                        },
+                  icon: const Icon(Icons.link, size: 18),
+                  label: const Text('ربط وإضافة'),
                 ),
               ],
             ),
-            actions: [
-              TextButton(
-                key: const ValueKey('bind-cancel'),
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('إلغاء'),
-              ),
-              FilledButton.icon(
-                key: const ValueKey('bind-confirm'),
-                onPressed: selectedItemId == null
-                    ? null
-                    : () {
-                      final target = selectedItemId!;
-                      final result = widget.state.runOp('pos-bind-barcode', () {
-                        widget.state.productsAdvanced.registerItemBarcode(
-                          session: widget.state.session,
-                          barcode: code,
-                          itemId: target,
-                          at: DateTime.now().toUtc(),
-                        );
-                        return 'رُبط الباركود «$code» بالصنف $target';
-                      });
-                      Navigator.of(ctx).pop();
-                      if (result.ok) {
-                        // إعادة الإضافة بعد الربط الناجح — الصنف يدخل السلة.
-                        _addByBarcode(code);
-                      }
-                      // الرسالة المجمعة — الربط والإضافة معاً صريحتان.
-                      setState(() => _feedback = result.ok
-                          ? '${result.message} — أُضيف للسلة'
-                          : result.message);
-                    },
-                icon: const Icon(Icons.link, size: 18),
-                label: const Text('ربط وإضافة'),
-              ),
-            ],
-          ),
+          ],
         ),
       ),
     );
@@ -293,7 +295,6 @@ class _PosScreenState extends State<PosScreen> {
       ];
 
   void _sellManual() {
-    setState(() => _feedback = '');
     final result = widget.state.runOp('pos-sell', () {
       final qty = int.tryParse(_qtyCtrl.text.trim());
       if (qty == null || qty <= 0) throw ArgumentError('الكمية رقم صحيح موجب');
@@ -309,11 +310,15 @@ class _PosScreenState extends State<PosScreen> {
       );
       return 'تم البيع: ${invoice.id} بمبلغ ${MoneyInput.format(invoice.totalMinor)}';
     });
-    setState(() => _feedback = result.message);
-    if (!result.ok) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(result.message), backgroundColor: Colors.red.shade700),
-      );
+    // تغذية راجعة موحدة — SnackBar أخضر للنجاح وأحمر للرفض بدل نص دائم.
+    if (!mounted) return;
+    showSnack(context, result.message, ok: result.ok);
+    if (result.ok) {
+      setState(() {
+        _itemCtrl.clear();
+        _priceCtrl.clear();
+        _qtyCtrl.text = '1';
+      });
     }
   }
 
@@ -388,15 +393,14 @@ class _PosScreenState extends State<PosScreen> {
     });
     if (result.ok) {
       setState(() {
-        _feedback = result.message;
         _cart.clear();
         _selectedLine = null;
       });
+      if (!mounted) return;
+      showSnack(context, result.message);
     } else {
-      setState(() => _feedback = result.message);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(result.message), backgroundColor: Colors.red.shade700),
-      );
+      if (!mounted) return;
+      showSnack(context, result.message, ok: false);
     }
   }
 
@@ -404,20 +408,20 @@ class _PosScreenState extends State<PosScreen> {
 
   void _holdInvoice() {
     if (_cart.isEmpty) {
-      setState(() => _feedback = 'لا فاتورة لتعليقها — السلة فارغة');
+      showSnack(context, 'لا فاتورة لتعليقها — السلة فارغة', ok: false);
       return;
     }
     setState(() {
       _heldInvoices.add(List<_CartLine>.from(_cart));
       _cart.clear();
       _selectedLine = null;
-      _feedback = 'عُلّقت الفاتورة (${_heldInvoices.length} معلقة)';
     });
+    showSnack(context, 'عُلّقت الفاتورة (${_heldInvoices.length} معلقة)');
   }
 
   void _resumeHeld() {
     if (_heldInvoices.isEmpty) {
-      setState(() => _feedback = 'لا فواتير معلقة');
+      showSnack(context, 'لا فواتير معلقة', ok: false);
       return;
     }
     setState(() {
@@ -425,241 +429,232 @@ class _PosScreenState extends State<PosScreen> {
         ..clear()
         ..addAll(_heldInvoices.removeLast());
       _selectedLine = null;
-      _feedback = 'استُعيدت الفاتورة المعلقة';
     });
+    showSnack(context, 'استُعيدت الفاتورة المعلقة');
   }
 
   void _showRefundDialog() {
     final invoices = widget.state.invoices;
     final invCtrl = TextEditingController();
     final qtyCtrl = TextEditingController(text: '1');
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          title: const Text('مرتجع بيع'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (invoices.isEmpty)
-                  const Text('لا فواتير بعد — المرتجع يحتاج فاتورة بيع قائمة.')
-                else ...[
-                  Text('آخر فاتورة: ${invoices.first.id} '
-                      '(${invoices.first.lines.length} أسطر)'),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: invCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'رقم الفاتورة',
-                      border: OutlineInputBorder(),
-                    ),
+    AppDialog.show<void>(
+      context,
+      title: 'مرتجع بيع',
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (invoices.isEmpty)
+            const Text('لا فواتير بعد — المرتجع يحتاج فاتورة بيع قائمة.')
+          else ...[
+            Text('آخر فاتورة: ${invoices.first.id} '
+                '(${invoices.first.lines.length} أسطر)'),
+            const SizedBox(height: 10),
+            TextField(
+              controller: invCtrl,
+              decoration: const InputDecoration(
+                labelText: 'رقم الفاتورة',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: qtyCtrl,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(
+                labelText: 'الكمية المرتجعة من السطر الأول',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 14),
+            if (invoices.isNotEmpty)
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    child: const Text('إلغاء'),
                   ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: qtyCtrl,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    decoration: const InputDecoration(
-                      labelText: 'الكمية المرتجعة من السطر الأول',
-                      border: OutlineInputBorder(),
-                    ),
+                  const SizedBox(width: 8),
+                  FilledButton.icon(
+                    onPressed: () {
+                      final result = widget.state.runOp('pos-refund', () {
+                        final qty = int.tryParse(qtyCtrl.text.trim());
+                        if (qty == null || qty <= 0) {
+                          throw ArgumentError('الكمية رقم صحيح موجب');
+                        }
+                        final ret = widget.state.returnsService.createSaleReturn(
+                          session: widget.state.session,
+                          actor: widget.state.session.userId,
+                          invoiceId: invCtrl.text.trim(),
+                          lines: [SaleReturnLineInput(lineIndex: 0, qty: qty)],
+                          reason: 'مرتجع من نقطة البيع',
+                          at: DateTime.now().toUtc(),
+                          branchId: 1,
+                          warehouseId: 1,
+                        );
+                        // إكمال دورة المرتجع النقدي: على فاتورة نقدية مسددة
+                        // (زبون عابر) يُرد المبلغ فعلياً من الصندوق الذي حصّلها —
+                        // قيد الرد يدين «مردود الزبون العابر» فيصفّي الالتزام
+                        // بدل بقائه دائناً معلقاً بلا تسوية أبداً. الفاتورة
+                        // الآجلة لا تُرد نقداً — الذمة خُفّضت في قيد المرتجع.
+                        var refundedNote = '';
+                        final original =
+                            widget.state.db.salesInvoices[invCtrl.text.trim()];
+                        if (original != null &&
+                            original.status == SalesInvoiceStatus.paid &&
+                            original.registerId != null) {
+                          final r = widget.state.cash.withdraw(
+                            session: widget.state.session,
+                            registerId: original.registerId!,
+                            amountMinor: ret.totalReceivableMinor,
+                            memo: 'رد نقدي لمرتجع ${ret.id} على فاتورة ${original.id}',
+                            at: DateTime.now().toUtc(),
+                            account: 'walkin_returns_payable',
+                          );
+                          refundedNote = ' وردّ ${MoneyInput.format(ret.totalReceivableMinor)} '
+                              'نقداً (${MoneyInput.format(r.balanceMinor)})';
+                        }
+                        return 'تم المرتجع: ${ret.id}$refundedNote';
+                      });
+                      Navigator.of(ctx).pop();
+                      if (mounted) {
+                        showSnack(context, result.message, ok: result.ok);
+                      }
+                    },
+                    icon: const Icon(Icons.undo),
+                    label: const Text('تنفيذ المرتجع'),
                   ),
                 ],
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('إلغاء'),
-            ),
-            if (invoices.isNotEmpty)
-              FilledButton.icon(
-                onPressed: () {
-                  final result = widget.state.runOp('pos-refund', () {
-                    final qty = int.tryParse(qtyCtrl.text.trim());
-                    if (qty == null || qty <= 0) {
-                      throw ArgumentError('الكمية رقم صحيح موجب');
-                    }
-                    final ret = widget.state.returnsService.createSaleReturn(
-                      session: widget.state.session,
-                      actor: widget.state.session.userId,
-                      invoiceId: invCtrl.text.trim(),
-                      lines: [SaleReturnLineInput(lineIndex: 0, qty: qty)],
-                      reason: 'مرتجع من نقطة البيع',
-                      at: DateTime.now().toUtc(),
-                      branchId: 1,
-                      warehouseId: 1,
-                    );
-                    // إكمال دورة المرتجع النقدي: على فاتورة نقدية مسددة
-                    // (زبون عابر) يُرد المبلغ فعلياً من الصندوق الذي حصّلها —
-                    // قيد الرد يدين «مردود الزبون العابر» فيصفّي الالتزام
-                    // بدل بقائه دائناً معلقاً بلا تسوية أبداً. الفاتورة
-                    // الآجلة لا تُرد نقداً — الذمة خُفّضت في قيد المرتجع.
-                    var refundedNote = '';
-                    final original =
-                        widget.state.db.salesInvoices[invCtrl.text.trim()];
-                    if (original != null &&
-                        original.status == SalesInvoiceStatus.paid &&
-                        original.registerId != null) {
-                      final r = widget.state.cash.withdraw(
-                        session: widget.state.session,
-                        registerId: original.registerId!,
-                        amountMinor: ret.totalReceivableMinor,
-                        memo: 'رد نقدي لمرتجع ${ret.id} على فاتورة ${original.id}',
-                        at: DateTime.now().toUtc(),
-                        account: 'walkin_returns_payable',
-                      );
-                      refundedNote = ' وردّ ${MoneyInput.format(ret.totalReceivableMinor)} '
-                          'نقداً (${MoneyInput.format(r.balanceMinor)})';
-                    }
-                    return 'تم المرتجع: ${ret.id}$refundedNote';
-                  });
-                  Navigator.of(ctx).pop();
-                  setState(() => _feedback = result.message);
-                  if (!result.ok) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                          content: Text(result.message),
-                          backgroundColor: Colors.red.shade700),
-                    );
-                  }
-                },
-                icon: const Icon(Icons.undo),
-                label: const Text('تنفيذ المرتجع'),
               ),
           ],
-        ),
+        ],
       ),
     );
   }
 
   void _showVoucherDialog({required bool receipt}) {
     final amountCtrl = TextEditingController();
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          title: Text(receipt ? 'سند قبض' : 'سند صرف'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
+    AppDialog.show<void>(
+      context,
+      title: receipt ? 'سند قبض' : 'سند صرف',
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: amountCtrl,
+            keyboardType:
+                const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              labelText: receipt ? 'المبلغ المقبوض' : 'المبلغ المصروف',
+              border: const OutlineInputBorder(),
+              suffixText: 'ل.س',
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text('الصندوق: ${widget.state.db.cashRegisters[_registerId]?.name ?? _registerId}'),
+          const SizedBox(height: 14),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
             children: [
-              TextField(
-                controller: amountCtrl,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                decoration: InputDecoration(
-                  labelText: receipt ? 'المبلغ المقبوض' : 'المبلغ المصروف',
-                  border: const OutlineInputBorder(),
-                  suffixText: 'ل.س',
-                ),
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('إلغاء'),
               ),
-              const SizedBox(height: 8),
-              Text('الصندوق: ${widget.state.db.cashRegisters[_registerId]?.name ?? _registerId}'),
+              const SizedBox(width: 8),
+              FilledButton.icon(
+                onPressed: () {
+                  final result = widget.state.runOp('pos-voucher', () {
+                    final amount = MoneyInput.parseToMinor(amountCtrl.text);
+                    if (amount == null || amount <= 0) {
+                      throw ArgumentError('المبلغ إلزامي وموجب');
+                    }
+                    final at = DateTime.now().toUtc();
+                    final memo = receipt ? 'سند قبض من نقطة البيع' : 'سند صرف من نقطة البيع';
+                    final r = receipt
+                        ? widget.state.cash.deposit(
+                            session: widget.state.session,
+                            registerId: _registerId,
+                            amountMinor: amount,
+                            memo: memo,
+                            at: at,
+                          )
+                        : widget.state.cash.withdraw(
+                            session: widget.state.session,
+                            registerId: _registerId,
+                            amountMinor: amount,
+                            memo: memo,
+                            at: at,
+                          );
+                    return '${receipt ? "سند القبض" : "سند الصرف"} نُفّذ — رصيد '
+                        'الصندوق ${MoneyInput.format(r.balanceMinor)}';
+                  });
+                  Navigator.of(ctx).pop();
+                  if (mounted) {
+                    showSnack(context, result.message, ok: result.ok);
+                  }
+                },
+                icon: Icon(receipt ? Icons.download : Icons.upload),
+                label: const Text('تنفيذ'),
+              ),
             ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('إلغاء'),
-            ),
-            FilledButton.icon(
-              onPressed: () {
-                final result = widget.state.runOp('pos-voucher', () {
-                  final amount = MoneyInput.parseToMinor(amountCtrl.text);
-                  if (amount == null || amount <= 0) {
-                    throw ArgumentError('المبلغ إلزامي وموجب');
-                  }
-                  final at = DateTime.now().toUtc();
-                  final memo = receipt ? 'سند قبض من نقطة البيع' : 'سند صرف من نقطة البيع';
-                  final r = receipt
-                      ? widget.state.cash.deposit(
-                          session: widget.state.session,
-                          registerId: _registerId,
-                          amountMinor: amount,
-                          memo: memo,
-                          at: at,
-                        )
-                      : widget.state.cash.withdraw(
-                          session: widget.state.session,
-                          registerId: _registerId,
-                          amountMinor: amount,
-                          memo: memo,
-                          at: at,
-                        );
-                  return '${receipt ? "سند القبض" : "سند الصرف"} نُفّذ — رصيد '
-                      'الصندوق ${MoneyInput.format(r.balanceMinor)}';
-                });
-                Navigator.of(ctx).pop();
-                setState(() => _feedback = result.message);
-                if (!result.ok) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                        content: Text(result.message),
-                        backgroundColor: Colors.red.shade700),
-                  );
-                }
-              },
-              icon: Icon(receipt ? Icons.download : Icons.upload),
-              label: const Text('تنفيذ'),
-            ),
-          ],
-        ),
+        ],
       ),
     );
   }
 
   void _showDrawerDialog() {
     final registers = widget.state.registers;
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          title: const Text('فتح درج النقدية — أرصدة الصناديق'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final r in registers)
-                ListTile(
-                  leading: Icon(
-                    r.currencyCode == 'USD' ? Icons.attach_money : Icons.payments,
-                    color: Colors.blue.shade700,
-                  ),
-                  title: Text(r.name),
-                  trailing: Text(MoneyInput.format(r.balanceMinor)),
-                ),
-              if (registers.isEmpty) const Text('لا صناديق نشطة.'),
-            ],
-          ),
-          actions: [
-            TextButton(
+    AppSheet.show<void>(
+      context,
+      title: 'درج النقدية — أرصدة الصناديق',
+      initialHeight: 0.5,
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final r in registers)
+            ListTile(
+              leading: Icon(
+                r.currencyCode == 'USD' ? Icons.attach_money : Icons.payments,
+                color: Colors.blue.shade700,
+              ),
+              title: Text(r.name),
+              trailing: Text(MoneyInput.format(r.balanceMinor)),
+            ),
+          if (registers.isEmpty) const Text('لا صناديق نشطة.'),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton(
               onPressed: () => Navigator.of(ctx).pop(),
               child: const Text('إغلاق الدرج'),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
+  /// نافذة الدفع (Checkout Bottom Sheet) — تفتح عند الضغط على «تنفيذ
+  /// البيع»: اختيار طريقة الدفع (نقدي/شبكة/آجل/مختلط)، العميل، الصندوق،
+  /// والمبلغ المدفوع والباقي — كلها في نافذة سفلية واعية للوحة المفاتيح.
   void _showPaymentDialog({_PayMode initialMode = _PayMode.cash}) {
     if (_cart.isEmpty) {
-      setState(() => _feedback = 'السلة فارغة — امسح باركوداً أو أضف صنفاً');
+      showSnack(context, 'السلة فارغة — امسح باركوداً أو أضف صنفاً', ok: false);
       return;
     }
     var mode = initialMode;
     String? customerId;
     final cashCtrl = TextEditingController(
         text: MoneyInput.format(_cartTotalMinor));
-    showDialog<void>(
-      context: context,
+    AppSheet.show<void>(
+      context,
+      title: 'الدفع — نقدي + شبكة + آجل',
+      initialHeight: 0.72,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
+        builder: (ctx, setSheetState) {
           final total = _cartTotalMinor;
           int? cashPortion;
           try {
@@ -670,116 +665,113 @@ class _PosScreenState extends State<PosScreen> {
           }
           final remaining =
               mode == _PayMode.mixed && cashPortion != null ? total - cashPortion : null;
-          return Directionality(
-            textDirection: TextDirection.rtl,
-            child: AlertDialog(
-              title: const Text('الدفع — نقدي + شبكة + آجل'),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'الإجمالي: ${MoneyInput.format(total)} ل.س',
-                      style: const TextStyle(
-                          fontSize: 18, fontWeight: FontWeight.bold),
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'الإجمالي: ${MoneyInput.format(total)} ل.س',
+                style: const TextStyle(
+                    fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final m in _PayMode.values)
+                    ChoiceChip(
+                      label: Text(switch (m) {
+                        _PayMode.cash => 'نقدي',
+                        _PayMode.card => 'شبكة/بطاقة',
+                        _PayMode.credit => 'آجل',
+                        _PayMode.mixed => 'نقدي+آجل',
+                      }),
+                      selected: mode == m,
+                      onSelected: (_) =>
+                          setSheetState(() => mode = m),
                     ),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 6,
-                      children: [
-                        for (final m in _PayMode.values)
-                          ChoiceChip(
-                            label: Text(switch (m) {
-                              _PayMode.cash => 'نقدي',
-                              _PayMode.card => 'شبكة/بطاقة',
-                              _PayMode.credit => 'آجل',
-                              _PayMode.mixed => 'نقدي+آجل',
-                            }),
-                            selected: mode == m,
-                            onSelected: (_) =>
-                                setDialogState(() => mode = m),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    if (mode == _PayMode.credit || mode == _PayMode.mixed)
-                      DropdownButtonFormField<String>(
-                        value: customerId,
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: 'العميل (إلزامي للآجل)',
-                          border: OutlineInputBorder(),
-                        ),
-                        items: [
-                          for (final c in widget.state.customers)
-                            DropdownMenuItem(
-                              value: c.id,
-                              child: Text('${c.name} (${c.id})'),
-                            ),
-                        ],
-                        onChanged: (v) =>
-                            setDialogState(() => customerId = v),
-                      ),
-                    if (widget.state.customers.isEmpty &&
-                        (mode == _PayMode.credit || mode == _PayMode.mixed))
-                      const Text(
-                        'لا عملاء مسجلين — أضف عميلاً من شاشة العملاء أولاً.',
-                        style: TextStyle(color: Colors.red),
-                      ),
-                    if (mode == _PayMode.mixed) ...[
-                      const SizedBox(height: 10),
-                      TextField(
-                        controller: cashCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true),
-                        decoration: const InputDecoration(
-                          labelText: 'المبلغ النقدي المحصّل الآن',
-                          border: OutlineInputBorder(),
-                          suffixText: 'ل.س',
-                        ),
-                      ),
-                      if (remaining != null)
-                        Text(
-                          remaining >= 0
-                              ? 'الباقي على العميل: ${MoneyInput.format(remaining)}'
-                              : 'المبلغ يتجاوز الإجمالي!',
-                          style: TextStyle(
-                            color: remaining >= 0
-                                ? Colors.blue.shade700
-                                : Colors.red,
-                          ),
-                        ),
-                    ],
-                    if (mode == _PayMode.cash || mode == _PayMode.card)
-                      Text(
-                        'يُحصَّل الإجمالي كاملاً في '
-                        '${widget.state.db.cashRegisters[_registerId]?.name ?? _registerId}',
-                        style: Theme.of(context).textTheme.bodySmall,
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (mode == _PayMode.credit || mode == _PayMode.mixed)
+                DropdownButtonFormField<String>(
+                  value: customerId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'العميل (إلزامي للآجل)',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: [
+                    for (final c in widget.state.customers)
+                      DropdownMenuItem(
+                        value: c.id,
+                        child: Text('${c.name} (${c.id})'),
                       ),
                   ],
+                  onChanged: (v) =>
+                      setSheetState(() => customerId = v),
                 ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(ctx).pop(),
-                  child: const Text('إلغاء'),
+              if (widget.state.customers.isEmpty &&
+                  (mode == _PayMode.credit || mode == _PayMode.mixed))
+                const Text(
+                  'لا عملاء مسجلين — أضف عميلاً من شاشة العملاء أولاً.',
+                  style: TextStyle(color: Colors.red),
                 ),
-                FilledButton.icon(
-                  onPressed: () {
-                    Navigator.of(ctx).pop();
-                    _payWithMode(
-                      mode,
-                      customerId: customerId,
-                      cashPortionMinor:
-                          mode == _PayMode.mixed ? cashPortion : null,
-                    );
-                  },
-                  icon: const Icon(Icons.check_circle),
-                  label: const Text('تأكيد الدفع'),
+              if (mode == _PayMode.mixed) ...[
+                const SizedBox(height: 10),
+                TextField(
+                  controller: cashCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true),
+                  decoration: const InputDecoration(
+                    labelText: 'المبلغ النقدي المحصّل الآن',
+                    border: OutlineInputBorder(),
+                    suffixText: 'ل.س',
+                  ),
                 ),
+                if (remaining != null)
+                  Text(
+                    remaining >= 0
+                        ? 'الباقي على العميل: ${MoneyInput.format(remaining)}'
+                        : 'المبلغ يتجاوز الإجمالي!',
+                    style: TextStyle(
+                      color: remaining >= 0
+                          ? Colors.blue.shade700
+                          : Colors.red,
+                    ),
+                  ),
               ],
-            ),
+              if (mode == _PayMode.cash || mode == _PayMode.card)
+                Text(
+                  'يُحصَّل الإجمالي كاملاً في '
+                  '${widget.state.db.cashRegisters[_registerId]?.name ?? _registerId}',
+                  style: Theme.of(ctx).textTheme.bodySmall,
+                ),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    child: const Text('إلغاء'),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton.icon(
+                    onPressed: () {
+                      Navigator.of(ctx).pop();
+                      _payWithMode(
+                        mode,
+                        customerId: customerId,
+                        cashPortionMinor:
+                            mode == _PayMode.mixed ? cashPortion : null,
+                      );
+                    },
+                    icon: const Icon(Icons.check_circle),
+                    label: const Text('تأكيد الدفع'),
+                  ),
+                ],
+              ),
+            ],
           );
         },
       ),
@@ -793,170 +785,267 @@ class _PosScreenState extends State<PosScreen> {
     final register = widget.state.db.cashRegisters[_registerId];
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: Column(
           children: [
-            Text('نقطة البيع', style: Theme.of(context).textTheme.headlineSmall),
-            const SizedBox(height: 12),
-            // حقل الباركود في الأعلى — دعم ماسح Keyboard Wedge (Enter يضيف).
-            TextField(
-              controller: _barcodeCtrl,
-              focusNode: _focusBarcode,
-              autofocus: false,
-              textInputAction: TextInputAction.done,
-              onSubmitted: _addByBarcode,
-              decoration: InputDecoration(
-                labelText: 'باركود الصنف (امسح بالقارئ أو اكتب ثم Enter)',
-                border: const OutlineInputBorder(),
-                prefixIcon: const Icon(Icons.qr_code_scanner),
-                suffixIcon: IconButton(
-                  icon: const Icon(Icons.add_shopping_cart),
-                  tooltip: 'إضافة بالباركود',
-                  onPressed: () => _addByBarcode(_barcodeCtrl.text),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              value: _registerId,
-              isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: 'صندوق التحصيل',
-                border: OutlineInputBorder(),
-              ),
-              items: [
-                for (final r in widget.state.registers)
-                  DropdownMenuItem(
-                    value: r.id,
-                    child: Text(
-                      '${r.name} (${r.currencyCode}) — ${MoneyInput.format(r.balanceMinor)}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // صف الترويسة: العنوان + قائمة «المزيد» — كل الأزرار
+                    // الثانوية (بيع/دفع، تعليق، استعادة، مرتجع، سندات،
+                    // الدرج، آجل، بطاقة، إدخال يدوي) من قائمة واحدة
+                    // فلا صف كبسولات طويل يشغل نص الشاشة.
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text('نقطة البيع',
+                              style: Theme.of(context).textTheme.headlineSmall),
+                        ),
+                        PopupMenuButton<String>(
+                          key: const ValueKey('pos-more-menu'),
+                          tooltip: 'المزيد — الأوامر الثانوية',
+                          icon: const Icon(Icons.more_vert),
+                          onSelected: _onMoreAction,
+                          itemBuilder: (ctx) => [
+                            const PopupMenuItem(
+                              value: 'pay',
+                              child: ListTile(
+                                dense: true,
+                                leading: Icon(Icons.payments),
+                                title: Text('بيع/دفع'),
+                              ),
+                            ),
+                            const PopupMenuItem(
+                              value: 'hold',
+                              child: ListTile(
+                                dense: true,
+                                leading: Icon(Icons.pause_circle),
+                                title: Text('تعليق الفاتورة'),
+                              ),
+                            ),
+                            PopupMenuItem(
+                              value: 'resume',
+                              child: ListTile(
+                                dense: true,
+                                leading: Icon(Icons.play_circle),
+                                title: Text('استعادة المعلقة (${_heldInvoices.length})'),
+                              ),
+                            ),
+                            const PopupMenuItem(
+                              value: 'refund',
+                              child: ListTile(
+                                dense: true,
+                                leading: Icon(Icons.undo),
+                                title: Text('مرتجع بيع'),
+                              ),
+                            ),
+                            const PopupMenuItem(
+                              value: 'receipt',
+                              child: ListTile(
+                                dense: true,
+                                leading: Icon(Icons.download),
+                                title: Text('سند قبض'),
+                              ),
+                            ),
+                            const PopupMenuItem(
+                              value: 'payment',
+                              child: ListTile(
+                                dense: true,
+                                leading: Icon(Icons.upload),
+                                title: Text('سند صرف'),
+                              ),
+                            ),
+                            const PopupMenuItem(
+                              value: 'drawer',
+                              child: ListTile(
+                                dense: true,
+                                leading: Icon(Icons.lock_open),
+                                title: Text('فتح درج النقدية'),
+                              ),
+                            ),
+                            const PopupMenuItem(
+                              value: 'credit',
+                              child: ListTile(
+                                dense: true,
+                                leading: Icon(Icons.schedule),
+                                title: Text('بيع آجل'),
+                              ),
+                            ),
+                            const PopupMenuItem(
+                              value: 'card',
+                              child: ListTile(
+                                dense: true,
+                                leading: Icon(Icons.credit_card),
+                                title: Text('بيع بالبطاقة/بنك'),
+                              ),
+                            ),
+                            const PopupMenuItem(
+                              value: 'manual',
+                              child: ListTile(
+                                dense: true,
+                                leading: Icon(Icons.edit_note),
+                                title: Text('إدخال صنف يدوي'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
+                    const SizedBox(height: 8),
+                    // حقل الباركود أعلى الشاشة — تركيز تلقائي + زر إضافة
+                    // + زر كاميرا فحص يدوي، ودعم ماسح Keyboard Wedge
+                    // (Enter يضيف فوراً).
+                    TextField(
+                      controller: _barcodeCtrl,
+                      focusNode: _focusBarcode,
+                      autofocus: false,
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: _addByBarcode,
+                      decoration: InputDecoration(
+                        labelText: 'باركود الصنف (امسح بالقارئ أو اكتب ثم Enter)',
+                        border: const OutlineInputBorder(),
+                        prefixIcon: const Icon(Icons.qr_code_scanner),
+                        suffixIcon: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: 'إدخال بالكاميرا/يدوي',
+                              icon: const Icon(Icons.photo_camera_outlined),
+                              onPressed: _focusBarcode.requestFocus,
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.add_shopping_cart),
+                              tooltip: 'إضافة بالباركود',
+                              onPressed: () => _addByBarcode(_barcodeCtrl.text),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      value: _registerId,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'صندوق التحصيل / العملة',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: [
+                        for (final r in widget.state.registers)
+                          DropdownMenuItem(
+                            value: r.id,
+                            child: Text(
+                              '${r.name} (${r.currencyCode}) — ${MoneyInput.format(r.balanceMinor)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                      onChanged: (v) => setState(() => _registerId = v ?? _registerId),
+                    ),
+                    if (register != null) ...[
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Chip(
+                          label: Text('الرصيد: ${MoneyInput.format(register.balanceMinor)}'),
+                          backgroundColor: Colors.blue.shade50,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    // سلة الفاتورة — الصنف والوحدة والكمية والسعر والخصم والإجمالي.
+                    _CartView(
+                      cart: _cart,
+                      selectedLine: _selectedLine,
+                      onSelect: (i) => setState(() => _selectedLine = i),
+                      onRemove: _removeLine,
+                    ),
+                    const SizedBox(height: 12),
+                    // لوحة الأرقام — كمية/سعر/خصم للسطر المحدد.
+                    _Keypad(
+                      enabled: _selectedLine != null,
+                      mode: _keypadMode,
+                      onModeChanged: (m) => setState(() => _keypadMode = m),
+                      onDigit: (d) => _keypadDigit(d, _keypadMode),
+                      onBackspace: () => _keypadBackspace(_keypadMode),
+                    ),
+                    const SizedBox(height: 16),
+                    Text('فواتير اليوم', style: Theme.of(context).textTheme.titleMedium),
+                    ...widget.state.invoices.map(
+                      (i) => Card(
+                        child: ListTile(
+                          dense: true,
+                          leading: const Icon(Icons.receipt),
+                          title: Text(
+                            '${i.id} — ${MoneyInput.format(i.totalMinor)} ${i.currencyCode}',
+                            style: const TextStyle(fontSize: 13),
+                          ),
+                          subtitle: Text(
+                            'صندوق: ${i.registerId ?? "آجل"} • ${i.status == SalesInvoiceStatus.paid ? "مسددة" : "آجلة"}',
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            // الشريط السفلي الثابت — الإجمالي وزر «تنفيذ البيع» الكبير
+            // ظاهران دائماً بلا تمرير، والزر يفتح نافذة الدفع (Checkout).
+            SafeArea(
+              top: false,
+              child: Material(
+                elevation: 10,
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'الإجمالي (${_cart.length} بنود)',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                '${MoneyInput.format(_cartTotalMinor)} ل.س',
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF2563EB),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      FilledButton.icon(
+                        key: const ValueKey('pos-checkout'),
+                        onPressed: _openCheckout,
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 22, vertical: 14),
+                        ),
+                        icon: const Icon(Icons.shopping_cart_checkout),
+                        label: const Text(
+                          'تنفيذ البيع',
+                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ],
                   ),
-              ],
-              onChanged: (v) => setState(() => _registerId = v ?? _registerId),
-            ),
-            const SizedBox(height: 8),
-            if (register != null)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Chip(
-                  label: Text('الرصيد: ${MoneyInput.format(register.balanceMinor)}'),
-                  backgroundColor: Colors.blue.shade50,
-                ),
-              ),
-            const SizedBox(height: 12),
-            // حقول البيع اليدوي + زر التنفيذ الكبير أعلى الشاشة — مسار البيع
-            // السريع بلا سلة (نصوصه محفوظة حرفياً ويبقى قابلاً للنقر مباشرة
-            // في 360×800 دون تمرير).
-            _PosFields(
-              itemCtrl: _itemCtrl,
-              qtyCtrl: _qtyCtrl,
-              priceCtrl: _priceCtrl,
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              height: 52,
-              child: ElevatedButton.icon(
-                onPressed: _sellManual,
-                icon: const Icon(Icons.shopping_cart_checkout),
-                label: const Text('تنفيذ البيع وتحصيل الصندوق', style: TextStyle(fontSize: 16)),
-              ),
-            ),
-            if (_feedback.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Text(
-                _feedback,
-                style: TextStyle(
-                  color: _feedback.startsWith('تم') || _feedback.startsWith('أُضيف')
-                      ? Colors.green.shade700
-                      : Colors.red.shade700,
-                ),
-              ),
-            ],
-            const SizedBox(height: 16),
-            // الأزرار السريعة الثمانية — دورة «العلوي» الكاملة.
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                OutlinedButton.icon(
-                  onPressed: () => _showPaymentDialog(),
-                  icon: const Icon(Icons.payments),
-                  label: const Text('بيع/دفع'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: _holdInvoice,
-                  icon: const Icon(Icons.pause_circle),
-                  label: const Text('تعليق الفاتورة'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: _resumeHeld,
-                  icon: const Icon(Icons.play_circle),
-                  label: Text('استعادة المعلقة (${_heldInvoices.length})'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: _showRefundDialog,
-                  icon: const Icon(Icons.undo),
-                  label: const Text('مرتجع'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () => _showVoucherDialog(receipt: true),
-                  icon: const Icon(Icons.download),
-                  label: const Text('سند قبض'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () => _showVoucherDialog(receipt: false),
-                  icon: const Icon(Icons.upload),
-                  label: const Text('سند صرف'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: _showDrawerDialog,
-                  icon: const Icon(Icons.lock_open),
-                  label: const Text('فتح درج النقدية'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () =>
-                      _showPaymentDialog(initialMode: _PayMode.credit),
-                  icon: const Icon(Icons.schedule),
-                  label: const Text('آجل'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () =>
-                      _showPaymentDialog(initialMode: _PayMode.card),
-                  icon: const Icon(Icons.credit_card),
-                  label: const Text('بطاقة/بنك'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            // سلة الفاتورة — الصنف والوحدة والكمية والسعر والخصم والإجمالي.
-            _CartView(
-              cart: _cart,
-              selectedLine: _selectedLine,
-              onSelect: (i) => setState(() => _selectedLine = i),
-              onRemove: _removeLine,
-            ),
-            const SizedBox(height: 12),
-            // لوحة الأرقام — كمية/سعر/خصم للسطر المحدد.
-            _Keypad(
-              enabled: _selectedLine != null,
-              mode: _keypadMode,
-              onModeChanged: (m) => setState(() => _keypadMode = m),
-              onDigit: (d) => _keypadDigit(d, _keypadMode),
-              onBackspace: () => _keypadBackspace(_keypadMode),
-            ),
-            const SizedBox(height: 24),
-            Text('فواتير اليوم', style: Theme.of(context).textTheme.titleMedium),
-            ...widget.state.invoices.map(
-              (i) => Card(
-                child: ListTile(
-                  leading: const Icon(Icons.receipt),
-                  title: Text('${i.id} — ${MoneyInput.format(i.totalMinor)} ${i.currencyCode}'),
-                  subtitle: Text('صندوق: ${i.registerId ?? "آجل"} • ${i.status == SalesInvoiceStatus.paid ? "مسددة" : "آجلة"}'),
                 ),
               ),
             ),
@@ -964,6 +1053,128 @@ class _PosScreenState extends State<PosScreen> {
         ),
       ),
     );
+  }
+
+  /// تنفيذ أوامر قائمة «المزيد» — الأزرار الثانوية الثمانية + الإدخال اليدوي.
+  void _onMoreAction(String action) {
+    switch (action) {
+      case 'pay':
+        _openCheckout();
+      case 'hold':
+        _holdInvoice();
+      case 'resume':
+        _resumeHeld();
+      case 'refund':
+        _showRefundDialog();
+      case 'receipt':
+        _showVoucherDialog(receipt: true);
+      case 'payment':
+        _showVoucherDialog(receipt: false);
+      case 'drawer':
+        _showDrawerDialog();
+      case 'credit':
+        _openCheckout(initialMode: _PayMode.credit);
+      case 'card':
+        _openCheckout(initialMode: _PayMode.card);
+      case 'manual':
+        _showManualEntrySheet();
+    }
+  }
+
+  /// نافذة «إدخال الصنف يدوياً» — الكمية والسعر (والوزن) داخل نافذة
+  /// منبثقة لا كحقول دائمة تشغل نصف الشاشة، وبها مسارا الحفظ:
+  /// إضافة إلى السلة (ثم تنفيذ البيع) أو بيع سريع بتحصيل فوري.
+  void _showManualEntrySheet() {
+    AppSheet.show<void>(
+      context,
+      title: 'إدخال صنف يدوي',
+      initialHeight: 0.68,
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _PosFields(
+            itemCtrl: _itemCtrl,
+            qtyCtrl: _qtyCtrl,
+            priceCtrl: _priceCtrl,
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  key: const ValueKey('manual-add-cart'),
+                  onPressed: () {
+                    final err = _addManualToCart();
+                    Navigator.of(ctx).pop();
+                    if (err == null) {
+                      showSnack(context, 'أُضيف الصنف إلى السلة — أكمل الدفع من «تنفيذ البيع»');
+                    } else {
+                      showSnack(context, err, ok: false);
+                    }
+                  },
+                  icon: const Icon(Icons.add_shopping_cart, size: 18),
+                  label: const Text('إضافة إلى السلة'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    _sellManual();
+                  },
+                  icon: const Icon(Icons.shopping_cart_checkout, size: 18),
+                  label: const Text('بيع سريع وتحصيل'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'البيع بالوزن: أدخل الصنف وحدته كيلوغرام ثم الكمية بالغرام '
+            'والسعر بسعر الكيلو — يُحوّل داخلياً إلى سعر الغرام بدقة.',
+            style: Theme.of(ctx).textTheme.bodySmall,
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// إضافة الصنف اليدوي إلى السلة — يعيد رسالة الرفض أو null عند النجاح.
+  String? _addManualToCart() {
+    final id = _itemCtrl.text.trim();
+    final qty = int.tryParse(_qtyCtrl.text.trim());
+    if (id.isEmpty) return 'معرّف الصنف إلزامي';
+    if (qty == null || qty <= 0) return 'الكمية رقم صحيح موجب';
+    final priceMinor = MoneyInput.parseToMinor(_priceCtrl.text);
+    if (priceMinor == null || priceMinor < 0) return 'السعر إلزامي وموجب';
+    final item = widget.state.db.items[id];
+    final byWeight = item != null && _isWeightUnit(item.unit);
+    setState(() {
+      _cart.add(_CartLine(
+        itemId: id,
+        name: item?.name ?? id,
+        unit: byWeight ? 'غرام' : (item?.unit ?? 'قطعة'),
+        qty: qty,
+        unitPriceMinor: byWeight && priceMinor > 0 ? priceMinor ~/ 1000 : priceMinor,
+        byWeight: byWeight,
+      ));
+      _selectedLine = _cart.length - 1;
+      _itemCtrl.clear();
+      _priceCtrl.clear();
+      _qtyCtrl.text = '1';
+    });
+    return null;
+  }
+
+  /// فتح نافذة الدفع (Checkout Bottom Sheet) — تتحقق من السلة أولاً.
+  void _openCheckout({_PayMode initialMode = _PayMode.cash}) {
+    if (_cart.isEmpty) {
+      showSnack(context, 'السلة فارغة — امسح باركوداً أو أضف صنفاً', ok: false);
+      return;
+    }
+    _showPaymentDialog(initialMode: initialMode);
   }
 }
 
