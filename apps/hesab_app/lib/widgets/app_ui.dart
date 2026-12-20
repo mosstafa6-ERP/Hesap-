@@ -294,7 +294,16 @@ class AppActionMenu {
 
 /// SnackBar موحد: النجاح أخضر والرفض أحمر — يُستخدم من كل الشاشات
 /// بدل نصوص `_feedback` الدائمة التي تشغل مساحة الشاشة.
-void showSnack(BuildContext context, String message, {bool ok = true}) {
+void showSnack(
+  BuildContext context,
+  String message, {
+  bool ok = true,
+
+  /// هامش سفلي اختياري — للشاشات ذات الشريط ثابت أسفلها (نقطة البيع
+  /// مثلاً) حتى لا يغطي الـ SnackBar العائم زر التنفيذ ويستولي على
+  /// النقرة؛ الشاشات الأخرى تتركه صفراً فيلتصق أسفل الشاشة.
+  double bottomMargin = 0,
+}) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(
@@ -302,6 +311,9 @@ void showSnack(BuildContext context, String message, {bool ok = true}) {
         content: Text(message),
         backgroundColor: ok ? Colors.green.shade700 : Colors.red.shade700,
         behavior: SnackBarBehavior.floating,
+        margin: bottomMargin > 0
+            ? EdgeInsets.fromLTRB(12, 0, 12, bottomMargin)
+            : null,
         duration: Duration(seconds: ok ? 3 : 5),
       ),
     );

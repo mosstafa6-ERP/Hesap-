@@ -145,9 +145,10 @@ void main() {
       expect(find.textContaining('IT-1'), findsOneWidget);
       expect(find.textContaining('300.50'), findsWidgets);
 
-      // إنهاء الـ SnackBar العائم قبل النقر — كان يحجب زر التنفيذ أسفل
-      // الشاشة ويستولي على النقرة (4 ثوانٍ كافية لانصرافه بالتقادم).
+      // إنهاء الـ SnackBar العائم قبل النقر: الضخ الأول يجعل مؤقت
+      // الانصراف ينضج والثاني يكمل حركة الخروج حتى يُزال من الشجرة.
       await tester.pump(const Duration(seconds: 4));
+      await tester.pump(const Duration(milliseconds: 600));
 
       // زر «تنفيذ البيع» يفتح نافذة الدفع (Checkout Bottom Sheet).
       final invoicesBefore = state.invoices.length;

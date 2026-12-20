@@ -110,7 +110,7 @@ class _PosScreenState extends State<PosScreen> {
     }
     final item = widget.state.db.items[itemId];
     if (item == null || item.isDeleted) {
-      showSnack(context, 'الصنف «$itemId» غير متاح', ok: false);
+      showSnack(context, bottomMargin: 76, 'الصنف «$itemId» غير متاح', ok: false);
       return;
     }
     final byWeight = _isWeightUnit(item.unit);
@@ -131,7 +131,7 @@ class _PosScreenState extends State<PosScreen> {
       _selectedLine = _cart.length - 1;
       _barcodeCtrl.clear();
     });
-    showSnack(context, 'أُضيف «${item.name}» إلى السلة');
+    showSnack(context, bottomMargin: 76, 'أُضيف «${item.name}» إلى السلة');
     _focusBarcode.requestFocus();
   }
 
@@ -211,11 +211,11 @@ class _PosScreenState extends State<PosScreen> {
                             _addByBarcode(code);
                             // الرسالة المجمعة — الربط والإضافة معاً صريحتان.
                             if (mounted) {
-                              showSnack(context,
+                              showSnack(context, bottomMargin: 76,
                                   '${result.message} — أُضيف للسلة');
                             }
                           } else if (mounted) {
-                            showSnack(context, result.message, ok: false);
+                            showSnack(context, bottomMargin: 76, result.message, ok: false);
                           }
                         },
                   icon: const Icon(Icons.link, size: 18),
@@ -312,7 +312,7 @@ class _PosScreenState extends State<PosScreen> {
     });
     // تغذية راجعة موحدة — SnackBar أخضر للنجاح وأحمر للرفض بدل نص دائم.
     if (!mounted) return;
-    showSnack(context, result.message, ok: result.ok);
+    showSnack(context, result.message, ok: result.ok, bottomMargin: 76);
     if (result.ok) {
       setState(() {
         _itemCtrl.clear();
@@ -397,10 +397,10 @@ class _PosScreenState extends State<PosScreen> {
         _selectedLine = null;
       });
       if (!mounted) return;
-      showSnack(context, result.message);
+      showSnack(context, bottomMargin: 76, result.message);
     } else {
       if (!mounted) return;
-      showSnack(context, result.message, ok: false);
+      showSnack(context, bottomMargin: 76, result.message, ok: false);
     }
   }
 
@@ -408,7 +408,7 @@ class _PosScreenState extends State<PosScreen> {
 
   void _holdInvoice() {
     if (_cart.isEmpty) {
-      showSnack(context, 'لا فاتورة لتعليقها — السلة فارغة', ok: false);
+      showSnack(context, bottomMargin: 76, 'لا فاتورة لتعليقها — السلة فارغة', ok: false);
       return;
     }
     setState(() {
@@ -416,12 +416,12 @@ class _PosScreenState extends State<PosScreen> {
       _cart.clear();
       _selectedLine = null;
     });
-    showSnack(context, 'عُلّقت الفاتورة (${_heldInvoices.length} معلقة)');
+    showSnack(context, bottomMargin: 76, 'عُلّقت الفاتورة (${_heldInvoices.length} معلقة)');
   }
 
   void _resumeHeld() {
     if (_heldInvoices.isEmpty) {
-      showSnack(context, 'لا فواتير معلقة', ok: false);
+      showSnack(context, bottomMargin: 76, 'لا فواتير معلقة', ok: false);
       return;
     }
     setState(() {
@@ -430,7 +430,7 @@ class _PosScreenState extends State<PosScreen> {
         ..addAll(_heldInvoices.removeLast());
       _selectedLine = null;
     });
-    showSnack(context, 'استُعيدت الفاتورة المعلقة');
+    showSnack(context, bottomMargin: 76, 'استُعيدت الفاتورة المعلقة');
   }
 
   void _showRefundDialog() {
@@ -520,7 +520,7 @@ class _PosScreenState extends State<PosScreen> {
                       });
                       Navigator.of(ctx).pop();
                       if (mounted) {
-                        showSnack(context, result.message, ok: result.ok);
+                        showSnack(context, result.message, ok: result.ok, bottomMargin: 76);
                       }
                     },
                     icon: const Icon(Icons.undo),
@@ -592,7 +592,7 @@ class _PosScreenState extends State<PosScreen> {
                   });
                   Navigator.of(ctx).pop();
                   if (mounted) {
-                    showSnack(context, result.message, ok: result.ok);
+                    showSnack(context, result.message, ok: result.ok, bottomMargin: 76);
                   }
                 },
                 icon: Icon(receipt ? Icons.download : Icons.upload),
@@ -642,7 +642,7 @@ class _PosScreenState extends State<PosScreen> {
   /// والمبلغ المدفوع والباقي — كلها في نافذة سفلية واعية للوحة المفاتيح.
   void _showPaymentDialog({_PayMode initialMode = _PayMode.cash}) {
     if (_cart.isEmpty) {
-      showSnack(context, 'السلة فارغة — امسح باركوداً أو أضف صنفاً', ok: false);
+      showSnack(context, bottomMargin: 76, 'السلة فارغة — امسح باركوداً أو أضف صنفاً', ok: false);
       return;
     }
     var mode = initialMode;
@@ -1108,9 +1108,9 @@ class _PosScreenState extends State<PosScreen> {
                     final err = _addManualToCart();
                     Navigator.of(ctx).pop();
                     if (err == null) {
-                      showSnack(context, 'أُضيف الصنف إلى السلة — أكمل الدفع من «تنفيذ البيع»');
+                      showSnack(context, bottomMargin: 76, 'أُضيف الصنف إلى السلة — أكمل الدفع من «تنفيذ البيع»');
                     } else {
-                      showSnack(context, err, ok: false);
+                      showSnack(context, bottomMargin: 76, err, ok: false);
                     }
                   },
                   icon: const Icon(Icons.add_shopping_cart, size: 18),
@@ -1171,7 +1171,7 @@ class _PosScreenState extends State<PosScreen> {
   /// فتح نافذة الدفع (Checkout Bottom Sheet) — تتحقق من السلة أولاً.
   void _openCheckout({_PayMode initialMode = _PayMode.cash}) {
     if (_cart.isEmpty) {
-      showSnack(context, 'السلة فارغة — امسح باركوداً أو أضف صنفاً', ok: false);
+      showSnack(context, bottomMargin: 76, 'السلة فارغة — امسح باركوداً أو أضف صنفاً', ok: false);
       return;
     }
     _showPaymentDialog(initialMode: initialMode);
