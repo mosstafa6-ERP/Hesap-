@@ -561,7 +561,7 @@ class ReportsScreen extends StatelessWidget {
             // واضحة بلا ملاحظات مطوّرين.
             _ReportSection(
               title: 'القوائم المالية',
-              icon: Icons.account_book_outlined,
+              icon: Icons.account_balance_wallet,
               children: [
                 OutlinedButton.icon(
                   onPressed: () => _showIncomeStatement(context),

@@ -717,7 +717,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   children: [
                     Row(
                       children: [
-                        const Icon(Icons.cloud_business),
+                        const Icon(Icons.cloud_outlined),
                         const SizedBox(width: 8),
                         const Expanded(
                           child: Text('المنصة كخدمة (SaaS)',

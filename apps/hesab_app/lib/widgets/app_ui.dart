@@ -211,7 +211,7 @@ class AppConfirmDialog {
       actions: [
         TextButton(
           key: const ValueKey('confirm-cancel'),
-          onPressed: () => Navigator.of(ctx).pop(false),
+          onPressed: () => Navigator.of(context).pop(false),
           child: const Text('إلغاء'),
         ),
         FilledButton(
@@ -220,7 +220,7 @@ class AppConfirmDialog {
               ? FilledButton.styleFrom(
                   backgroundColor: Colors.red.shade700)
               : null,
-          onPressed: () => Navigator.of(ctx).pop(true),
+          onPressed: () => Navigator.of(context).pop(true),
           child: Text(confirmLabel),
         ),
       ],

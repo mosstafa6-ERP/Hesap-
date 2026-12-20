@@ -484,14 +484,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                               'مُنح العميل ${entry.pointsDelta} نقطة (${entry.id})';
                         });
                         Navigator.of(ctx).pop();
-                        setState(() => _feedback = result.message);
-                        if (!result.ok) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                                content: Text(result.message),
-                                backgroundColor: Colors.red.shade700),
-                          );
-                        }
+                        _showFeedback(result.message, ok: result.ok);
                       },
                 child: const Text('تطبيق'),
               ),

@@ -128,7 +128,7 @@ class DashboardScreen extends StatelessWidget {
         // صفوف أزرار دائمة تشغل جسم اللوحة.
         floatingActionButton: FloatingActionButton.extended(
           key: const ValueKey('dashboard-quick-actions'),
-          onPressed: _showQuickActions,
+          onPressed: () => _showQuickActions(context),
           icon: const Icon(Icons.bolt),
           label: const Text('إجراءات سريعة'),
         ),
@@ -261,10 +261,9 @@ class DashboardScreen extends StatelessWidget {
 
   /// نافذة «الإجراءات السريعة» — بيع، فاتورة، تقارير، أصناف، صناديق:
   /// كلها من زر واحد بدل صفوف أزرار دائمة في جسم اللوحة.
-  void _showQuickActions() {
-    final ctx = context;
+  void _showQuickActions(BuildContext context) {
     AppActionMenu.show(
-      ctx,
+      context,
       title: 'إجراءات سريعة',
       actions: [
         AppAction(
