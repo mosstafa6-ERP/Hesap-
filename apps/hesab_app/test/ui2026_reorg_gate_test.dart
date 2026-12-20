@@ -140,9 +140,10 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('manual-add-cart')));
       await _frame(tester);
 
-      // السلة تحمل البند والشريط الثابت يعرض إجماليه (300.50 → 30050).
+      // السلة تحمل البند والشريط الثابت يعرض إجماليه (300.50 → 30050) —
+      // المبلغ في سطر السلة وملخص السلة والشريط معاً (findsWidgets).
       expect(find.textContaining('IT-1'), findsOneWidget);
-      expect(find.textContaining('300.50'), findsOneWidget);
+      expect(find.textContaining('300.50'), findsWidgets);
 
       // زر «تنفيذ البيع» يفتح نافذة الدفع (Checkout Bottom Sheet).
       final invoicesBefore = state.invoices.length;

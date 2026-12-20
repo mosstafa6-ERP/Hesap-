@@ -326,6 +326,10 @@ void main() {
     await tester.pumpAndSettle();
     final printBtn = find.text('طباعة باركود');
     expect(printBtn, findsOneWidget);
+    // بلاطة الطباعة أسفل محتوى نافذة التفاصيل القابلة للتمرير على
+    // 360×800 — إظهارها قبل النقر حصراً.
+    await tester.ensureVisible(printBtn);
+    await tester.pumpAndSettle();
     await tester.tap(printBtn);
     await tester.pumpAndSettle();
     // الملصق الحقيقي ظهر: أشرطة + النص المقروء + زر نسخ.
