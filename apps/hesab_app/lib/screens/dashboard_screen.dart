@@ -42,25 +42,54 @@ const List<Color> kSectionColors = [
 /// بطاقات شبكة الأقسام — عنوان القسم + نص «العلوي» المكافئ.
 /// تغطية كاملة لكل أقسام [AppSection] عدا dashboard نفسها: بطاقات الشبكة
 /// (15) + لوحة القيادة — لا قسم بلا مدخل من اللوحة بعد إصلاح التكامل.
-const List<({AppSection section, String title, IconData icon})> kDashboardCards =
-    [
-  (section: AppSection.pos, title: 'المبيعات', icon: Icons.point_of_sale),
-  (section: AppSection.purchases, title: 'المشتريات', icon: Icons.local_shipping),
-  (section: AppSection.cashRegisters, title: 'الصناديق', icon: Icons.account_balance_wallet),
-  (section: AppSection.transfers, title: 'المخازن', icon: Icons.warehouse),
-  (section: AppSection.items, title: 'الأصناف', icon: Icons.inventory_2),
-  (section: AppSection.customers, title: 'العملاء', icon: Icons.groups),
-  (section: AppSection.suppliers, title: 'الموردون', icon: Icons.business),
-  (section: AppSection.accounts, title: 'الحسابات', icon: Icons.receipt_long),
-  (section: AppSection.reports, title: 'التقارير', icon: Icons.bar_chart),
-  (section: AppSection.hr, title: 'الموارد البشرية', icon: Icons.badge),
-  (section: AppSection.fixedAssets, title: 'الأصول الثابتة', icon: Icons.home_work),
-  (section: AppSection.invoices, title: 'الفواتير', icon: Icons.receipt),
-  (section: AppSection.settings, title: 'الإعدادات', icon: Icons.settings),
-  (section: AppSection.governance, title: 'الحوكمة والنسخ',
-      icon: Icons.security),
-  (section: AppSection.aiAgent, title: 'الوكيل الذكي',
-      icon: Icons.smart_toy),
+/// تنظيم الشاشات 6.2.6: البطاقات بأربع مجموعات عملية بترتيب دورة العمل
+/// الحقيقية (التشغيل ← الجهات ← المال ← الإدارة) — «الفواتير» صارت
+/// بطاقة تشغيلية مباشرة بعد «المبيعات» لأنها أول ما يفتحه المستخدم
+/// بعد البيع. كل مجموعة بمرشّح RBAC نفسه فلا يظهر منها إلا المسموح.
+const List<({String title, List<({AppSection section, String title, IconData icon})> cards})>
+    kDashboardGroups = [
+  (
+    title: 'التشغيل اليومي',
+    cards: [
+      (section: AppSection.pos, title: 'المبيعات', icon: Icons.point_of_sale),
+      (section: AppSection.invoices, title: 'الفواتير', icon: Icons.receipt),
+      (section: AppSection.purchases, title: 'المشتريات', icon: Icons.local_shipping),
+      (section: AppSection.transfers, title: 'المخازن', icon: Icons.warehouse),
+    ],
+  ),
+  (
+    title: 'الجهات والأصناف',
+    cards: [
+      (section: AppSection.items, title: 'الأصناف', icon: Icons.inventory_2),
+      (section: AppSection.customers, title: 'العملاء', icon: Icons.groups),
+      (section: AppSection.suppliers, title: 'الموردون', icon: Icons.business),
+    ],
+  ),
+  (
+    title: 'المال والتقارير',
+    cards: [
+      (section: AppSection.cashRegisters, title: 'الصناديق', icon: Icons.account_balance_wallet),
+      (section: AppSection.accounts, title: 'الحسابات', icon: Icons.receipt_long),
+      (section: AppSection.reports, title: 'التقارير', icon: Icons.bar_chart),
+    ],
+  ),
+  (
+    title: 'الإدارة والحوكمة',
+    cards: [
+      (section: AppSection.hr, title: 'الموارد البشرية', icon: Icons.badge),
+      (section: AppSection.fixedAssets, title: 'الأصول الثابتة', icon: Icons.home_work),
+      (section: AppSection.settings, title: 'الإعدادات', icon: Icons.settings),
+      (section: AppSection.governance, title: 'الحوكمة والنسخ', icon: Icons.security),
+      (section: AppSection.aiAgent, title: 'الوكيل الذكي', icon: Icons.smart_toy),
+    ],
+  ),
+];
+
+/// قائمة مستوية مشتقة من المجموعات — نفس الترتيب المنظّم حصراً؛
+/// كل قراءة قديمة (اختبارات التغطية والترتيب) تقرأ من هنا فلا تنفصام
+/// بين العرض المجمّع وقائمة الأقسام.
+final List<({AppSection section, String title, IconData icon})> kDashboardCards = [
+  for (final g in kDashboardGroups) ...g.cards,
 ];
 
 class DashboardScreen extends StatelessWidget {
@@ -361,28 +390,67 @@ class _SectionGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final visible =
-        kDashboardCards.where((c) => state.canSee(c.section)).toList();
     return LayoutBuilder(
       builder: (context, constraints) {
         final w = constraints.maxWidth;
         final columns = w < 500 ? 2 : (w < 900 ? 3 : 4);
         final gap = 8.0;
         final cardWidth = (w - gap * (columns - 1)) / columns;
-        return Wrap(
-          spacing: gap,
-          runSpacing: gap,
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (var i = 0; i < visible.length; i++)
-              SizedBox(
-                width: cardWidth,
-                child: _SectionCard(
-                  title: visible[i].title,
-                  icon: visible[i].icon,
-                  color: kSectionColors[i % kSectionColors.length],
-                  onTap: () => onOpenSection?.call(visible[i].section),
+            // تنظيم الشاشات: أربع مجموعات مُعنونة بترتيب دورة العمل —
+            // كل مجموعة ترشّح RBAC أولًا فلا تظهر إلا أقسام الدور المسموح.
+            for (final group in kDashboardGroups)
+              if (group.cards.any((c) => state.canSee(c.section))) ...[
+                Padding(
+                  key: ValueKey('group-${group.title}'),
+                  padding: const EdgeInsets.only(top: 10, bottom: 6),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: const BoxDecoration(
+                          color: Color(0xFF2563EB),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        group.title,
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleSmall
+                            ?.copyWith(fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Divider(color: Color(0xFFCBD5E1)),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
+                Wrap(
+                  spacing: gap,
+                  runSpacing: gap,
+                  children: [
+                    for (var i = 0; i < group.cards.length; i++)
+                      if (state.canSee(group.cards[i].section))
+                        SizedBox(
+                          width: cardWidth,
+                          child: _SectionCard(
+                            title: group.cards[i].title,
+                            icon: group.cards[i].icon,
+                            color:
+                                kSectionColors[i % kSectionColors.length],
+                            onTap: () =>
+                                onOpenSection?.call(group.cards[i].section),
+                          ),
+                        ),
+                  ],
+                ),
+              ],
           ],
         );
       },

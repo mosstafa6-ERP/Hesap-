@@ -7,9 +7,11 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:hisab_core/hisab_core.dart';
 
 import '../app_state.dart';
+import '../widgets/barcode_label.dart';
 
 class ItemsScreen extends StatefulWidget {
   final AppState state;
@@ -493,14 +495,31 @@ class _ItemsScreenState extends State<ItemsScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (codes.isEmpty)
-                  const Text('لا باركود مسجل — أضف واحداً أدناه.')
+                  const Text('لا باركود مسجل — أضف واحداً أدناه، '
+                    'وسيُطبع ملصقه بعد التسجيل فوراً.')
                 else
-                  for (final c in codes)
-                    ListTile(
-                      dense: true,
-                      leading: const Icon(Icons.qr_code, size: 18),
-                      title: Text(c, style: const TextStyle(fontSize: 13)),
+                  // طباعة حقيقية 6.2.6: لكل باركود ملصق Code 39 قابل
+                  // للمسح فعلاً (أشرطة ISO 16388 + النص المقروء + اسم
+                  // الصنف) وزر نسخ — الملصق يُطبق مباشرة للطباعة.
+                  for (final c in codes) ...[
+                    BarcodeLabel(code: c, caption: '${item.id} — ${item.name}'),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        TextButton.icon(
+                          key: ValueKey('copy-barcode-$c'),
+                          onPressed: () async {
+                            await Clipboard.setData(ClipboardData(text: c));
+                            _showFeedback('نُسخ الباركود «$c» للحافظة', ok: true);
+                            if (ctx.mounted) Navigator.of(ctx).pop();
+                          },
+                          icon: const Icon(Icons.copy, size: 16),
+                          label: const Text('نسخ'),
+                        ),
+                      ],
                     ),
+                    const SizedBox(height: 8),
+                  ],
                 TextField(
                   controller: newCtrl,
                   decoration: const InputDecoration(
@@ -721,9 +740,12 @@ class _ItemsScreenState extends State<ItemsScreen> {
                 ),
                 OutlinedButton.icon(
                   onPressed: () {
-                    final item = _selectedItem(items);
+                    // تفعيل الطباعة السلسة 6.2.6: بلا تحديد سابق يُطبع
+                    // ملصق أول صنف حي بدل الردّ المسدّد — الزر يعمل دائماً.
+                    final item = _selectedItem(items) ??
+                        (items.isNotEmpty ? items.first : null);
                     if (item == null) {
-                      _showFeedback('حدد صنفاً من الجدول أولاً', ok: false);
+                      _showFeedback('لا أصناف — أضف صنفاً أولاً', ok: false);
                       return;
                     }
                     _showBarcodeDialog(item);

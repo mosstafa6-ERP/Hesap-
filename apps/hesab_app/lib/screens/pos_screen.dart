@@ -98,14 +98,15 @@ class _PosScreenState extends State<PosScreen> {
   // ── الباركود والسلة ──
 
   /// إضافة صنف بالباركود — مسار قارئ الباركود الفعلي (Enter يضيف فوراً).
+  /// الباركود المجهول لم يبق طريقاً مسدوداً (6.2.6): يفتح فوراً نافذة
+  /// الربط الفوري لتسجيله على صنف من التطبيق نفسه ثم يضاف للسلة.
   void _addByBarcode(String barcode) {
     final code = barcode.trim();
     if (code.isEmpty) return;
     final itemId = widget.state.transfers.findByBarcode(code);
     setState(() => _feedback = '');
     if (itemId == null) {
-      setState(
-          () => _feedback = 'الباركود «$code» غير مسجّل — سجّله في التحويلات');
+      _showBindBarcodeDialog(code);
       return;
     }
     final item = widget.state.db.items[itemId];
@@ -137,6 +138,94 @@ class _PosScreenState extends State<PosScreen> {
 
   static bool _isWeightUnit(String unit) =>
       unit == 'كيلوغرام' || unit == 'غرام' || unit == 'كيلو';
+
+  // ── ربط الباركود المجهول فوراً من نقطة البيع ──
+
+  /// نافذة ربط باركود مجهول بصنف من الشاشة نفسها (6.2.6).
+  /// المسار عبر الخدمة المختبرة حصراً (registerItemBarcode داخل runOp)
+  /// — بعد الربط الناجح يُضاف الصنف للسلة مباشرة فلا يفقد الكاشير
+  /// إيقاع البيع، وباركود المستقبل للصنف نفسه يعمل فوراً.
+  void _showBindBarcodeDialog(String code) {
+    final items = widget.state.items.where((i) => !i.isDeleted).toList();
+    String? selectedItemId = items.isNotEmpty ? items.first.id : null;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: StatefulBuilder(
+          builder: (ctx, setDialogState) => AlertDialog(
+            title: Text('باركود غير مسجّل — $code'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'الباركود «$code» غير مرتبط بأي صنف — اختر الصنف '
+                  'لربطه فوراً وسيُضاف للسلة بعد الربط.',
+                  style: const TextStyle(fontSize: 13),
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  key: const ValueKey('bind-item-pick'),
+                  value: selectedItemId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'الصنف المراد ربط الباركود به',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: [
+                    for (final i in items)
+                      DropdownMenuItem(
+                        value: i.id,
+                        child: Text('${i.id} — ${i.name}',
+                            maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ),
+                  ],
+                  onChanged: (v) =>
+                      setDialogState(() => selectedItemId = v),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                key: const ValueKey('bind-cancel'),
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton.icon(
+                key: const ValueKey('bind-confirm'),
+                onPressed: selectedItemId == null
+                    ? null
+                    : () {
+                      final target = selectedItemId!;
+                      final result = widget.state.runOp('pos-bind-barcode', () {
+                        widget.state.productsAdvanced.registerItemBarcode(
+                          session: widget.state.session,
+                          barcode: code,
+                          itemId: target,
+                          at: DateTime.now().toUtc(),
+                        );
+                        return 'رُبط الباركود «$code» بالصنف $target';
+                      });
+                      Navigator.of(ctx).pop();
+                      if (result.ok) {
+                        // إعادة الإضافة بعد الربط الناجح — الصنف يدخل السلة.
+                        _addByBarcode(code);
+                      }
+                      // الرسالة المجمعة — الربط والإضافة معاً صريحتان.
+                      setState(() => _feedback = result.ok
+                          ? '${result.message} — أُضيف للسلة'
+                          : result.message);
+                    },
+                icon: const Icon(Icons.link, size: 18),
+                label: const Text('ربط وإضافة'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   int get _cartTotalMinor =>
       _cart.fold(0, (acc, l) => acc + l.lineTotalMinor);
