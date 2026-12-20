@@ -160,9 +160,11 @@ void main() {
       expect(find.textContaining('الإجمالي: 300.50'), findsOneWidget);
       expect(find.textContaining('300.50'), findsWidgets);
 
-      // تأكيد الدفع النقدي ينفّذ البيع عبر النواة حصراً.
+      // تأكيد الدفع النقدي ينفّذ البيع عبر النواة حصراً — والضخ
+      // الإضافي يضمن اكتمال انزلاق النافذة ودخول الـ SnackBar معاً.
       await tester.tap(find.text('تأكيد الدفع'));
-      await _frame(tester);
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pump(const Duration(milliseconds: 450));
       expect(state.invoices.length, invoicesBefore + 1,
           reason: 'البيع عبر sellCash داخل runOp — لا مسار مختصر');
       expect(
