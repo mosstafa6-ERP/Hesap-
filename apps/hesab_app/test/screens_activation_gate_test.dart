@@ -119,7 +119,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('الإجمالي: 150.25'), findsOneWidget);
 
-    // الإنشاء عبر النواة داخل runOp — معاملة ذرّية واحدة.
+    // الإنشاء عبر النواة داخل runOp — معاملة ذرّية واحدة. زر الإنشاء
+    // أسفل محتوى النافذة القابلة للتمرير — إظهاره قبل النقر حصراً.
+    await tester.ensureVisible(find.byKey(const ValueKey('create-invoice')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('create-invoice')));
     await tester.pumpAndSettle();
 

@@ -812,6 +812,22 @@ class _PosScreenState extends State<PosScreen> {
                           onSelected: _onMoreAction,
                           itemBuilder: (ctx) => [
                             const PopupMenuItem(
+                              value: 'manual',
+                              child: ListTile(
+                                dense: true,
+                                leading: Icon(Icons.edit_note),
+                                title: Text('إدخال صنف يدوي'),
+                              ),
+                            ),
+                            const PopupMenuItem(
+                              value: 'drawer',
+                              child: ListTile(
+                                dense: true,
+                                leading: Icon(Icons.lock_open),
+                                title: Text('فتح درج النقدية'),
+                              ),
+                            ),
+                            const PopupMenuItem(
                               value: 'pay',
                               child: ListTile(
                                 dense: true,
@@ -860,14 +876,6 @@ class _PosScreenState extends State<PosScreen> {
                               ),
                             ),
                             const PopupMenuItem(
-                              value: 'drawer',
-                              child: ListTile(
-                                dense: true,
-                                leading: Icon(Icons.lock_open),
-                                title: Text('فتح درج النقدية'),
-                              ),
-                            ),
-                            const PopupMenuItem(
                               value: 'credit',
                               child: ListTile(
                                 dense: true,
@@ -881,14 +889,6 @@ class _PosScreenState extends State<PosScreen> {
                                 dense: true,
                                 leading: Icon(Icons.credit_card),
                                 title: Text('بيع بالبطاقة/بنك'),
-                              ),
-                            ),
-                            const PopupMenuItem(
-                              value: 'manual',
-                              child: ListTile(
-                                dense: true,
-                                leading: Icon(Icons.edit_note),
-                                title: Text('إدخال صنف يدوي'),
                               ),
                             ),
                           ],

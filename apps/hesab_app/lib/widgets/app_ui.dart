@@ -84,16 +84,21 @@ class _AppSheetFrame extends StatelessWidget {
       child: Container(
         constraints: BoxConstraints(maxHeight: maxHeight),
         height: targetHeight,
-        decoration: BoxDecoration(
+        decoration: const BoxDecoration(
+          boxShadow: [
+            BoxShadow(color: Colors.black38, blurRadius: 18),
+          ],
+        ),
+        // Material داخل الإطار: ListTile وأثر الحبر يرسم على أقرب
+        // Material — بلا него يخفي خلفية الإطار التفاعل (تحذير إطار
+        // Flutter) فلا يظهر اللصق ولا الموجات.
+        child: Material(
           color: Theme.of(context).colorScheme.surface,
           borderRadius: const BorderRadius.vertical(
             top: Radius.circular(20),
           ),
-          boxShadow: const [
-            BoxShadow(color: Colors.black38, blurRadius: 18),
-          ],
-        ),
-        child: Column(
+          clipBehavior: Clip.antiAlias,
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             // مقبض السحب — إشارة واضحة أن النافذة تسحب للأسفل للإغلاق.
@@ -143,6 +148,7 @@ class _AppSheetFrame extends StatelessWidget {
                   : Padding(padding: const EdgeInsets.all(14), child: child),
             ),
           ],
+        ),
         ),
       ),
     );

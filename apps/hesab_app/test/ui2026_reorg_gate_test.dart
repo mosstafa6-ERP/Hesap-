@@ -61,13 +61,20 @@ void main() {
       expect(find.textContaining('البناء $kAppBuild'), findsNothing);
       expect(find.textContaining('صناديق:'), findsNothing);
 
-      // التنقل السفلي Material 3 بأقسام العمل اليومي + «المزيد».
-      expect(find.byType(NavigationBar), findsOneWidget);
-      expect(find.text('الرئيسية'), findsOneWidget);
-      expect(find.text('البيع'), findsOneWidget);
-      expect(find.text('المخزون'), findsOneWidget);
-      expect(find.text('الفواتير'), findsOneWidget);
-      expect(find.text('المزيد'), findsOneWidget);
+      // التنقل السفلي Material 3 بأقسام العمل اليومي + «المزيد» —
+      // «الفواتير» تُبحث داخل الشريط حصراً (بطاقة اللوحة تحمل نفس الاسم).
+      final nav = find.byType(NavigationBar);
+      expect(nav, findsOneWidget);
+      expect(find.descendant(of: nav, matching: find.text('الرئيسية')),
+          findsOneWidget);
+      expect(find.descendant(of: nav, matching: find.text('البيع')),
+          findsOneWidget);
+      expect(find.descendant(of: nav, matching: find.text('المخزون')),
+          findsOneWidget);
+      expect(find.descendant(of: nav, matching: find.text('الفواتير')),
+          findsOneWidget);
+      expect(find.descendant(of: nav, matching: find.text('المزيد')),
+          findsOneWidget);
 
       // الضغط المطول على عنوان الـ AppBar = مفتاح الشريط التشخيصي.
       final appbarTitle = find.descendant(
@@ -184,9 +191,9 @@ void main() {
       expect(find.byKey(const ValueKey('items-search')), findsOneWidget);
       expect(find.byKey(const ValueKey('item-card-IT-1')), findsOneWidget);
 
-      // البحث الفوري يفلتر القائمة عرضياً فقط.
+      // البحث الفوري يفلتر القائمة عرضياً فقط — بالمعرّف والاسم معاً.
       await tester.enterText(
-          find.byKey(const ValueKey('items-search')), 'صنف');
+          find.byKey(const ValueKey('items-search')), 'IT-1');
       await _frame(tester);
       expect(find.byKey(const ValueKey('item-card-IT-1')), findsOneWidget);
       await tester.enterText(find.byKey(const ValueKey('items-search')), '');
@@ -229,18 +236,19 @@ void main() {
           reason: 'القسم مطوٍّ — أزراره لا تُبنى قبل التوسيع');
 
       // توسيع القوائم المالية وفتح قائمة الدخل — Sheet بتصدير CSV.
+      // pumpAndSettle آمنة هنا: شاشة التقارير بلا مؤشرات لا نهائية.
       await tester.tap(find.text('القوائم المالية'));
-      await _frame(tester);
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('قائمة الدخل'));
       await tester.tap(find.text('قائمة الدخل'));
-      await _frame(tester);
+      await tester.pumpAndSettle();
       expect(find.textContaining('صافي الربح'), findsOneWidget);
       expect(find.text('تصدير CSV'), findsOneWidget);
       expect(find.text('مشاركة'), findsOneWidget);
 
       // الإغلاق نظيف بلا أي استثناء رسم — لا Overflow على 360×800.
       await tester.tap(find.text('إغلاق'));
-      await _frame(tester);
+      await tester.pumpAndSettle();
       expect(find.textContaining('صافي الربح'), findsNothing);
       expect(tester.takeException(), isNull,
           reason: 'أقسام التقارير ونوافذها بلا أي Overflow');

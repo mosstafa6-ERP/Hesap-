@@ -183,74 +183,80 @@ class _AccountsScreenState extends State<AccountsScreen> {
         length: 3,
         child: Scaffold(
           backgroundColor: Colors.transparent,
-          appBar: PreferredSize(
-            preferredSize: const Size.fromHeight(kToolbarHeight + 8),
-            child: AppBar(
-              automaticallyImplyLeading: false,
-              backgroundColor: Colors.transparent,
-              title: Row(
-                children: [
-                  Expanded(
-                    child: Text('الحسابات وقيود اليومية',
-                        style: Theme.of(context).textTheme.titleMedium),
-                  ),
-                  // شارة سلامة سلسلة التدقيق — مؤشر صغير والنقر يفتح
-                  // تفاصيل سجل التدقيق.
-                  InkWell(
-                    key: const ValueKey('audit-chain-badge'),
-                    borderRadius: BorderRadius.circular(20),
-                    onTap: () => _openAuditLog(),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: chainOk
-                            ? Colors.green.shade50
-                            : Colors.red.shade50,
+          // ترويسة عادية بالشارة + TabBar مباشرة في عمود الجسم — بلا
+          // PreferredSize بلا تخمين ارتفاع (صفر Overflow على كل المقاسات).
+          body: SafeArea(
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text('الحسابات وقيود اليومية',
+                            style: Theme.of(context).textTheme.titleMedium),
+                      ),
+                      // شارة سلامة سلسلة التدقيق — مؤشر صغير والنقر يفتح
+                      // تفاصيل سجل التدقيق.
+                      InkWell(
+                        key: const ValueKey('audit-chain-badge'),
                         borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            chainOk ? Icons.verified : Icons.gpp_bad,
-                            size: 16,
-                            color:
-                                chainOk ? Colors.green : Colors.red,
+                        onTap: () => _openAuditLog(),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: chainOk
+                                ? Colors.green.shade50
+                                : Colors.red.shade50,
+                            borderRadius: BorderRadius.circular(20),
                           ),
-                          const SizedBox(width: 4),
-                          Text(
-                            chainOk ? 'سليمة' : 'مخترقة',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color:
-                                  chainOk ? Colors.green : Colors.red,
-                              fontWeight: FontWeight.bold,
-                            ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                chainOk ? Icons.verified : Icons.gpp_bad,
+                                size: 16,
+                                color:
+                                    chainOk ? Colors.green : Colors.red,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                chainOk ? 'سليمة' : 'مخترقة',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color:
+                                      chainOk ? Colors.green : Colors.red,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
-                    ),
+                    ],
                   ),
-                ],
-              ),
-              bottom: const TabBar(
-                isScrollable: true,
-                tabAlignment: TabAlignment.start,
-                tabs: [
-                  Tab(text: 'القيود اليومية', icon: Icon(Icons.receipt_long, size: 18)),
-                  Tab(text: 'إقفال الفترة', icon: Icon(Icons.lock_clock, size: 18)),
-                  Tab(text: 'ميزان المراجعة', icon: Icon(Icons.balance, size: 18)),
-                ],
-              ),
+                ),
+                const TabBar(
+                  isScrollable: true,
+                  tabAlignment: TabAlignment.start,
+                  tabs: [
+                    Tab(text: 'القيود اليومية', icon: Icon(Icons.receipt_long, size: 18)),
+                    Tab(text: 'إقفال الفترة', icon: Icon(Icons.lock_clock, size: 18)),
+                    Tab(text: 'ميزان المراجعة', icon: Icon(Icons.balance, size: 18)),
+                  ],
+                ),
+                Expanded(
+                  child: TabBarView(
+                    children: [
+                      _buildEntriesTab(entries),
+                      _buildPeriodTab(),
+                      _buildTrialBalanceTab(),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ),
-          body: TabBarView(
-            children: [
-              _buildEntriesTab(entries),
-              _buildPeriodTab(),
-              _buildTrialBalanceTab(),
-            ],
           ),
         ),
       ),

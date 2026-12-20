@@ -725,12 +725,14 @@ class _ItemsScreenState extends State<ItemsScreen> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Row(
+                  // Wrap لا Row: الرقائق تلتف للسطر الثاني على 360 بدل
+                  // أي فيض أفقي إطلاقاً.
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
                     children: [
                       _filterChip('الكل', 'all'),
-                      const SizedBox(width: 6),
                       _filterChip('تحت حد الطلب', 'low'),
-                      const SizedBox(width: 6),
                       _filterChip('وحدات الوزن', 'weight'),
                     ],
                   ),

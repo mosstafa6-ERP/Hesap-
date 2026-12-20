@@ -164,32 +164,44 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
             icon: const Icon(Icons.add_shopping_cart),
             label: const Text('أمر شراء جديد'),
           ),
-          appBar: PreferredSize(
-            preferredSize: const Size.fromHeight(kToolbarHeight + 8),
-            child: AppBar(
-              automaticallyImplyLeading: false,
-              backgroundColor: Colors.transparent,
-              title: Text('المشتريات والمخزون — دورة P2P',
-                  style: Theme.of(context).textTheme.titleMedium),
-              bottom: const TabBar(
-                isScrollable: true,
-                tabAlignment: TabAlignment.start,
-                tabs: [
-                  Tab(text: 'أوامر الشراء', icon: Icon(Icons.shopping_cart, size: 18)),
-                  Tab(text: 'سندات الاستلام GRN', icon: Icon(Icons.move_to_inbox, size: 18)),
-                  Tab(text: 'فواتير الموردين', icon: Icon(Icons.request_quote, size: 18)),
-                  Tab(text: 'السداد', icon: Icon(Icons.payments, size: 18)),
-                ],
-              ),
+          // ترويسة عادية + TabBar مباشرة في عمود الجسم — بلا
+          // PreferredSize AppBar بلا تخمين ارتفاع (صفر Overflow).
+          body: SafeArea(
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text('المشتريات والمخزون — دورة P2P',
+                            style: Theme.of(context).textTheme.titleMedium),
+                      ),
+                    ],
+                  ),
+                ),
+                const TabBar(
+                  isScrollable: true,
+                  tabAlignment: TabAlignment.start,
+                  tabs: [
+                    Tab(text: 'أوامر الشراء', icon: Icon(Icons.shopping_cart, size: 18)),
+                    Tab(text: 'سندات الاستلام GRN', icon: Icon(Icons.move_to_inbox, size: 18)),
+                    Tab(text: 'فواتير الموردين', icon: Icon(Icons.request_quote, size: 18)),
+                    Tab(text: 'السداد', icon: Icon(Icons.payments, size: 18)),
+                  ],
+                ),
+                Expanded(
+                  child: TabBarView(
+                    children: [
+                      _buildOrdersTab(),
+                      _buildReceiptsTab(),
+                      _buildSupplierInvoicesTab(),
+                      _buildPaymentsTab(),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ),
-          body: TabBarView(
-            children: [
-              _buildOrdersTab(),
-              _buildReceiptsTab(),
-              _buildSupplierInvoicesTab(),
-              _buildPaymentsTab(),
-            ],
           ),
         ),
       ),

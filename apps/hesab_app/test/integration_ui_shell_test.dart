@@ -183,6 +183,8 @@ void main() {
   group('الشريط التشخيصي وطبقة التشخيص', () {
     testWidgets('الشريط التشخيصي مخفي افتراضياً ويظهر بمفتاحه بكل بياناته',
         (tester) async {
+      // عزل صريح: مفتاح التشخيص يبدأ مخفياً حصراً حتى بعد أي فشل سابق.
+      kDiagnosticsVisible.value = false;
       final state = await _readyState(tester);
       await tester.pumpWidget(HesabApp(appState: state));
       await _frame(tester);
@@ -220,6 +222,8 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
+      // عزل صريح — يبدأ مخفياً حتى لو ترك اختبار سابق المفتاح ظاهراً.
+      kDiagnosticsVisible.value = false;
       final state = await _readyState(tester);
       await tester.pumpWidget(HesabApp(appState: state));
       await _frame(tester);
