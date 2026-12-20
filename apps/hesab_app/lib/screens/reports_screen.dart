@@ -41,8 +41,12 @@ class ReportsScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
+          // Wrap لا Row: أزرار التصدير تلتصق يميناً وتلتف عند الحاجة —
+          // بلا أي فيض أفقي مهما كان الخط العربي عريضاً.
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 4,
+            runSpacing: 4,
             children: [
               if (csv != null)
                 TextButton.icon(

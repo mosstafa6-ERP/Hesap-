@@ -200,8 +200,10 @@ void main() {
       expect(find.textContaining('البناء $kAppBuild'), findsOneWidget);
       expect(find.textContaining('الحالة:'), findsOneWidget);
       expect(find.textContaining('صناديق:'), findsOneWidget);
-      expect(find.textContaining('أصناف:'), findsOneWidget);
-      expect(find.textContaining('فواتير:'), findsOneWidget);
+      // سطر تشخيص اللوحة يعود بالمفتاح نفسه — أصناف/فواتير يظهران فيه
+      // وفي الشريط معاً (findsWidgets).
+      expect(find.textContaining('أصناف:'), findsWidgets);
+      expect(find.textContaining('فواتير:'), findsWidgets);
 
       // النقر يبدّل التفصيل: سطر المستخدم والقسم يظهران بعد التوسيع.
       await tester.tap(find.byIcon(Icons.expand_more));
@@ -229,14 +231,19 @@ void main() {
       await _frame(tester);
 
       expect(find.textContaining('البناء $kAppBuild'), findsNothing);
-      // ضغط مطول على عنوان الشريط العلوي = مفتاح العرض الموحد.
-      await tester.longPress(find.text(AppSection.dashboard.titleAr).first);
+      // ضغط مطول على عنوان الشريط العلوي = مفتاح العرض الموحد — العنوان
+      // يُبحث داخل الـ AppBar حصراً (عنوان اللوحة H1 يحمل نفس النص).
+      final appbarTitle = find.descendant(
+        of: find.byType(AppBar),
+        matching: find.text(AppSection.dashboard.titleAr),
+      );
+      await tester.longPress(appbarTitle);
       await _frame(tester);
       expect(find.textContaining('البناء $kAppBuild'), findsOneWidget);
       expect(find.textContaining('صناديق:'), findsOneWidget);
 
       // ضغط مطول ثانٍ يخفيه.
-      await tester.longPress(find.text(AppSection.dashboard.titleAr).first);
+      await tester.longPress(appbarTitle);
       await _frame(tester);
       expect(find.textContaining('البناء $kAppBuild'), findsNothing);
     });

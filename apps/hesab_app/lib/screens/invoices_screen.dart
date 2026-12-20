@@ -561,8 +561,10 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
               ),
             ),
           const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 8,
+            runSpacing: 4,
             children: [
               if (inv.status == SalesInvoiceStatus.credit)
                 FilledButton.icon(
@@ -573,7 +575,6 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                   icon: const Icon(Icons.payments, size: 18),
                   label: const Text('تحصيل/تسجيل دفعة'),
                 ),
-              const SizedBox(width: 8),
               OutlinedButton(
                 onPressed: () => Navigator.of(ctx).pop(),
                 child: const Text('إغلاق'),

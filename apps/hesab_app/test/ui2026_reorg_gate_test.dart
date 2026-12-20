@@ -150,7 +150,9 @@ void main() {
       await _frame(tester);
       expect(find.text('الدفع — نقدي + شبكة + آجل'), findsOneWidget);
       expect(find.text('تأكيد الدفع'), findsOneWidget);
+      // الإجمالي يظهر في نافذة الدفع وفي الشريط الثابت وبطاقة السطر معاً.
       expect(find.textContaining('الإجمالي: 300.50'), findsOneWidget);
+      expect(find.textContaining('300.50'), findsWidgets);
 
       // تأكيد الدفع النقدي ينفّذ البيع عبر النواة حصراً.
       await tester.tap(find.text('تأكيد الدفع'));
@@ -162,6 +164,9 @@ void main() {
         isTrue,
         reason: '2 × 150.25 = 300.50 بالوحدة المصغرة 30050',
       );
+      // المبلغ يظهر في: الـ SnackBar + الشريط الثابت + بطاقة فواتير اليوم
+      // الجديدة معاً (findsWidgets).
+      expect(find.textContaining('300.50'), findsWidgets);
       expect(find.textContaining('تم البيع'), findsOneWidget,
           reason: 'التغذية الراجعة الموحدة SnackBar نجاح');
 
@@ -270,7 +275,9 @@ void main() {
       await _frame(tester);
       await tester.tap(find.text('فتح درج النقدية'));
       await _frame(tester);
-      expect(find.textContaining('درج النقدية'), findsOneWidget);
+      // عنوان النافذة بالاسم الكامل — عنصر القائمة يحمل 'درج النقدية'
+      // أيضاً قبل إغلاقه.
+      expect(find.textContaining('أرصدة الصناديق'), findsOneWidget);
       expect(find.text('إغلاق الدرج'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
@@ -294,7 +301,9 @@ void main() {
           findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('dashboard-quick-actions')));
       await _frame(tester);
-      expect(find.text('إجراءات سريعة'), findsOneWidget);
+      // العنوان في الترويسة وزر الـ FAB خلف النافذة بنفس النص —
+      // معاً findsWidgets.
+      expect(find.text('إجراءات سريعة'), findsWidgets);
       expect(find.text('بيع سريع — نقطة البيع'), findsOneWidget);
 
       await tester.tap(find.byIcon(Icons.close));

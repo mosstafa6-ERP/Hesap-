@@ -178,6 +178,9 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('line-price')), '300');
     await tester.tap(find.byKey(const ValueKey('add-line')));
     await tester.pumpAndSettle();
+    // زر الإنشاء أسفل محتوى النافذة القابلة للتمرير — إظهاره قبل النقر.
+    await tester.ensureVisible(find.byKey(const ValueKey('create-invoice')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('create-invoice')));
     await tester.pumpAndSettle();
 
@@ -306,10 +309,15 @@ void main() {
 
   testWidgets('طباعة باركود: زر الطباعة يعرض ملصق Code 39 حقيقياً',
       (tester) async {
+    // مقاس الهاتف المرجعي — بطاقات الأصناف (الجدول على العريض فقط).
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     final state = AppState();
     await tester.runAsync(() => state.initialize());
     await tester.pumpWidget(MaterialApp(
-      home: Scaffold(body: ItemsScreen(state: state)),
+      home: ItemsScreen(state: state),
     ));
     // واجهة 2026: فتح تفاصيل الصنف أولاً — أزراره الفرعية في Sheet حصراً.
     expect(find.text('طباعة باركود'), findsNothing,

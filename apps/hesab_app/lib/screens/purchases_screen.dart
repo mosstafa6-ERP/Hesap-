@@ -434,14 +434,15 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
               onChanged: (v) => setSheetState(() => selectedRegisterId = v),
             ),
             const SizedBox(height: 14),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              runSpacing: 4,
               children: [
                 TextButton(
                   onPressed: () => Navigator.of(ctx).pop(),
                   child: const Text('إلغاء'),
                 ),
-                const SizedBox(width: 8),
                 FilledButton.icon(
                   onPressed: () {
                     Navigator.of(ctx).pop();
