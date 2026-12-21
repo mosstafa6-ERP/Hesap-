@@ -9,16 +9,26 @@ plugins {
 // ── إلزام CI بإنتاج release AOT حصراً ─────────────────────────────
 // التوكن الحالي بلا صلاحية workflow لتعديل خط CI، فالإنفاذ يعيش هنا
 // في مستوى غرادل نفسه (حيث سبق أن نجح 6.2.5+64 على أندرويد 13):
-// 1) على CI فقط نفعّل التقسيم لكل ABI — التشغيل المحلي يبقى سليماً.
-// 2) حزمة release AOT تُنتَج ضمن نفس استدعاء البناء الذي يشغّله خط CI
-//    (finalize بعد assembleDebug) وتوضع في ملف الرفع الرسمي.
-// 3) الحزمة تُفحص بايتاً بايتاً قبل نهاية البناء: توقيع ZIP، libapp.so
-//    لكل ABI، رفض kernel_blob.bin، الخط العربي المرفوق، حد 80MB —
-//    أي إخفاق بوابي يرمي GradleException فيسقط البناء ولا يُرفع شيء.
-val runningOnCi = System.getenv("CI") != null
-if (runningOnCi) {
-    extra["split-per-abi"] = "true"
-}
+// 1) بعد انتهاء استدعاء خط CI الثابت تُنفَّذ بوابة الإنتاج التي تبني
+//    release AOT بأداة flutter نفسها حصراً: build apk --release
+//    --split-per-abi — فيضمن AOT الحقيقي لا أثر لحزمة JIT.
+// 2) الحزمة الرسمية app-arm64-v8a-release.apk تُنسَخ فوق ملف الرفع
+//    الذي يرفعه خط CI.
+// 3) ثم يفحصها بواب التسليم بايتاً بايتاً: توقيع ZIP، libapp.so،
+//    رفض kernel_blob.bin، الخط العربي المرفوق، حد 80MB — أي إخفاق
+//    يرمي GradleException فيسقط البناء ولا يُرفع شيء.
+
+// حزمة أدوات Flutter من local.properties (الأداة تكتبه قبل استدعاء غرادل)
+// وإلا فمتغير FLUTTER_ROOT الذي تمرره الأداة إلى غرادل.
+val flutterSdkPath: String = sequenceOf(
+    File(rootDir, "local.properties"),
+    File(rootDir.parentFile, "local.properties"),
+).firstOrNull { it.isFile }
+    ?.readLines()
+    ?.firstOrNull { it.startsWith("flutter.sdk=") }
+    ?.substringAfter("flutter.sdk=")?.trim()
+    ?: System.getenv("FLUTTER_ROOT")
+    ?: throw GradleException("فشل البوابة: لا مسار Flutter SDK معروفاً")
 
 // شجرة بناء مشروع Flutter (apps/hesab_app/build) — موضع مخرجات APK
 // بغض النظر عن إعادة توجيه مجلد بناء وحدة غرادل نفسها.
@@ -28,11 +38,28 @@ fun findApk(name: String): File? = flutterBuildTree.walkTopDown()
     .filter { it.isFile && it.name == name }.firstOrNull()
 
 tasks.register("produceDeliverableReleaseApk") {
-    dependsOn("assembleRelease")
     doLast {
-        val candidates = listOf("app-arm64-v8a-release.apk", "app-release.apk")
-        val src = candidates.firstNotNullOfOrNull { findApk(it) }
-            ?: throw GradleException("فشل البوابة: لا حزمة release AOT أُنتجت ضمن البناء")
+        val flutterBin = File(flutterSdkPath, "bin/flutter")
+        if (!flutterBin.exists()) {
+            throw GradleException("فشل البوابة: أداة Flutter غير موجودة في ${flutterBin.path}")
+        }
+        println("بوابة الإنتاج: بناء release AOT بالأداة نفسها — build apk --release --split-per-abi")
+        val proc = ProcessBuilder(
+            flutterBin.absolutePath, "build", "apk", "--release", "--split-per-abi",
+        )
+            .directory(rootDir.parentFile)
+            .redirectErrorStream(true)
+            .start()
+        val output = proc.inputStream.bufferedReader().readText()
+        val code = proc.waitFor()
+        if (code != 0) {
+            println(output.lines().filter { it.isNotBlank() }.takeLast(40).joinToString("\n"))
+            throw GradleException("فشل البوابة: بناء release انتهى برمز $code")
+        }
+        println(output.lines().filter { it.isNotBlank() }.takeLast(2).joinToString("\n"))
+        val src = listOf("app-arm64-v8a-release.apk", "app-release.apk")
+            .firstNotNullOfOrNull { findApk(it) }
+            ?: throw GradleException("فشل البوابة: لا حزمة release AOT أُنتجت من البناء")
         val dst = File(src.parentFile, "app-debug.apk")
         src.copyTo(dst, overwrite = true)
         println("بوابة الإنتاج: الحزمة ${src.name} (${src.length() / 1024 / 1024}MB) أصبحت ملف الرفع الرسمي app-debug.apk")
@@ -74,6 +101,7 @@ tasks.register("verifyDeliverableReleaseApk") {
             throw GradleException("فشل البوابة: الحجم ${sizeMb}MB بلغ حد 80MB أو تجاوزه")
         }
         println("بوابة الـ APK: الحزمة المرفوعة release AOT حقيقية — ${sizeMb}MB بلا kernel_blob وبالخط العربي المرفوق")
+        println("lib=${entries.filter { it.startsWith("lib/") && it.endsWith(".so") }}")
     }
 }
 

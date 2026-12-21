@@ -111,18 +111,24 @@ void main() {
   group('بوابة الإلزام release AOT — الإنفاذ من مستوى غرادل نفسه', () {
     // التوكن الحالي بلا صلاحية workflow (رفض منصة GitHub عند الدفع)،
     // فالإنفاذ الحقيقي يعيش في build.gradle.kts حيث نجح 6.2.5+64:
-    // بناء CI نفسه يُنتج حزمة release AOT ويضعها في ملف الرفع الرسمي
-    // ويفحصها بايتاً بايتاً — وأي إخفاق يُسقط البناء فلا يُرفع شيء.
+    // بعد انتهاء استدعاء خط CI الثابت تُنفَّذ بوابة إنتاج تبني release
+    // AOT بأداة flutter نفسها (--release --split-per-abi)، وتضع الحزمة
+    // الرسمية في ملف الرفع، ثم يفحصها التحقق البايتي — وأي إخفاق
+    // يُسقط البناء فلا يُرفع شيء.
     final gradle = File(
             '${root.path}/apps/hesab_app/android/app/build.gradle.kts')
         .readAsStringSync();
 
-    test('إنتاج الحزمة الرسمية: assembleRelease ضمن استدعاء CI وتعويض ملف الرفع',
+    test('إنتاج الحزمة الرسمية: بناء release بالأداة نفسها وتعويض ملف الرفع',
         () {
       expect(gradle, contains('tasks.register("produceDeliverableReleaseApk")'),
           reason: 'مهمة الإنتاج موجودة');
-      expect(gradle, contains('dependsOn("assembleRelease")'),
-          reason: 'الحزمة release تُبنى ضمن نفس استدعاء خط CI');
+      expect(gradle, contains('--release'),
+          reason: 'أمر البناء الداخلي release حصراً');
+      expect(gradle, contains('--split-per-abi'),
+          reason: 'التقسيم لكل ABI في أمر البناء الداخلي');
+      expect(gradle, contains('bin/flutter'),
+          reason: 'الأداة الرسمية نفسها هي من يبني — لا تجاوز يدوي');
       expect(gradle, contains('"app-debug.apk"'),
           reason: 'ملف الرفع الرسمي يُستبدل بمحتوى release');
       expect(gradle, contains('"app-arm64-v8a-release.apk"'),
@@ -149,10 +155,11 @@ void main() {
           reason: 'حد الحجم المنطقي 80MB للحزمة المرفوعة');
     });
 
-    test('التقسيم لكل ABI على CI حصراً — التشغيل المحلي يبقى سليماً', () {
-      expect(gradle, contains('extra["split-per-abi"] = "true"'));
-      expect(gradle, contains('System.getenv("CI") != null'),
-          reason: 'التفعيل مشروط ببيئة CI فقط');
+    test('مسار الأداة يُقرأ من local.properties مع بديل FLUTTER_ROOT', () {
+      expect(gradle, contains('local.properties'),
+          reason: 'الأداة تكتب مسار SDK قبل استدعاء غرادل');
+      expect(gradle, contains('FLUTTER_ROOT'),
+          reason: 'بديل موثوق تمرره الأداة إلى غرادل');
     });
 
     test('التوقيع fail-closed: حزمة release موقّعة قابلة للتثبيت بلا سرّ غائب',
