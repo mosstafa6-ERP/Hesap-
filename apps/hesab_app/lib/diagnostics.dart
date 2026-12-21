@@ -23,7 +23,7 @@
 /// مؤقتة بحكم الوظيفة: تُحذف بعد استقرار الإقلاع على الأجهزة الحقيقية.
 library;
 
-import 'dart:async' show scheduleMicrotask;
+import 'dart:async' show scheduleMicrotask, Timer;
 import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
@@ -43,14 +43,51 @@ final ValueNotifier<Object?> kLastUiError = ValueNotifier<Object?>(null);
 
 /// هل شريط التشخيص ظاهر؟ — مخفي افتراضياً على كل الشاشات العادية بعد
 /// استقرار الإقلاع: بياناته محفوظة كاملة لكنه لا يشغل مساحة دائمة أعلى
-/// كل شاشة. يُعرض عند الضغط المطول على عنوان الـ AppBar، أو من
-/// الإعدادات ← تشخيص متقدم (تفعيل/تعطيل) للجلسة كلها.
+/// كل شاشة. يُعرض من الإعدادات ← تشخيص متقدم (تفعيل/تعطيل محفوظ للجلسة)،
+/// أو عند الضغط المطول على عنوان أي شاشة **لفترة مؤقتة** (8 ثوانٍ) فقط.
 final ValueNotifier<bool> kDiagnosticsVisible = ValueNotifier<bool>(false);
 
-/// إظهار/إخفاء شريط التشخيص — نقطة التحكم الواحدة (ضغط مطول على العنوان
-/// أو مفتاح الإعدادات) فلا تنفصام حالة العرض بين الهيكل والشاشات.
-void toggleDiagnosticsBar() => kDiagnosticsVisible.value =
-    !kDiagnosticsVisible.value;
+/// مؤقّت الإخفاء التلقائي للعرض المؤقت (الضغط المطول) — يُلغى عند أي
+/// تفعيل جديد أو تفعيل مفتاح الإعدادات فلا تتضارب المسارات.
+Timer? _diagnosticsAutoHideTimer;
+
+/// مدة العرض المؤقت للضغط المطول — ثماني ثوانٍ كافية لقراءة الحالة.
+const Duration kDiagnosticsTemporaryDuration = Duration(seconds: 8);
+
+/// إظهار/إخفاء شريط التشخيص دائماً — نقطة التحكم من مفتاح الإعدادات
+/// («تشخيص متقدم»): الاختيار محفوظ للجلسة كلها حتى تغييره مرة أخرى.
+void toggleDiagnosticsBar() {
+  // أي تفعيل دائم يلغي العرض المؤقت المعلّق فلا تعود إخفاء مفاجئ.
+  _diagnosticsAutoHideTimer?.cancel();
+  _diagnosticsAutoHideTimer = null;
+  kDiagnosticsVisible.value = !kDiagnosticsVisible.value;
+}
+
+/// إظهار مؤقت للشريط — مسار الضغط المطول على عنوان أي شاشة: يظهر فوراً
+/// ثم يختفي وحده بعد ثماني ثوانٍ فلا يبقى ظاهراً بالخطأ أبداً، وضغط
+/// مطول ثانٍ يخفيه فوراً (إلغاء المؤقّت) — نفس سلوك التبديل القديم
+/// مع إضافة الإخفاء التلقائي.
+void showDiagnosticsBarTemporarily() {
+  if (kDiagnosticsVisible.value) {
+    // ضغط مطول ثانٍ أثناء العرض المؤقت = إخفاء فوري بلا انتظار.
+    _diagnosticsAutoHideTimer?.cancel();
+    _diagnosticsAutoHideTimer = null;
+    kDiagnosticsVisible.value = false;
+    return;
+  }
+  kDiagnosticsVisible.value = true;
+  _diagnosticsAutoHideTimer?.cancel();
+  _diagnosticsAutoHideTimer = Timer(kDiagnosticsTemporaryDuration, () {
+    kDiagnosticsVisible.value = false;
+  });
+}
+
+/// إلغاء المؤقّت المعلّق — نقطة تنظيف للاختبارات والإغلاق فلا يبقى
+/// مؤقّت معلّق بعد نهاية أي اختبار.
+void cancelDiagnosticsAutoHide() {
+  _diagnosticsAutoHideTimer?.cancel();
+  _diagnosticsAutoHideTimer = null;
+}
 
 /// المعالج المُركَّب حالياً — لمنع تكديس طبقات فوق بعضها عند تعدد مسارات
 /// الإقلاع (main الجذري + main التطبيق + إعادة تركيب الهيكل في الاختبارات):
@@ -209,7 +246,12 @@ class _DiagnosticBarState extends State<DiagnosticBar> {
   Widget _buildBar(BuildContext context) {
     final (registersCount, itemsCount, invoicesCount) = _counts;
     final bootError = widget.state.bootError;
-    return Material(
+    // ListenableBuilder فوق الجلسة الحية: تغيير الدور من أي شاشة يعيد
+    // بناء الشريط فوراً — فلا يظهر دور قديم بينما الجلسة الحالية محاسب
+    // (إصلاح عدم تطابق الدور المعروض).
+    return ListenableBuilder(
+      listenable: widget.state,
+      builder: (context, _) => Material(
       color: const Color(0xFF0F172A),
       child: SafeArea(
         top: false,
@@ -279,6 +321,7 @@ class _DiagnosticBarState extends State<DiagnosticBar> {
             );
           },
         ),
+      ),
       ),
     );
   }

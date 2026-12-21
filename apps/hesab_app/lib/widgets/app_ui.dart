@@ -319,13 +319,30 @@ void showSnack(
     );
 }
 
+/// تنسيق عرضي مجمّع للآلاف: 225000000 مصغر → «2,250,000.00».
+/// للعرض حصراً — المال يبقى int بالوحدة الصغرى في كل الحسابات، والتنسيق
+/// لا يلمس القيمة المخزنة إطلاقاً.
+String formatMinorGrouped(int minor) {
+  final plain = '${minor ~/ 100}.${(minor % 100).toString().padLeft(2, '0')}';
+  final dot = plain.indexOf('.');
+  final whole = dot == -1 ? plain : plain.substring(0, dot);
+  final frac = dot == -1 ? '' : plain.substring(dot);
+  final buffer = StringBuffer();
+  for (var i = 0; i < whole.length; i++) {
+    final remaining = whole.length - i;
+    buffer.write(whole[i]);
+    if (remaining > 1 && remaining % 3 == 1) buffer.write(',');
+  }
+  return '$buffer$frac';
+}
+
 /// هل الرسالة نجاح؟ — استنتاج لون SnackBar من أول كلمة عربية للرسالة
 /// (نفس قواعد الألوان القديمة في الشاشات المحولة حرفياً).
 bool snackIsOk(String message) {
   const okPrefixes = [
     'تم', 'أُضيف', 'حُفظ', 'سُجّل', 'حُذف', 'زيادة', 'نقص', 'الجرد',
     'رُبط', 'عُلّقت', 'استُعيد', 'أُنشئت', 'أُقفلت', 'أُعيد', 'نُفّذ',
-    'سند القبض', 'سند الصرف', 'فاتورة آجلة', 'عُلّقت',
+    'سند القبض', 'سند الصرف', 'فاتورة آجلة', 'عُلّقت', 'حُدّث',
   ];
   for (final p in okPrefixes) {
     if (message.startsWith(p)) return true;

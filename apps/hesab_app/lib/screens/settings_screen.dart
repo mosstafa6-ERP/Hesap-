@@ -22,11 +22,20 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   /// تغذية راجعة موحدة — SnackBar أخضر للنجاح وأحمر للرفض.
-  void _notify(String message) {
+  /// [ok] صريحة تتفوق على الاستنتاج من أول كلمة — فلون النجاح لا يتحول
+  /// أحمر أبداً حتى لو بدأت الرسالة بكلمة غير مدرجة (تحديث سعر الصرف
+  /// مثلها: «حُدّث سعر الصرف: …» نجاح أخضر حصراً).
+  void _notify(String message, {bool? ok}) {
     if (mounted) {
-      showSnack(context, message, ok: snackIsOk(message));
+      showSnack(context, message, ok: ok ?? snackIsOk(message));
     }
   }
+
+  /// هل الدور الحالي يملك إدارة الصناديق (سعر الصرف والصناديق)؟
+  /// المدير حصراً — أزرار الإدارة تظهر له وحده فلا يرى غير المصرّح
+  /// زراً يرفضه بعد النقر.
+  bool get _canManageCash =>
+      Rbac.has(widget.state.session, Permission.manageCashRegisters);
 
   void _openFxDialog() {
     final rateCtrl = TextEditingController(
@@ -55,18 +64,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const SizedBox(height: 6),
           const Text(
-            'تحديث سعر الصرف للمدير حصراً — غير المصرح يرفض في الخدمة.',
+            'تحديث سعر الصرف متاح للمدير حصراً.',
             style: TextStyle(fontSize: 11),
           ),
           const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
+          // Wrap بدل Row: أزرار النافذة تُنتقل لسطر ثانٍ عند الضيق
+          // فلا RenderFlex Overflow على أضيق الشاشات (360).
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 8,
             children: [
               TextButton(
                 onPressed: () => Navigator.of(ctx).pop(),
                 child: const Text('إلغاء'),
               ),
-              const SizedBox(width: 8),
               FilledButton.icon(
                 onPressed: () {
                   final result = widget.state.runOp('settings-fx', () {
@@ -84,7 +95,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     return 'حُدّث سعر الصرف: 1\$ = $rate ل.س';
                   });
                   Navigator.of(ctx).pop();
-                  _notify(result.message);
+                  // النجاح أخضر حصراً (ok صريحة من العملية نفسها) —
+                  // ولا يبقى خطأ أحمر قديم معلقاً بعد نجاح لاحق
+                  // (showSnack يخفي الإشعار السابق أولاً).
+                  _notify(result.message, ok: result.ok);
                 },
                 icon: const Icon(Icons.save),
                 label: const Text('اعتماد'),
@@ -675,7 +689,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           children: [
             Text('الإعدادات', style: Theme.of(context).textTheme.headlineSmall),
             const SizedBox(height: 8),
-            // سعر الصرف — نافذة صغيرة بالحقل وزر اعتماد.
+            // سعر الصرف — زر «تحديث» يظهر للمدير حصراً (صلاحية
+            // manageCashRegisters)؛ وغير المصرّح يرى تلميحاً واضحاً بدل
+            // زر يرفضه بعد النقر برسالة تقنية.
             Card(
               child: ListTile(
                 leading: const Icon(Icons.currency_exchange),
@@ -685,10 +701,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ? '1\$ = ${state.fxRateUsdToSypMicro ~/ 1000000} ل.س'
                       : 'غير معيّن',
                 ),
-                trailing: FilledButton(
-                  onPressed: _openFxDialog,
-                  child: const Text('تحديث'),
-                ),
+                trailing: _canManageCash
+                    ? FilledButton(
+                        key: const ValueKey('fx-update-button'),
+                        onPressed: _openFxDialog,
+                        child: const Text('تحديث'),
+                      )
+                    : const Text(
+                        'التحديث للمدير حصراً',
+                        style: TextStyle(fontSize: 11),
+                      ),
               ),
             ),
             Card(
@@ -734,15 +756,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ],
                     ),
                     const SizedBox(height: 8),
+                    // بيانات الخطة والمستأجرين بصيغة عربية واضحة — بلا
+                    // رموز تقنية ولا أسماء حالات إنجليزية (active مثلها):
+                    // اسم الخطة، قيمة الاشتراك، الحدود، وحالة الاشتراك.
                     Text(
-                      'الخطط المتاحة: ${activePlans.map((p) => "${p.name} (${p.monthlyFeeMinor ~/ 100} ${p.currency}، ${p.maxUsers} مستخدمين، ${p.maxInvoicesPerMonth} فاتورة/شهر)").join(" • ")}',
+                      activePlans.isEmpty
+                          ? 'لا خطط مسجلة بعد'
+                          : 'الخطط المسجلة: ' +
+                              activePlans
+                                  .map((p) =>
+                                      '«${p.name}» — الاشتراك ${_planFeeAr(p.monthlyFeeMinor, p.currency)} شهرياً — حتى ${p.maxUsers} مستخدمين و${p.maxInvoicesPerMonth} فاتورة شهرياً')
+                                  .join(' • '),
                       style: const TextStyle(fontSize: 12),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       tenants.isEmpty
                           ? 'لا مستأجرين مسجلين بعد'
-                          : 'المستأجرون: ${tenants.map((t) => "${t.name} (${t.status.name})").join(" • ")}',
+                          : 'المستأجرون: ' +
+                              tenants
+                                  .map((t) =>
+                                      '${t.name} — الاشتراك ${_tenantStatusAr(t.status)}')
+                                  .join(' • '),
                       style: const TextStyle(fontSize: 12),
                     ),
                   ],
@@ -788,6 +823,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
   }
+
+  /// قيمة الاشتراك الشهري بالعربية — دولار بالرمز والبقية ل.س،
+  /// والأرقام مجمعة بالآلاف للقراءة السهلة.
+  String _planFeeAr(int minor, String currency) =>
+      currency == 'USD'
+          ? '${formatMinorGrouped(minor)} \$'
+          : '${formatMinorGrouped(minor)} ل.س';
+
+  /// حالة اشتراك المستأجر بالعربية — بلا أسماء تعداد إنجليزية
+  /// (active/suspended/cancelled) على واجهة التاجر.
+  String _tenantStatusAr(SaasTenantStatus status) => switch (status) {
+        SaasTenantStatus.active => 'نشط',
+        SaasTenantStatus.suspended => 'معلّق',
+        SaasTenantStatus.cancelled => 'ملغى',
+      };
 
   /// «حول التطبيق» يبقى Dialog — الإصدار والبناء ظاهران بوضوح.
   void _openAboutDialog() {

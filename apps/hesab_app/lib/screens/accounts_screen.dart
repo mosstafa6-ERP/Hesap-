@@ -5,7 +5,6 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:governance/governance.dart';
-import 'package:hisab_core/hisab_core.dart';
 
 import '../app_state.dart';
 import '../widgets/app_ui.dart';

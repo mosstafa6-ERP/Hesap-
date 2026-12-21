@@ -133,7 +133,10 @@ class DashboardScreen extends StatelessWidget {
         // بيع سريع مباشر، محاسب → قيد/تقرير سريع، أمين مخزن → استلام سريع.
         floatingActionButton: _fabFor(context, role),
         body: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 84),
+          // الهامش السفلي 132 يضمن أن آخر عنصر في التمرير يمرّ فوق نطاق
+          // الزر العائم كاملاً (الزر الممتد + هامشه) — فلا تراكب مع بطاقة
+          // صندوق الليرة ولا أي بطاقة أخرى مهما طال المحتوى.
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 132),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -173,18 +176,37 @@ class DashboardScreen extends StatelessWidget {
                 _AlertsCard(state: state),
                 const SizedBox(height: 12),
               ],
-              // بطاقة أول تشغيل: جلسة المدير الافتراضية والبذرة أُنشئتا محلياً.
-              if (state.firstRunSessionCreated || state.firstRunSeedCreated)
+              // بطاقة أول تشغيل: تظهر حصراً حين أُنشئت الجلسة/البذرة
+              // في هذا الإقلاع، ومعها زر إغلاق (×) — وبعد الإغلاق
+              // تختفي حصراً ولا تعود في هذه الجلسة
+              // (firstRunCardDismissed في AppState).
+              if ((state.firstRunSessionCreated || state.firstRunSeedCreated) &&
+                  !state.firstRunCardDismissed)
                 Card(
+                  key: const ValueKey('first-run-card'),
                   color: const Color(0xFFEFF6FF),
                   child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Text(
-                      'أول تشغيل: أُنشئ دور مدير افتراضي محلي وجلسة '
-                      '«${state.session.userId}» مع الفرع الرئيسي وصندوقي '
-                      'الليرة والدولار (عملة أساسية SYP). يمكنك البدء من '
-                      'نقطة البيع مباشرة.',
-                      style: Theme.of(context).textTheme.bodySmall,
+                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+                    child: Column(
+                      children: [
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: IconButton(
+                            key: const ValueKey('first-run-dismiss'),
+                            tooltip: 'إخفاء هذه البطاقة',
+                            icon: const Icon(Icons.close, size: 20),
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => state.dismissFirstRunCard(),
+                          ),
+                        ),
+                        Text(
+                          'أول تشغيل: أُنشئ دور مدير افتراضي محلي وجلسة '
+                          '«${state.session.userId}» مع الفرع الرئيسي وصندوقي '
+                          'الليرة والدولار (عملة أساسية SYP). يمكنك البدء من '
+                          'نقطة البيع مباشرة.',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -777,12 +799,6 @@ class _AlertsCard extends StatelessWidget {
   final AppState state;
 
   const _AlertsCard({required this.state});
-
-  Color _severityColor(AlertSeverity severity) => switch (severity) {
-        AlertSeverity.critical => const Color(0xFFDC2626),
-        AlertSeverity.warning => const Color(0xFFEA580C),
-        AlertSeverity.info => const Color(0xFF2563EB),
-      };
 
   /// نافذة كل التنبيهات — قائمة كاملة قابلة للتمرير داخل AppSheet.
   void _showAllAlerts(BuildContext context) {

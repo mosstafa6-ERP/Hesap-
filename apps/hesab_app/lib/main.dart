@@ -13,7 +13,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'app_state.dart';
 import 'boot.dart';
-import 'diagnostics.dart';
+import 'diagnostics.dart'
+    show DiagnosticBar, installErrorCapture, showDiagnosticsBarTemporarily;
 import 'screens/accounts_screen.dart';
 import 'screens/ai_chat_screen.dart';
 import 'screens/cash_registers_screen.dart';
@@ -210,13 +211,11 @@ class _RootShellState extends State<RootShell> {
                     tooltip: 'عودة إلى لوحة القيادة',
                     onPressed: () => _handleBack(false, null),
                   ),
-            // الضغط المطول على العنوان = مفتاح شريط التشخيص — مخفي
-            // افتراضياً ولا يشغل مساحة دائمة أعلى الشاشة.
+            // الضغط المطول على العنوان = عرض مؤقت لشريط التشخيص (ثماني
+            // ثوانٍ ثم يختفي وحده) — مخفي افتراضياً ولا يشغل مساحة دائمة
+            // أعلى الشاشة، والتفعيل الدائم من مفتاح الإعدادات حصراً.
             title: GestureDetector(
-              onLongPress: () {
-                toggleDiagnosticsBar();
-                setState(() {});
-              },
+              onLongPress: showDiagnosticsBarTemporarily,
               child: Text(
                 section.titleAr,
                 maxLines: 1,

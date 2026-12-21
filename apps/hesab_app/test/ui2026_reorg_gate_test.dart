@@ -314,7 +314,12 @@ void main() {
       expect(find.text('إجراءات سريعة'), findsWidgets);
       expect(find.text('بيع سريع — نقطة البيع'), findsOneWidget);
 
-      await tester.tap(find.byIcon(Icons.close));
+      // زر الإغلاق يُبحث داخل النافذة حصراً — بطاقة «أول تشغيل» على
+      // اللوحة تحمل زر إغلاق (×) خاصاً بها بنفس الأيقونة.
+      await tester.tap(find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.byIcon(Icons.close),
+      ));
       await _frame(tester);
       expect(find.text('بيع سريع — نقطة البيع'), findsNothing);
       expect(tester.takeException(), isNull,

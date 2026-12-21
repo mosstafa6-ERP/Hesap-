@@ -11,6 +11,7 @@ import 'package:governance/governance.dart';
 import 'package:hisab_core/hisab_core.dart';
 
 import '../app_state.dart';
+import '../diagnostics.dart' show kDiagnosticsVisible;
 import '../widgets/app_ui.dart';
 
 class GovernanceScreen extends StatelessWidget {
@@ -18,13 +19,10 @@ class GovernanceScreen extends StatelessWidget {
 
   const GovernanceScreen({super.key, required this.state});
 
+  /// تغذية راجعة موحدة — نجاح أخضر ورفض أحمر، والإشعار السابق المعلّق
+  /// يُخفى فوراً فلا يبقى خطأ أحمر قديماً بعد نجاح لاحق.
   void _notify(BuildContext context, ({bool ok, String message}) result) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(result.message),
-        backgroundColor: result.ok ? Colors.green.shade700 : Colors.red.shade700,
-      ),
-    );
+    showSnack(context, result.message, ok: result.ok);
   }
 
   /// فحص نص ملصوق بحثاً عن أسرار — القاعدة 5 من الميثاق (T19).
@@ -207,7 +205,7 @@ class GovernanceScreen extends StatelessWidget {
   // ── نوافذ الحوكمة 2026 ──
 
   /// حالة ZATCA — عرض فقط داخل نافذة.
-  void _showZatcaSheet(BuildContext context, dynamic zatca) {
+  void _showZatcaSheet(BuildContext context, ZatcaStatus zatca) {
     AppSheet.show<void>(
       context,
       title: 'حالة الفوترة الإلكترونية (ZATCA)',
@@ -525,41 +523,49 @@ class GovernanceScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          // بطاقة قواعد الحوكمة الثابتة — فاحص الأسرار والحزم الموثوقة
-          // وصانع/مدقق وسيادة البيانات (T19 كامل).
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('قواعد الحوكمة الثابتة',
-                      style: TextStyle(fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 6),
-                  Text('فاحص الأسرار: 4 قواعد (مفاتيح ورموز AWS وStripe '
-                      'ومفاتيح خاصة) — القاعدة 5: صفر أسرار في أي ملف.',
-                      style: const TextStyle(fontSize: 12)),
-                  Text('الحزم الموثوقة: ${TrustedPackages.allowed.join('، ')} '
-                      '— كل حزمة خارج القائمة مرفوضة.',
-                      style: const TextStyle(fontSize: 12)),
-                  Text('صانع/مدقق: الاعتماد الذاتي مرفوض — المعتمِر مختلف '
-                      'عن الصانع إلزاماً في كل قرار يتطلب اعتماداً.',
-                      style: const TextStyle(fontSize: 12)),
-                  Text('سيادة البيانات: أي تصدير خارجي يتطلب موافقة موثقة '
-                      'وسبباً غير فارغ ومقصداً صريحاً — وإلا حجب.',
-                      style: const TextStyle(fontSize: 12)),
-                  const SizedBox(height: 8),
-                  Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: ElevatedButton.icon(
-                      onPressed: () => _scanSecrets(context),
-                      icon: const Icon(Icons.search, size: 18),
-                      label: const Text('فحص نص بالفاحص'),
+          // بطاقة قواعد الحوكمة الثابتة (فاحص الأسرار، الحزم الموثوقة،
+          // صانع/مدقق، سيادة البيانات) — **داخل «تشخيص متقدم» حصراً**:
+          // مصطلحات تطويرية لا تخص التاجر، فلا تظهر له إطلاقاً افتراضياً،
+          // وتبقى متاحة للمطوّر من مفتاح الإعدادات أو الضغط المطول.
+          // (الوظيفة محفوظة كاملة — فقط مخفية عن واجهة التاجر.)
+          ValueListenableBuilder<bool>(
+            valueListenable: kDiagnosticsVisible,
+            builder: (context, visible, _) => visible
+                ? Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('قواعد الحوكمة الثابتة (تشخيص متقدم)',
+                              style: TextStyle(fontWeight: FontWeight.bold)),
+                          const SizedBox(height: 6),
+                          Text('فاحص الأسرار: 4 قواعد (مفاتيح ورموز AWS وStripe '
+                              'ومفاتيح خاصة) — القاعدة 5: صفر أسرار في أي ملف.',
+                              style: const TextStyle(fontSize: 12)),
+                          Text('الحزم الموثوقة: ${TrustedPackages.allowed.join('، ')} '
+                              '— كل حزمة خارج القائمة مرفوضة.',
+                              style: const TextStyle(fontSize: 12)),
+                          Text('صانع/مدقق: الاعتماد الذاتي مرفوض — المعتمِر مختلف '
+                              'عن الصانع إلزاماً في كل قرار يتطلب اعتماداً.',
+                              style: const TextStyle(fontSize: 12)),
+                          Text('سيادة البيانات: أي تصدير خارجي يتطلب موافقة موثقة '
+                              'وسبباً غير فارغ ومقصداً صريحاً — وإلا حجب.',
+                              style: const TextStyle(fontSize: 12)),
+                          const SizedBox(height: 8),
+                          Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: ElevatedButton.icon(
+                              onPressed: () => _scanSecrets(context),
+                              icon: const Icon(Icons.search, size: 18),
+                              label: const Text('فحص نص بالفاحص'),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            ),
+                  )
+                : const SizedBox.shrink(),
           ),
         ],
       ),

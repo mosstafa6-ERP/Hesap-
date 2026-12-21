@@ -377,21 +377,21 @@ void main() {
 
   // ── 5) اتساق الإصدار ──
 
-  test('اتساق الإصدار: 6.4.0+68 في pubspecين وversion.dart والإطار ASCII',
+  test('اتساق الإصدار: 6.4.1+69 في pubspecين وversion.dart والإطار ASCII',
       () {
-    expect(kAppVersion, '6.4.0');
-    expect(kAppBuild, 68);
+    expect(kAppVersion, '6.4.1');
+    expect(kAppBuild, 69);
     // pubspec التطبيق (من الجذر أو من التطبيق حسب مكان التشغيل).
     final appPubspec = File('apps/hesab_app/pubspec.yaml').existsSync()
         ? File('apps/hesab_app/pubspec.yaml').readAsStringSync()
         : File('pubspec.yaml').readAsStringSync();
-    expect(appPubspec, contains('version: 6.4.0+68'));
+    expect(appPubspec, contains('version: 6.4.1+69'));
     // pubspec الجذر عند التشغيل من الجذر.
     final rootPubspec = File('pubspec.yaml');
     if (rootPubspec.existsSync()) {
-      expect(rootPubspec.readAsStringSync(), contains('version: 6.4.0+68'));
+      expect(rootPubspec.readAsStringSync(), contains('version: 6.4.1+69'));
     }
     // الإطار الأول ASCII يحمل رقم البناء الحقيقي.
-    expect(kAsciiBootTitle, 'HESAB+ BUILD 68');
+    expect(kAsciiBootTitle, 'HESAB+ BUILD 69');
   });
 }

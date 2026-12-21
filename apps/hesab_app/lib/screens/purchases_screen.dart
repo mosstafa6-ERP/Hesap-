@@ -111,20 +111,6 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
     }));
   }
 
-  void _pay(String invoiceId) {
-    final registers = widget.state.registers;
-    if (registers.isEmpty) return;
-    _notify(widget.state.runOp('pay-supplier', () {
-      final si = widget.state.purchases.paySupplierInvoice(
-        session: widget.state.session,
-        invoiceId: invoiceId,
-        registerId: registers.first.id,
-        at: DateTime.now().toUtc(),
-      );
-      return 'سُددت ${si.id} من ${registers.first.name}';
-    }));
-  }
-
   /// تسمية المطابقة الثلاثية للفاتورة — محسوبة من بيانات الأمر والاستلام
   /// الفعلية (بطاقة T9)، لا نص جامد.
   String _matchLabel(SupplierInvoiceState si) {

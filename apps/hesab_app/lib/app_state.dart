@@ -168,6 +168,16 @@ class AppState extends ChangeNotifier {
   /// زُرعت البيانات الأولية في هذا الإقلاع (أول تشغيل على متجر فارغ).
   bool firstRunSeedCreated = false;
 
+  /// أغلق المستخدم بطاقة «أول تشغيل» يدوياً — تختفي حصراً ولا تعود
+  /// في هذه الجلسة بعد الإغلاق (زر × على البطاقة نفسها).
+  bool firstRunCardDismissed = false;
+
+  /// إغلاق بطاقة «أول تشغيل» — نقطة التحكم الواحدة من زر ×.
+  void dismissFirstRunCard() {
+    firstRunCardDismissed = true;
+    notifyListeners();
+  }
+
   /// لحظة بدء الإقلاع — يحسب منها سطر التشخيص «وقت الانتظار» على الشاشة.
   DateTime? bootStartedAt;
 
@@ -441,44 +451,72 @@ class AppState extends ChangeNotifier {
       notifyListeners();
       return (ok: true, message: message);
     } on PermissionDeniedException catch (e) {
-      return (ok: false, message: e.toString());
+      // منذ 6.4.1: رسالة عربية قصيرة مفهومة — بلا اسم الاستثناء ولا
+      // اسم الصلاحية الإنجليزي ولا أي مصطلح تقني على الشاشة.
+      return (ok: false, message: _permissionMessageAr(e));
     } on InsufficientCashException catch (e) {
-      return (ok: false, message: e.toString());
+      return (ok: false, message: _friendlyMessage(e.toString()));
     } on InsufficientStockException catch (e) {
-      return (ok: false, message: e.toString());
+      return (ok: false, message: _friendlyMessage(e.toString()));
     } on DoubleMoneyForbiddenException catch (e) {
-      return (ok: false, message: e.toString());
+      return (ok: false, message: _friendlyMessage(e.toString()));
     } on DeletedEntityException catch (e) {
-      return (ok: false, message: e.toString());
+      return (ok: false, message: _friendlyMessage(e.toString()));
     } on SelfApprovalException catch (e) {
       // بوابة Maker-Checker — المُقرِّر لا يساوي الصانع.
-      return (ok: false, message: e.toString());
+      return (ok: false, message: _friendlyMessage(e.toString()));
     } on PeriodClosedException catch (e) {
       // إقفال الفترة المحاسبية — الرفض من الخدمة.
-      return (ok: false, message: e.toString());
+      return (ok: false, message: _friendlyMessage(e.toString()));
     } on CreditLimitExceededException catch (e) {
-      return (ok: false, message: e.toString());
+      return (ok: false, message: _friendlyMessage(e.toString()));
     } on OverpaymentException catch (e) {
-      return (ok: false, message: e.toString());
+      return (ok: false, message: _friendlyMessage(e.toString()));
     } on CustomerHasOutstandingBalanceException catch (e) {
-      return (ok: false, message: e.toString());
+      return (ok: false, message: _friendlyMessage(e.toString()));
     } on CustomerNotFoundException catch (e) {
-      return (ok: false, message: e.toString());
+      return (ok: false, message: _friendlyMessage(e.toString()));
     } on ContractCurrencyMismatchException catch (e) {
-      return (ok: false, message: e.toString());
+      return (ok: false, message: _friendlyMessage(e.toString()));
     } on InvoiceNotFoundException catch (e) {
-      return (ok: false, message: e.toString());
+      return (ok: false, message: _friendlyMessage(e.toString()));
     } on ReturnQuantityExceededException catch (e) {
-      return (ok: false, message: e.toString());
+      return (ok: false, message: _friendlyMessage(e.toString()));
     } on StateError catch (e) {
       return (ok: false, message: e.message);
     } on ArgumentError catch (e) {
-      return (ok: false, message: e.message?.toString() ?? 'وسائط غير صالحة');
+      return (
+        ok: false,
+        message:
+            _friendlyMessage(e.message?.toString() ?? 'وسائط غير صالحة'),
+      );
     } on Exception catch (e) {
       // شبكة الأمان الأخيرة — أي استثناء متبقٍ يعود رسالة رفض ولا يُسقط
       // الواجهة أبداً (رسائل الخدمات كلها عربية أصلاً).
-      return (ok: false, message: e.toString());
+      return (ok: false, message: _friendlyMessage(e.toString()));
     }
+  }
+
+  /// رسالة عربية قصيرة مفهومة لرفض صلاحية — بلا اسم الاستثناء ولا اسم
+  /// الصلاحية الإنجليزي ولا أي مصطلح تقني:
+  /// • صلاحية المدير حصراً → «هذا الإجراء متاح للمدير فقط».
+  /// • غير ذلك → «ليست لديك صلاحية لهذا الإجراء».
+  static String _permissionMessageAr(PermissionDeniedException e) {
+    final roles = Rbac.matrix[e.permission] ?? const <Role>{};
+    final managerOnly = roles.length == 1 && roles.contains(Role.manager);
+    return managerOnly
+        ? 'هذا الإجراء متاح للمدير فقط'
+        : 'ليست لديك صلاحية لهذا الإجراء';
+  }
+
+  /// تنزيل البادئة التقنية عن رسالة الاستثناء — نمط «ClassName: النص»
+  /// يعود بالنص العربي بعد النقطتين حصراً؛ والرسائل العربية الصرفة
+  /// تعود كما هي بلا أي تغيير — فلا يصل اسم استثناء إنجليزي إلى الشاشة.
+  static String _friendlyMessage(String raw) {
+    final m = raw.trim();
+    final match =
+        RegExp(r'^[A-Za-z_][A-Za-z0-9_]*:\s*([\s\S]+)$').firstMatch(m);
+    return match?.group(1)?.trim() ?? m;
   }
 
   /// أرصدة الصناديق النشطة — للوحة الرئيسية (لقطة مخزنة بين إشارتين).

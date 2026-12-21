@@ -3,9 +3,11 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:governance/governance.dart';
 import 'package:hisab_core/hisab_core.dart';
 
 import '../app_state.dart';
+import '../widgets/app_ui.dart';
 
 class CashRegistersScreen extends StatelessWidget {
   final AppState state;
@@ -93,6 +95,7 @@ class CashRegistersScreen extends StatelessWidget {
             children: [
               DropdownButtonFormField<String>(
                 value: fromCtrl.text,
+                isExpanded: true,
                 decoration: const InputDecoration(labelText: 'من صندوق'),
                 items: [
                   for (final r in registers)
@@ -102,6 +105,7 @@ class CashRegistersScreen extends StatelessWidget {
               ),
               DropdownButtonFormField<String>(
                 value: toCtrl.text,
+                isExpanded: true,
                 decoration: const InputDecoration(labelText: 'إلى صندوق'),
                 items: [
                   for (final r in registers)
@@ -181,6 +185,7 @@ class CashRegistersScreen extends StatelessWidget {
                 ),
                 DropdownButtonFormField<String>(
                   value: currency,
+                  isExpanded: true,
                   decoration: const InputDecoration(labelText: 'العملة'),
                   items: const [
                     DropdownMenuItem(value: 'SYP', child: Text('ليرة سورية (SYP)')),
@@ -332,18 +337,22 @@ class CashRegistersScreen extends StatelessWidget {
     );
   }
 
+  /// تغذية راجعة موحدة — نجاح أخضر ورفض أحمر، والإشعار السابق
+  /// المعلّق يُخفى فوراً فلا يبقى خطأ أحمر قديماً بعد نجاح لاحق.
   void _notify(BuildContext context, ({bool ok, String message}) result) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(result.message),
-        backgroundColor: result.ok ? Colors.green.shade700 : Colors.red.shade700,
-      ),
-    );
+    showSnack(context, result.message, ok: result.ok);
   }
 
   @override
   Widget build(BuildContext context) {
     final registers = state.registers;
+    // صلاحيات الدور الحالي — أزرار الإدارة تظهر للمصرَّح به حصراً
+    // (الرفض النهائي يبقى في طبقة الخدمة):
+    // إدارة الصناديق (إنشاء/تحويل/تعطيل/سعر الصرف) — المدير حصراً،
+    // والإيداع/السحب — المدير والمحاسب (settlePayment).
+    final canManage =
+        Rbac.has(state.session, Permission.manageCashRegisters);
+    final canSettle = Rbac.has(state.session, Permission.settlePayment);
     // بطاقة T12: الأرصدة بالعملة مع تحويلها إلى الأساس (قراءة حصراً).
     final balances = CashStatementService(state.db, state.cash)
         .balancesByCurrency(baseCurrencyCode: 'SYP', branchId: 1);
@@ -361,16 +370,22 @@ class CashRegistersScreen extends StatelessWidget {
               spacing: 8,
               runSpacing: 8,
               children: [
-                ElevatedButton.icon(
-                  onPressed: () => _showCreateRegister(context),
-                  icon: const Icon(Icons.add),
-                  label: const Text('صندوق جديد'),
-                ),
-                ElevatedButton.icon(
-                  onPressed: () => _showTransfer(context, registers),
-                  icon: const Icon(Icons.currency_exchange),
-                  label: const Text('تحويل بعملتين'),
-                ),
+                // إدارة الصناديق للمدير حصراً — الزر يختفي عن غير المصرَّح
+                // بدل رسالة رفض تقنية بعد النقر.
+                if (canManage)
+                  ElevatedButton.icon(
+                    key: const ValueKey('create-register-button'),
+                    onPressed: () => _showCreateRegister(context),
+                    icon: const Icon(Icons.add),
+                    label: const Text('صندوق جديد'),
+                  ),
+                if (canManage)
+                  ElevatedButton.icon(
+                    key: const ValueKey('transfer-button'),
+                    onPressed: () => _showTransfer(context, registers),
+                    icon: const Icon(Icons.currency_exchange),
+                    label: const Text('تحويل بعملتين'),
+                  ),
               ],
             ),
             const SizedBox(height: 8),
@@ -378,7 +393,7 @@ class CashRegistersScreen extends StatelessWidget {
               'السعر المعتمد حالياً: ' +
                   (state.cash.exchangeRateMicro('USD', 'SYP') == null
                       ? 'لم يُعتمد بعد'
-                      : 'سعر الصرف: 1 دولار = ${MoneyInput.format(state.cash.exchangeRateMicro("USD", "SYP")! ~/ 10000)} ل.س (تقريباً)'),
+                      : '1 دولار = ${formatMinorGrouped(state.cash.exchangeRateMicro("USD", "SYP")! ~/ 1000000)} ل.س'),
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 16),
@@ -392,16 +407,33 @@ class CashRegistersScreen extends StatelessWidget {
                     const Text('الأرصدة بعملة الأساس (ل.س)',
                         style: TextStyle(fontWeight: FontWeight.bold)),
                     const SizedBox(height: 6),
+                    // سطران واضحان لكل صندوق — لا سطر مقطوع بحذف:
+                    // الأول اسم الصندوق ورصيده بعملته، والثاني التحويل
+                    // إلى عملة الأساس عند توفر سعر معتمد.
                     for (final row in balances)
-                      Text(
-                        '${row.name}: ${MoneyInput.format(row.balanceMinor)} ${row.currencyCode}' +
-                            (row.isBaseCurrency
-                                ? ''
-                                : row.convertedToBaseMinor == null
-                                    ? ' — بلا سعر معتمد'
-                                    : ' = ${MoneyInput.format(row.convertedToBaseMinor!)} ل.س'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${row.name}: ${formatMinorGrouped(row.balanceMinor)} ${_currencyAr(row.currencyCode)}',
+                            ),
+                            if (!row.isBaseCurrency &&
+                                row.convertedToBaseMinor != null)
+                              Text(
+                                '= ${formatMinorGrouped(row.convertedToBaseMinor!)} ل.س',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            if (!row.isBaseCurrency &&
+                                row.convertedToBaseMinor == null)
+                              const Text(
+                                '— بلا سعر معتمد بعد',
+                                style: TextStyle(
+                                    fontSize: 11, color: Color(0xFFCA8A04)),
+                              ),
+                          ],
+                        ),
                       ),
                   ],
                 ),
@@ -448,27 +480,35 @@ class CashRegistersScreen extends StatelessWidget {
                         spacing: 8,
                         runSpacing: 8,
                         children: [
-                          ElevatedButton.icon(
-                            onPressed: () => _showDepositWithdraw(context, r, true),
-                            icon: const Icon(Icons.download),
-                            label: const Text('إيداع'),
-                          ),
-                          ElevatedButton.icon(
-                            onPressed: () => _showDepositWithdraw(context, r, false),
-                            icon: const Icon(Icons.upload),
-                            label: const Text('سحب'),
-                          ),
+                          // الإيداع والسحب للدورين المصرَّح بهما حصراً
+                          // (المدير والمحاسب — صلاحية settlePayment).
+                          if (canSettle)
+                            ElevatedButton.icon(
+                              onPressed: () =>
+                                  _showDepositWithdraw(context, r, true),
+                              icon: const Icon(Icons.download),
+                              label: const Text('إيداع'),
+                            ),
+                          if (canSettle)
+                            ElevatedButton.icon(
+                              onPressed: () =>
+                                  _showDepositWithdraw(context, r, false),
+                              icon: const Icon(Icons.upload),
+                              label: const Text('سحب'),
+                            ),
                           ElevatedButton.icon(
                             onPressed: () => _showStatement(context, r),
                             icon: const Icon(Icons.receipt_long),
                             label: const Text('كشف'),
                           ),
-                          OutlinedButton.icon(
-                            onPressed: () =>
-                                _showDeactivateRegister(context, r),
-                            icon: const Icon(Icons.block),
-                            label: const Text('تعطيل'),
-                          ),
+                          // تعطيل الصندوق إدارة حصراً — يظهر للمدير وحده.
+                          if (canManage)
+                            OutlinedButton.icon(
+                              onPressed: () =>
+                                  _showDeactivateRegister(context, r),
+                              icon: const Icon(Icons.block),
+                              label: const Text('تعطيل'),
+                            ),
                         ],
                       ),
                     ],
@@ -502,19 +542,24 @@ class CashRegistersScreen extends StatelessWidget {
 /// (1 دولار = 14500 ل.س) فنحوّله إلى (وحدات مصغرة هدف لكل وحدة مصغرة مصدر × 1e6):
 /// 14500 ل.س لكل دولار = 1450000 مصغر ل.س لكل 100 مصغر دولار ⇒ × 1e6 = 1.45e10.
 /// الأسعار العكسية الصغيرة («0.000069») تُحسب بنفس المسلسل النصي.
+///
+/// ملاحظة الإصلاح (6.4.1): كانت الأنماط مكتوبة `\\d` داخل raw string
+/// فتطابق الشرطة المائلة حرفاً لا الأرقام — فرفض «15000» خطأً.
 int _parseRateToMicro(String text) {
   final t = text.trim().replaceAll('٫', '.');
   final dot = t.indexOf('.');
   int rateMicro;
   if (dot == -1) {
     // سعر صحيح بعملات كبيرة: 14500 → 14500 × 1e6 ÷ 100 = 1.45e10.
-    if (!RegExp(r'^\\d+$').hasMatch(t)) throw ArgumentError('سعر غير صالح («$t»)');
+    if (!RegExp(r'^\d+$').hasMatch(t)) {
+      throw ArgumentError('سعر غير صالح («$t») — أدخل أرقاماً فقط');
+    }
     rateMicro = int.parse(t) * 10000;
   } else {
     final whole = t.substring(0, dot);
     final frac = t.substring(dot + 1);
-    if (!RegExp(r'^\\d*$').hasMatch(whole) || !RegExp(r'^\\d+$').hasMatch(frac)) {
-      throw ArgumentError('سعر غير صالح («$t»)');
+    if (!RegExp(r'^\d*$').hasMatch(whole) || !RegExp(r'^\d+$').hasMatch(frac)) {
+      throw ArgumentError('سعر غير صالح («$t») — أدخل أرقاماً فقط');
     }
     // كسر عشري: rateMicro = roundHalfUp(t × 1e6) بمسلسل نصي.
     final digits = '$whole$frac';
@@ -530,3 +575,6 @@ int _parseRateToMicro(String text) {
   if (rateMicro <= 0) throw ArgumentError('سعر الصرف موجب حصراً');
   return rateMicro;
 }
+
+/// رمز العملة كما يفهمه التاجر — دولار بالرمز والبقية ل.س.
+String _currencyAr(String code) => code == 'USD' ? '\$' : 'ل.س';
