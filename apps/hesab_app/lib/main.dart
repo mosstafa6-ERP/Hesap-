@@ -8,6 +8,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemNavigator;
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'app_state.dart';
@@ -31,6 +32,7 @@ import 'screens/suppliers_screen.dart';
 import 'screens/warehouse_transfer_screen.dart';
 import 'version.dart';
 import 'widgets/app_sidebar.dart';
+import 'widgets/app_ui.dart' show showSnack;
 
 /// نقطة كسر الهاتف/السطح المكتب — تحت العتبة: Drawer؛ فوقها: شريط ثابت.
 const double kNarrowBreakpoint = 700;
@@ -103,6 +105,14 @@ class RootShell extends StatefulWidget {
 class _RootShellState extends State<RootShell> {
   late final AppState state;
 
+  /// مفتاح الـ Scaffold الجذري — للتحقق من حالة الـ Drawer في مسار زر
+  /// الرجوع (إغلاقه بدل الخروج من التطبيق).
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+
+  /// لحظة آخر محاولة خروج على لوحة القيادة — لنمط «اضغط رجوع مرة أخرى
+  /// للخروج» خلال ثانيتين فلا خروج عرضياً بنقرة واحدة.
+  DateTime? _lastExitAttempt;
+
   @override
   void initState() {
     super.initState();
@@ -147,7 +157,14 @@ class _RootShellState extends State<RootShell> {
     if (!state.ready) {
       return const _BootLoadingScreen();
     }
-    return LayoutBuilder(
+    // بوابة زر الرجوع (PopScope بدل WillPopScope المهجور): لا خروج من
+    // التطبيق أبداً والمستخدم داخل قسم فرعي أو نافذة — الرجوع يعيد
+    // لوحة القيادة أولاً ويغلق الـ Drawer والنوافذ، ولا الخروج إلا
+    // بنقرتين متتاليتين على لوحة القيادة نفسها خلال ثانيتين.
+    return PopScope<Object?>(
+      canPop: false,
+      onPopInvokedWithResult: _handleBack,
+      child: LayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= kNarrowBreakpoint;
         if (wide) {
@@ -181,7 +198,18 @@ class _RootShellState extends State<RootShell> {
         final section = state.selectedSection;
         return Builder(
           builder: (scaffoldCtx) => Scaffold(
+          key: _scaffoldKey,
           appBar: AppBar(
+            // زر الرجوع الواضح في كل شاشة فرعية غير لوحة القيادة —
+            // الضغط عليه يعيد لوحة القيادة بلا خروج. في لوحة القيادة
+            // يبقى زر القائمة (Hamburger) لفتح الـ Drawer تلقائياً.
+            leading: section == AppSection.dashboard
+                ? null
+                : IconButton(
+                    icon: const Icon(Icons.arrow_back),
+                    tooltip: 'عودة إلى لوحة القيادة',
+                    onPressed: () => _handleBack(false, null),
+                  ),
             // الضغط المطول على العنوان = مفتاح شريط التشخيص — مخفي
             // افتراضياً ولا يشغل مساحة دائمة أعلى الشاشة.
             title: GestureDetector(
@@ -235,7 +263,40 @@ class _RootShellState extends State<RootShell> {
         ),
         );
       },
+      ),
     );
+  }
+
+  /// مسار زر الرجوع الموحد — الترتيب الصارم:
+  /// 1. الـ Drawer مفتوح → يُغلق حصراً ولا يتغير القسم ولا الخروج.
+  /// 2. القسم الحالي ليس لوحة القيادة → الرجوع يعيد لوحة القيادة حصراً.
+  /// 3. النوافذ (Sheets/Dialogs) تُغلق قبل وصول المسار إلى هنا أصلاً
+  ///    (طرق Navigator مستقلة فوق الجذر — زر الرجوع يغلق النافذة فقط).
+  /// 4. لوحة القيادة نفسها: نقرة واحدة تُظهر التلميح، ونقرتان خلال
+  ///    ثانيتين تسمحان بالخروج عبر SystemNavigator حصراً.
+  void _handleBack(bool didPop, Object? result) {
+    if (didPop) return;
+    final scaffold = _scaffoldKey.currentState;
+    if (scaffold != null && scaffold.isDrawerOpen) {
+      scaffold.closeDrawer();
+      return;
+    }
+    if (state.selectedSection != AppSection.dashboard) {
+      setState(() => state.selectSection(AppSection.dashboard));
+      return;
+    }
+    final now = DateTime.now();
+    final last = _lastExitAttempt;
+    if (last != null && now.difference(last) < const Duration(seconds: 2)) {
+      _lastExitAttempt = null;
+      SystemNavigator.pop();
+      return;
+    }
+    _lastExitAttempt = now;
+    final ctx = _scaffoldKey.currentContext;
+    if (ctx != null) {
+      showSnack(ctx, 'اضغط رجوع مرة أخرى للخروج');
+    }
   }
 
   /// نافذة «حول التطبيق» — رقم الإصدار وبناءه ظاهران بوضوح.

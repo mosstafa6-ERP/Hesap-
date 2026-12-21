@@ -20,7 +20,7 @@
 /// 1. **الإطار الأول ASCII حصراً:** البنية الحرفية نفسها التي أثبتت
 ///    رسمها على الجهاز (`Directionality` RTL + `MaterialApp` + `Scaffold`
 ///    أحمر + نص ثابت ASCII بلا أي رمز عربي ولا توطين ولا AppState) —
-///    أي لقطة شاشة تُظهر «HESAB+ BUILD 67» تحدد البناء المثبت فوراً.
+///    أي لقطة شاشة تُظهر «HESAB+ BUILD 68» تحدد البناء المثبت فوراً.
 /// 2. **شاشة الإقلاع الحية بعد تقديم الإطار الأول مباشرة:** تُركَّب
 ///    المرحلة 2 (MaterialApp بالتوطين العربي والـ RTL وخط NotoSansArabic
 ///    المرفق) فور اكتمال أول إطار، وتعرض شاشة الإقلاع [BootProgressScreen]
@@ -59,7 +59,7 @@ void reportFatalError(Object error, StackTrace stack) {
 }
 
 /// نص الإطار الأول ASCII — ثابت للاختبارات (بوابة منع الرموز العربية).
-const String kAsciiBootTitle = 'HESAB+ BUILD 67';
+const String kAsciiBootTitle = 'HESAB+ BUILD 68';
 
 /// خط الإقلاع ASCII الثانوي.
 const String kAsciiBootStatus = 'BOOT PATH OK — LOADING';

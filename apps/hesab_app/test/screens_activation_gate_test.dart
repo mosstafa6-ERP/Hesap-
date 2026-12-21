@@ -1,4 +1,4 @@
-/// بوابة تفعيل الشاشات والأوامر — ERP 2026 (6.3.0+67):
+/// بوابة تفعيل الشاشات والأوامر — ERP 2026 (6.4.0+68):
 ///
 /// 1) تنظيم الشاشات: بطاقات اللوحة بأربع مجموعات عملية بترتيب دورة
 ///    العمل (التشغيل ← الجهات ← المال ← الإدارة) — التغطية كاملة للـ
@@ -61,8 +61,10 @@ void main() {
     expect(sections.last, AppSection.aiAgent);
   });
 
-  testWidgets('تنظيم اللوحة: المجموعات معنونة والنقر يفتح القسم الصحيح',
+  testWidgets('تنظيم اللوحة: شبكة الأقسام نافذة «جميع الأقسام» عند الطلب',
       (tester) async {
+    // منذ 6.4.0: الشاشة الرئيسية بلا شبكة بطاقات — النافذة تُفتح من زر
+    // «المزيد/الأقسام» وتعرض المجموعات الأربع والنقر يفتح القسم الصحيح.
     final state = AppState();
     await tester.runAsync(() => state.initialize());
     AppSection? opened;
@@ -75,18 +77,42 @@ void main() {
         ),
       ),
     ));
-    // المجموعات الأربع ظاهرة نصاً على الشاشة.
+    // الشاشة الرئيسية بلا شبكة الأقسام إطلاقاً — المجموعات ليست عليها.
+    expect(find.text('التشغيل اليومي'), findsNothing);
+    expect(find.text('الجهات والأصناف'), findsNothing);
+    expect(find.text('المال والتقارير'), findsNothing);
+    expect(find.text('الإدارة والحوكمة'), findsNothing);
+
+    // زر «المزيد/الأقسام» يفتح نافذة جميع الأقسام بالمجموعات الأربع —
+    // تمرير المحتوى إلى نهايته أولاً ليبعد الزر عن نطاق الـ FAB العائم.
+    final scroller = find.byType(SingleChildScrollView).first;
+    await tester.drag(scroller, const Offset(0, -900));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.ensureVisible(
+        find.byKey(const ValueKey('dashboard-all-sections')));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.byKey(const ValueKey('dashboard-all-sections')),
+        warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.text('جميع الأقسام'), findsOneWidget);
     expect(find.text('التشغيل اليومي'), findsOneWidget);
     expect(find.text('الجهات والأصناف'), findsOneWidget);
     expect(find.text('المال والتقارير'), findsOneWidget);
     expect(find.text('الإدارة والحوكمة'), findsOneWidget);
-    // بطاقة الفواتير ضمن التشغيل اليومي وتفتح شاشة الفواتير.
-    await tester.ensureVisible(find.text('الفواتير'));
+
+    // بطاقة الفواتير داخل النافذة حصراً وتفتح شاشة الفواتير وتغلق النافذة.
+    final tile = find.descendant(
+      of: find.byType(BottomSheet),
+      matching: find.text('الفواتير'),
+    ).first;
+    await tester.ensureVisible(tile);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('الفواتير'));
+    await tester.tap(tile);
     await tester.pumpAndSettle();
     expect(opened, AppSection.invoices,
-        reason: 'الفواتير صارت بطاقة تشغيلية تفتح شاشتها مباشرة');
+        reason: 'الفواتير بطاقة تشغيلية تفتح شاشتها مباشرة من النافذة');
+    expect(find.text('جميع الأقسام'), findsNothing,
+        reason: 'النافذة تُغلق بعد اختيار القسم');
   });
 
   // ── 2) زر إضافة فاتورة — إنشاء نقدي حي بالدقة الحرفية ──
@@ -351,21 +377,21 @@ void main() {
 
   // ── 5) اتساق الإصدار ──
 
-  test('اتساق الإصدار: 6.3.0+67 في pubspecين وversion.dart والإطار ASCII',
+  test('اتساق الإصدار: 6.4.0+68 في pubspecين وversion.dart والإطار ASCII',
       () {
-    expect(kAppVersion, '6.3.0');
-    expect(kAppBuild, 67);
+    expect(kAppVersion, '6.4.0');
+    expect(kAppBuild, 68);
     // pubspec التطبيق (من الجذر أو من التطبيق حسب مكان التشغيل).
     final appPubspec = File('apps/hesab_app/pubspec.yaml').existsSync()
         ? File('apps/hesab_app/pubspec.yaml').readAsStringSync()
         : File('pubspec.yaml').readAsStringSync();
-    expect(appPubspec, contains('version: 6.3.0+67'));
+    expect(appPubspec, contains('version: 6.4.0+68'));
     // pubspec الجذر عند التشغيل من الجذر.
     final rootPubspec = File('pubspec.yaml');
     if (rootPubspec.existsSync()) {
-      expect(rootPubspec.readAsStringSync(), contains('version: 6.3.0+67'));
+      expect(rootPubspec.readAsStringSync(), contains('version: 6.4.0+68'));
     }
     // الإطار الأول ASCII يحمل رقم البناء الحقيقي.
-    expect(kAsciiBootTitle, 'HESAB+ BUILD 67');
+    expect(kAsciiBootTitle, 'HESAB+ BUILD 68');
   });
 }

@@ -1,16 +1,20 @@
-/// لوحة القيادة 2026 — «كل إدارة محلك ومخزنك في شاشة واحدة».
+/// لوحة القيادة 2026 — مركزية مختصرة حسب الدور (Role-Aware).
 ///
-/// البنية من أعلى إلى أسفل (كلها فوق بيانات حية من النواة بلا Mocks):
-/// 1. سطر التشخيص الحي + بطاقة أول تشغيل (مساران تشخيصيان مؤقتان).
-/// 2. شريط مؤشرات KPI: مبيعات اليوم، أرباح اليوم، فواتير اليوم، أصناف
-///    تحت حد الطلب — لقطة آمنة من [AppState.dashboardKpis].
-/// 3. شبكة بطاقات الأقسام الملونة الثلاثة عشر (المبيعات، المشتريات،
-///    الصناديق، المخازن، الأصناف، العملاء، الموردون، الحسابات، التقارير،
-///    الموارد البشرية، الأصول الثابتة، الفواتير، الإعدادات) — تُخفى
-///    البطاقات غير المصرح بها حسب RBAC عبر [AppState.canSee]، والبطاقة
-///    InkWell وليست زر Execution فلا يتضاعف عدد الأزرار في اللوحة.
-/// 4. أرصدة الصناديق الحية + زر نقطة البيع الضخم + آخر الفواتير.
+/// المبدأ الجديد (6.4.0): الشاشة الرئيسية لا تحمل شبكة بطاقات الأقسام
+/// الكبيرة إطلاقاً — الأقسام تُفتح من القائمة الجانبية (Drawer/الشريط
+/// الثابت) أو من نافذة «جميع الأقسام» عند الطلب عبر زر «المزيد/الأقسام».
+/// اللوحة تعرض فقط ما يحتاجه المستخدم الحالي (state.session.role) في
+/// تمرير عمودي قصير:
+/// 1. رأس مختصر: الفرع + المستخدم + الدور — وسطر تشخيص الإقلاع مخفي
+///    افتراضياً (نفس مفتاح الإعدادات/الضغط المطول) ولا يظهر إطلاقاً
+///    إلا عند الطلب.
+/// 2. بطاقات المؤشرات (KPIs) حسب الدور حصراً — الكاشير لا يرى أرباحاً
+///    ولا تكاليف ولا مشتريات ولا إعدادات، وأمين المخزن لا يرى مالاً.
+/// 3. بطاقة التنبيهات الذكية المضغوطة: أعلى 3 + «عرض الكل» بنافذة كاملة.
+/// 4. الإجراءات السريعة المبطنة حسب الدور (2–4 أزرار فقط).
+/// 5. آخر 3 فواتير + «عرض الكل» — وللكاشير فواتيره وحده.
 ///
+/// كل بيانات القراءة آمنة try/catch — أي فشل يظهر صفراً ولا يُسقط اللوحة.
 /// استجابية كاملة: كل شيء داخل SingleChildScrollView قابل للتمرير، والأرقام
 /// داخل FittedBox فلا تفيض أبداً مهما طالت، وحالات صريحة لا فراغ صامت.
 library;
@@ -36,7 +40,6 @@ const List<Color> kSectionColors = [
   Color(0xFF059669), // التقارير — أخضر
   Color(0xFF9333EA), // الموارد البشرية — موف
   Color(0xFF0284C7), // الأصول الثابتة — سماوي
-  Color(0xFF64748B), // الفواتير — رمادي أزرق
   Color(0xFF334155), // الإعدادات — رمادي داكن
   Color(0xFF06B6D4), // الوكيل الذكي — سماوي فاتح
 ];
@@ -48,6 +51,8 @@ const List<Color> kSectionColors = [
 /// الحقيقية (التشغيل ← الجهات ← المال ← الإدارة) — «الفواتير» صارت
 /// بطاقة تشغيلية مباشرة بعد «المبيعات» لأنها أول ما يفتحه المستخدم
 /// بعد البيع. كل مجموعة بمرشّح RBAC نفسه فلا يظهر منها إلا المسموح.
+/// منذ 6.4.0 هذه المجموعات تُعرض داخل نافذة «جميع الأقسام» عند الطلب
+/// حصراً — لا شبكة بطاقات على الشاشة الرئيسية.
 const List<({String title, List<({AppSection section, String title, IconData icon})> cards})>
     kDashboardGroups = [
   (
@@ -98,7 +103,8 @@ class DashboardScreen extends StatelessWidget {
   final AppState state;
   final VoidCallback onOpenPos;
 
-  /// فتح أي قسم من بطاقات الشبكة — null يعني تجاهل النقر (الاختبارات).
+  /// فتح أي قسم من نوافذ اللوحة (جميع الأقسام/الإجراءات) — null يعني
+  /// تجاهل النقر (الاختبارات).
   final void Function(AppSection)? onOpenSection;
 
   const DashboardScreen({
@@ -118,34 +124,30 @@ class DashboardScreen extends StatelessWidget {
     if (state.bootError != null) {
       return _DashboardErrorView(state: state);
     }
-    final registers = state.registers;
-    final kpis = state.dashboardKpis;
+    final role = state.session.role;
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        // زر الإجراءات السريعة — أي إجراء إضافي من نافذة واحدة فلا
-        // صفوف أزرار دائمة تشغل جسم اللوحة.
-        floatingActionButton: FloatingActionButton.extended(
-          key: const ValueKey('dashboard-quick-actions'),
-          onPressed: () => _showQuickActions(context),
-          icon: const Icon(Icons.bolt),
-          label: const Text('إجراءات سريعة'),
-        ),
+        // الزر العائم حسب الدور: مدير → قائمة الإجراءات السريعة، كاشير →
+        // بيع سريع مباشر، محاسب → قيد/تقرير سريع، أمين مخزن → استلام سريع.
+        floatingActionButton: _fabFor(context, role),
         body: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 84),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 84),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // الرأس المختصر: الفرع + المستخدم + الدور.
               Text(
-                'لوحة القيادة 2026',
+                'لوحة القيادة',
                 style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
               ),
               const SizedBox(height: 6),
               Text(
-                'الفرع الرئيسي — المستخدم: ${state.session.userId} (${state.session.role.ar})',
+                'الفرع الرئيسي — المستخدم: ${state.session.userId} '
+                '(${state.session.role.ar})',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.bodySmall,
@@ -162,13 +164,15 @@ class DashboardScreen extends StatelessWidget {
                       ])
                     : const SizedBox.shrink(),
               ),
-              // شريط مؤشرات الأداء — أربع بطاقات مضغوطة من بيانات اليوم.
-              _KpiBar(kpis: kpis),
+              // شريط مؤشرات الأداء حسب الدور — بطاقات مضغوطة من بيانات اليوم.
+              _RoleKpiBar(state: state),
               const SizedBox(height: 12),
-              // بطاقة التنبيهات الذكية — عين ERP 2026 على المخزون والصلاحية
-              // والذمم والسيولة والاشتراكات: الحرج أولاً ثم التحذير فالمعلومة.
-              _AlertsCard(state: state),
-              const SizedBox(height: 12),
+              // بطاقة التنبيهات الذكية المضغوطة — للكاشير لا تنبيهات
+              // تشغيل عامة (ممنوع رؤية الذمم والمشتريات والرواتب).
+              if (role != Role.cashier) ...[
+                _AlertsCard(state: state),
+                const SizedBox(height: 12),
+              ],
               // بطاقة أول تشغيل: جلسة المدير الافتراضية والبذرة أُنشئتا محلياً.
               if (state.firstRunSessionCreated || state.firstRunSeedCreated)
                 Card(
@@ -185,73 +189,52 @@ class DashboardScreen extends StatelessWidget {
                   ),
                 ),
               const SizedBox(height: 12),
-              // شبكة الأقسام — البطاقات غير المصرح بها محجوبة RBAC.
-              _SectionGrid(state: state, onOpenSection: onOpenSection),
-              const SizedBox(height: 16),
-              // حالة فارغة صريحة: قاعدة بلا صناديق تُشرح ولا تُترك صامتة.
-              if (registers.isEmpty)
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      children: [
-                        const Icon(Icons.account_balance_wallet_outlined, size: 40),
-                        const SizedBox(height: 8),
-                        const Text(
-                          'لا توجد صناديق نقدية بعد',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'افتح شاشة «الصناديق والعملات» وأضف صندوقاً لتظهر أرصدته هنا.',
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
-                  ),
-                )
-              else
-                _RegistersGrid(registers: registers),
-              const SizedBox(height: 20),
-              // آخر الفواتير — قائمة مضغوطة بأول 3 فواتير فقط، و«عرض
-              // الكل» يفتح تبويب الفواتير فلا القائمة الطويلة تشغل اللوحة.
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'آخر فواتير البيع',
-                      style: Theme.of(context).textTheme.titleMedium
-                          ?.copyWith(fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                  if (onOpenSection != null)
-                    TextButton.icon(
-                      key: const ValueKey('view-all-invoices'),
-                      onPressed: () => onOpenSection!(AppSection.invoices),
-                      icon: const Icon(Icons.arrow_back, size: 16),
-                      label: const Text('عرض الكل'),
-                    ),
-                ],
+              // الإجراءات السريعة المبطنة حسب الدور — 2–4 أزرار فقط.
+              _QuickActionsRow(
+                state: state,
+                onOpenPos: onOpenPos,
+                onOpenSection: onOpenSection,
               ),
-              const SizedBox(height: 8),
-              ...state.invoices.take(3).map((i) => Card(
-                    child: ListTile(
-                      dense: true,
-                      leading: const Icon(Icons.receipt_long),
-                      title: Text('${i.id} — ${i.customerId ?? "بيع نقدي"}'),
-                      subtitle: Text(
-                        '${MoneyInput.format(i.totalMinor)} ${i.currencyCode}'
-                        ' • ${(i.exchangeRateMicro / 1000000).toStringAsFixed(2)}'
-                        ' • ${i.status == SalesInvoiceStatus.paid ? "مسددة" : "آجلة"}',
+              const SizedBox(height: 16),
+              // أرصدة الصناديق الحية — للمدير حصراً (الصناديق إدارته).
+              if (role == Role.manager) ...[
+                if (state.registers.isEmpty)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        children: [
+                          const Icon(Icons.account_balance_wallet_outlined,
+                              size: 40),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'لا توجد صناديق نقدية بعد',
+                            style: TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 16),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'افتح شاشة «الصناديق والعملات» وأضف صندوقاً '
+                            'لتظهر أرصدته هنا.',
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
                       ),
                     ),
-                  )),
-              if (state.invoices.isEmpty)
-                Text(
-                  'لا فواتير بعد — ابدأ من نقطة البيع.',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
+                  )
+                else
+                  _RegistersGrid(registers: state.registers),
+                const SizedBox(height: 20),
+              ],
+              // آخر الفواتير — قائمة مضغوطة بأول 3 فواتير فقط، و«عرض
+              // الكل» يفتح تبويب الفواتير فلا القائمة الطويلة تشغل اللوحة.
+              // وللكاشير فواتيره هو حصراً (الصنع = معرّف الجلسة).
+              _RecentInvoicesCard(
+                state: state,
+                onOpenSection: onOpenSection,
+                mineOnly: role == Role.cashier,
+              ),
             ],
           ),
         ),
@@ -259,13 +242,88 @@ class DashboardScreen extends StatelessWidget {
     );
   }
 
-  /// نافذة «الإجراءات السريعة» — بيع، فاتورة، تقارير، أصناف، صناديق:
-  /// كلها من زر واحد بدل صفوف أزرار دائمة في جسم اللوحة.
+  /// الزر العائم حسب الدور — المفتاح الواحد «dashboard-quick-actions»
+  /// ثابت على كل الأدوار فلا اختبار ينكسر، والسلوك يتغير حسب الدور.
+  Widget _fabFor(BuildContext context, Role role) {
+    switch (role) {
+      case Role.cashier:
+        return FloatingActionButton.extended(
+          key: const ValueKey('dashboard-quick-actions'),
+          onPressed: onOpenPos,
+          icon: const Icon(Icons.point_of_sale),
+          label: const Text('بيع سريع'),
+        );
+      case Role.accountant:
+        return FloatingActionButton.extended(
+          key: const ValueKey('dashboard-quick-actions'),
+          onPressed: () => _showQuickActions(context),
+          icon: const Icon(Icons.bolt),
+          label: const Text('قيد/تقرير سريع'),
+        );
+      case Role.warehouseKeeper:
+        return FloatingActionButton.extended(
+          key: const ValueKey('dashboard-quick-actions'),
+          onPressed: () => _showQuickActions(context),
+          icon: const Icon(Icons.bolt),
+          label: const Text('استلام سريع'),
+        );
+      case Role.manager:
+      case Role.hr:
+        return FloatingActionButton.extended(
+          key: const ValueKey('dashboard-quick-actions'),
+          onPressed: () => _showQuickActions(context),
+          icon: const Icon(Icons.bolt),
+          label: const Text('إجراءات سريعة'),
+        );
+    }
+  }
+
+  /// نافذة «الإجراءات السريعة» — حسب الدور: بيع، فاتورة، تقارير، أصناف،
+  /// صناديق (مدير) أو قيد/تقرير (محاسب) أو استلام (أمين مخزن) — كلها من
+  /// زر واحد بدل صفوف أزرار دائمة تشغل جسم اللوحة.
   void _showQuickActions(BuildContext context) {
-    AppActionMenu.show(
-      context,
-      title: 'إجراءات سريعة',
-      actions: [
+    final role = state.session.role;
+    final actions = switch (role) {
+      Role.accountant => [
+        AppAction(
+          'تقارير اليوم',
+          icon: Icons.bar_chart,
+          onTap: () => onOpenSection?.call(AppSection.reports),
+        ),
+        AppAction(
+          'الحسابات والقيود',
+          icon: Icons.receipt_long,
+          onTap: () => onOpenSection?.call(AppSection.accounts),
+        ),
+        AppAction(
+          'الصناديق والعملات',
+          icon: Icons.account_balance_wallet,
+          onTap: () => onOpenSection?.call(AppSection.cashRegisters),
+        ),
+        AppAction(
+          'الفواتير',
+          icon: Icons.receipt,
+          onTap: () => onOpenSection?.call(AppSection.invoices),
+        ),
+      ],
+      Role.warehouseKeeper => [
+        AppAction(
+          'الأصناف والمخزون',
+          icon: Icons.inventory_2,
+          onTap: () => onOpenSection?.call(AppSection.items),
+        ),
+        AppAction(
+          'المشتريات والاستلام',
+          icon: Icons.local_shipping,
+          onTap: () => onOpenSection?.call(AppSection.purchases),
+        ),
+        AppAction(
+          'التحويلات والباركود',
+          icon: Icons.warehouse,
+          onTap: () => onOpenSection?.call(AppSection.transfers),
+        ),
+      ],
+      _ => [
         AppAction(
           'بيع سريع — نقطة البيع',
           icon: Icons.point_of_sale,
@@ -295,67 +353,353 @@ class DashboardScreen extends StatelessWidget {
           ),
         ],
       ],
-    );
+    };
+    AppActionMenu.show(context, title: 'إجراءات سريعة', actions: actions);
   }
 }
 
-/// شريط المؤشرات — أربع بطاقات مضغوطة: مبيعات وأرباح وفواتير اليوم
-/// وأصناف تحت حد الطلب. أرقام صغيرة بخط FittedBox فلا فيض على 360.
-class _KpiBar extends StatelessWidget {
-  final ({int salesMinor, int profitMinor, int invoicesCount, int lowStockCount})
-      kpis;
+// ═══════════════════════════════════════════════════════════════════════════
+// القراءات الآمنة للمؤشرات — كل فشل يعود صفراً فلا تُسقط اللوحة أبداً
+// ═══════════════════════════════════════════════════════════════════════════
 
-  const _KpiBar({required this.kpis});
+/// هل اللحظة اليوم (مقارنة UTC بنمط dashboardKpis نفسه).
+bool _isToday(DateTime at) {
+  final now = DateTime.now().toUtc();
+  final d = at.toUtc();
+  return d.year == now.year && d.month == now.month && d.day == now.day;
+}
+
+/// عدّادات المخزون: (نفاد، تحت حد الطلب، صلاحية مراقبة = منتهية + موشكة).
+(int, int, int) _inventoryCounts(AppState state) {
+  try {
+    final out = state.items.where((i) => i.qty <= 0).length;
+    final low =
+        state.items.where((i) => i.qty > 0 && i.minQty > 0 && i.qty < i.minQty).length;
+    final expiring = state.activeAlerts
+        .where((a) =>
+            a.kind == AlertKind.batchExpired ||
+            a.kind == AlertKind.batchExpiringSoon)
+        .length;
+    return (out, low, expiring);
+  } catch (_) {
+    return (0, 0, 0);
+  }
+}
+
+/// أرصدة الصناديق: (مجموع الليرة غير الدولارية، مجموع الدولاري) بالميكرو.
+(int, int) _registerBalances(AppState state) {
+  try {
+    var syp = 0;
+    var usd = 0;
+    for (final r in state.registers) {
+      if (r.currencyCode == 'USD') {
+        usd += r.balanceMinor;
+      } else {
+        syp += r.balanceMinor;
+      }
+    }
+    return (syp, usd);
+  } catch (_) {
+    return (0, 0);
+  }
+}
+
+/// يوم الكاشير: (مبيعاته اليوم بالليرة، فواتيره اليوم) — فواتيره فقط
+/// (createdBy = معرّف الجلسة) والملغاة مستبعدة.
+(int, int) _myDay(AppState state) {
+  try {
+    final me = state.session.userId;
+    var sypSales = 0;
+    var count = 0;
+    for (final inv in state.invoices) {
+      if (inv.createdBy != me || inv.status == SalesInvoiceStatus.voided) {
+        continue;
+      }
+      if (!_isToday(inv.createdAt)) continue;
+      count++;
+      if (inv.currencyCode != 'USD') {
+        sypSales += inv.totalMinor;
+      }
+    }
+    return (sypSales, count);
+  } catch (_) {
+    return (0, 0);
+  }
+}
+
+/// فواتيري — فواتير الجلسة الحالية حصراً (للكاشير).
+List<SalesInvoiceState> _myInvoices(AppState state) {
+  final me = state.session.userId;
+  try {
+    return state.invoices
+        .where((i) => i.createdBy == me && i.status != SalesInvoiceStatus.voided)
+        .toList();
+  } catch (_) {
+    return const [];
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// شريط المؤشرات حسب الدور — 4 بطاقات (3 للكاشير) بلا أي مؤشر محجوب
+// ═══════════════════════════════════════════════════════════════════════════
+
+class _RoleKpiBar extends StatelessWidget {
+  final AppState state;
+
+  const _RoleKpiBar({required this.state});
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: _KpiCard(
-            label: 'مبيعات اليوم',
-            value: MoneyInput.format(kpis.salesMinor),
-            icon: Icons.trending_up,
-            color: const Color(0xFF2563EB),
-          ),
-        ),
-        const SizedBox(width: 6),
-        Expanded(
-          child: _KpiCard(
-            label: 'أرباح اليوم',
-            value: MoneyInput.format(kpis.profitMinor),
-            icon: Icons.savings,
-            color: const Color(0xFF059669),
-          ),
-        ),
-        const SizedBox(width: 6),
-        Expanded(
-          child: _KpiCard(
-            label: 'فواتير اليوم',
-            value: '${kpis.invoicesCount}',
-            icon: Icons.receipt,
-            color: const Color(0xFF7C3AED),
-          ),
-        ),
-        const SizedBox(width: 6),
-        Expanded(
-          child: _KpiCard(
-            label: 'تحت حد الطلب',
-            value: '${kpis.lowStockCount}',
-            icon: Icons.warning_amber,
-            color: kpis.lowStockCount > 0
-                ? const Color(0xFFDC2626)
-                : const Color(0xFF64748B),
-          ),
-        ),
-      ],
+    final role = state.session.role;
+    final cards = switch (role) {
+      Role.manager => _managerCards(),
+      Role.accountant => _accountantCards(),
+      Role.cashier => _cashierCards(),
+      Role.warehouseKeeper => _warehouseCards(),
+      Role.hr => _hrCards(),
+    };
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final w = constraints.maxWidth;
+        // على الهاتف: شبكة 2×2 مرتاحة بلا تقلص أرقام؛ على العريض: صف واحد.
+        if (w < 500) {
+          final cardWidth = (w - 8) / 2;
+          return Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final card in cards)
+                SizedBox(width: cardWidth, child: card),
+            ],
+          );
+        }
+        return Row(
+          children: [
+            for (var i = 0; i < cards.length; i++) ...[
+              if (i > 0) const SizedBox(width: 6),
+              Expanded(child: cards[i]),
+            ],
+          ],
+        );
+      },
     );
+  }
+
+  /// مدير: مبيعات اليوم، أرباح اليوم، أرصدة الصناديق (ل.س/$)، تنبيهات المخزون.
+  List<Widget> _managerCards() {
+    final kpis = state.dashboardKpis;
+    final (out, low, expiring) = _inventoryCounts(state);
+    final (syp, usd) = _registerBalances(state);
+    return [
+      _KpiCard(
+        label: 'مبيعات اليوم',
+        value: MoneyInput.format(kpis.salesMinor),
+        icon: Icons.trending_up,
+        color: const Color(0xFF2563EB),
+      ),
+      _KpiCard(
+        label: 'أرباح اليوم',
+        value: MoneyInput.format(kpis.profitMinor),
+        icon: Icons.savings,
+        color: const Color(0xFF059669),
+      ),
+      _KpiCard(
+        label: 'أرصدة الصناديق',
+        value: 'ل.س ${MoneyInput.format(syp)}',
+        secondValue: usd > 0 ? '\$ ${MoneyInput.format(usd)}' : null,
+        icon: Icons.account_balance_wallet,
+        color: const Color(0xFF0D9488),
+      ),
+      _KpiCard(
+        label: 'تنبيهات المخزون',
+        value: '${out + low}',
+        subtitle: 'صلاحية مراقبة: $expiring',
+        icon: Icons.warning_amber,
+        color: (out + low) > 0
+            ? const Color(0xFFDC2626)
+            : const Color(0xFF64748B),
+      ),
+    ];
+  }
+
+  /// محاسب: مبيعات اليوم، ذمم الموردين، المستحقات الآجلة، حالة الإقفال المالي.
+  List<Widget> _accountantCards() {
+    final kpis = state.dashboardKpis;
+    final unpaidSuppliers = state.supplierInvoices
+        .where((s) => s.status != SupplierInvoiceStatus.paid)
+        .length;
+    final openCredits = state.invoices
+        .where((i) =>
+            i.status != SalesInvoiceStatus.voided && i.remainingMinor > 0)
+        .length;
+    var periodClosed = false;
+    var periodKey = '—';
+    try {
+      periodClosed = state.periods.isClosed(DateTime.now());
+      periodKey = PeriodLockingService.periodOf(DateTime.now());
+    } catch (_) {}
+    return [
+      _KpiCard(
+        label: 'مبيعات اليوم',
+        value: MoneyInput.format(kpis.salesMinor),
+        icon: Icons.trending_up,
+        color: const Color(0xFF2563EB),
+      ),
+      _KpiCard(
+        label: 'ذمم الموردين',
+        value: '$unpaidSuppliers',
+        subtitle: 'فاتورة غير مسددة',
+        icon: Icons.local_shipping,
+        color: unpaidSuppliers > 0
+            ? const Color(0xFFEA580C)
+            : const Color(0xFF64748B),
+      ),
+      _KpiCard(
+        label: 'المستحقات الآجلة',
+        value: '$openCredits',
+        subtitle: 'فاتورة آجلة مفتوحة',
+        icon: Icons.schedule,
+        color: openCredits > 0
+            ? const Color(0xFF7C3AED)
+            : const Color(0xFF64748B),
+      ),
+      _KpiCard(
+        label: 'الإقفال المالي',
+        value: periodClosed ? 'مقفلة' : 'مفتوحة',
+        subtitle: 'الفترة $periodKey',
+        icon: Icons.lock_outline,
+        color: periodClosed
+            ? const Color(0xFFDC2626)
+            : const Color(0xFF059669),
+      ),
+    ];
+  }
+
+  /// كاشير: مبيعاته اليوم، الوردية والصندوق، فواتيره اليوم — بلا أرباح
+  /// ولا تكاليف ولا مشتريات ولا إعدادات إطلاقاً.
+  List<Widget> _cashierCards() {
+    final (mySales, myCount) = _myDay(state);
+    final shiftActive = myCount > 0;
+    final registerName = state.registers.isEmpty
+        ? 'لا صندوق مسجل'
+        : state.registers.first.name;
+    return [
+      _KpiCard(
+        label: 'مبيعاتي اليوم',
+        value: MoneyInput.format(mySales),
+        subtitle: 'خاصة بك حصراً (ل.س)',
+        icon: Icons.trending_up,
+        color: const Color(0xFF2563EB),
+      ),
+      _KpiCard(
+        label: 'الوردية والصندوق',
+        value: shiftActive ? 'نشطة' : 'جاهزة',
+        subtitle: registerName,
+        icon: Icons.storefront,
+        color: shiftActive
+            ? const Color(0xFF059669)
+            : const Color(0xFF64748B),
+      ),
+      _KpiCard(
+        label: 'فواتيري اليوم',
+        value: '$myCount',
+        icon: Icons.receipt,
+        color: const Color(0xFF7C3AED),
+      ),
+    ];
+  }
+
+  /// موارد بشرية: الموظفون، تنبيهات الرواتب، فواتير اليوم — بلا أي
+  /// مؤشر مالي تفصيلي خارج نطاق الدور.
+  List<Widget> _hrCards() {
+    final kpis = state.dashboardKpis;
+    final employees = state.employees.length;
+    final payroll = state.activeAlerts
+        .where((a) => a.kind == AlertKind.payrollPending)
+        .length;
+    return [
+      _KpiCard(
+        label: 'الموظفون النشطون',
+        value: '$employees',
+        icon: Icons.people,
+        color: const Color(0xFF9333EA),
+      ),
+      _KpiCard(
+        label: 'تنبيهات الرواتب',
+        value: '$payroll',
+        subtitle: 'مسيور بانتظار التنفيذ',
+        icon: Icons.payments,
+        color: payroll > 0
+            ? const Color(0xFFEA580C)
+            : const Color(0xFF64748B),
+      ),
+      _KpiCard(
+        label: 'فواتير اليوم',
+        value: '${kpis.invoicesCount}',
+        icon: Icons.receipt,
+        color: const Color(0xFF7C3AED),
+      ),
+    ];
+  }
+
+  /// أمين مخزن: تحت حد الطلب، الصلاحية، أوامر الشراء بانتظار الاستلام،
+  /// تحويلات اليوم — بلا أي مؤشر مالي.
+  List<Widget> _warehouseCards() {
+    final (out, low, expiring) = _inventoryCounts(state);
+    final poPending = state.purchaseOrders
+        .where((p) => p.status == PurchaseOrderStatus.approved)
+        .length;
+    final transfersToday =
+        state.transferLog.where((t) => _isToday(t.at)).length;
+    return [
+      _KpiCard(
+        label: 'أصناف تحت حد الطلب',
+        value: '$low',
+        subtitle: 'نفاد كامل: $out',
+        icon: Icons.inventory_2,
+        color: (low + out) > 0
+            ? const Color(0xFFDC2626)
+            : const Color(0xFF64748B),
+      ),
+      _KpiCard(
+        label: 'الصلاحية المراقَبة',
+        value: '$expiring',
+        subtitle: 'منتهية وموشكة على الانتهاء',
+        icon: Icons.event_busy,
+        color: expiring > 0
+            ? const Color(0xFFEA580C)
+            : const Color(0xFF64748B),
+      ),
+      _KpiCard(
+        label: 'أوامر شراء بانتظار الاستلام',
+        value: '$poPending',
+        subtitle: 'معتمدة بلا استلام بعد',
+        icon: Icons.local_shipping,
+        color: poPending > 0
+            ? const Color(0xFFCA8A04)
+            : const Color(0xFF64748B),
+      ),
+      _KpiCard(
+        label: 'تحويلات اليوم',
+        value: '$transfersToday',
+        subtitle: 'بين المستودعات',
+        icon: Icons.warehouse,
+        color: const Color(0xFF0D9488),
+      ),
+    ];
   }
 }
 
+/// بطاقة مؤشر واحدة — أرقام صغيرة بخط FittedBox فلا فيض على 360.
 class _KpiCard extends StatelessWidget {
   final String label;
   final String value;
+
+  /// سطر قيمة ثانٍ (أرصدة الصناديق: ل.س + $) — اختياري.
+  final String? secondValue;
+
+  /// سطر توضيحي صغير تحت القيمة — اختياري.
+  final String? subtitle;
   final IconData icon;
   final Color color;
 
@@ -364,38 +708,56 @@ class _KpiCard extends StatelessWidget {
     required this.value,
     required this.icon,
     required this.color,
+    this.secondValue,
+    this.subtitle,
   });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
       decoration: BoxDecoration(
         color: color.withOpacity(0.08),
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: color.withOpacity(0.25)),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+      child: Row(
         children: [
-          Icon(icon, size: 16, color: color),
-          const SizedBox(height: 2),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              value,
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
-                color: color,
-              ),
+          Icon(icon, size: 18, color: color),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    secondValue == null ? value : '$value • $secondValue',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                      color: color,
+                    ),
+                  ),
+                ),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 10, color: color.withOpacity(0.85)),
+                ),
+                if (subtitle != null)
+                  Text(
+                    subtitle!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          fontSize: 9,
+                        ),
+                  ),
+              ],
             ),
-          ),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 10, color: color.withOpacity(0.85)),
           ),
         ],
       ),
@@ -403,13 +765,332 @@ class _KpiCard extends StatelessWidget {
   }
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// بطاقة التنبيهات الذكية المضغوطة — أعلى 3 + «عرض الكل» بنافذة كاملة
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// بطاقة التنبيهات الذكية — أعلى ثلاثة تنبيهات من خدمة النواة مرتبة
+/// حتماً (الحرج أولاً) بألوان الشدة، وزر «عرض الكل» يفتح نافذة كل
+/// التنبيهات، وحالة «كل شيء سليم» عند الخلو — قراءة من
+/// [AppState.activeAlerts] فقط.
+class _AlertsCard extends StatelessWidget {
+  final AppState state;
+
+  const _AlertsCard({required this.state});
+
+  Color _severityColor(AlertSeverity severity) => switch (severity) {
+        AlertSeverity.critical => const Color(0xFFDC2626),
+        AlertSeverity.warning => const Color(0xFFEA580C),
+        AlertSeverity.info => const Color(0xFF2563EB),
+      };
+
+  /// نافذة كل التنبيهات — قائمة كاملة قابلة للتمرير داخل AppSheet.
+  void _showAllAlerts(BuildContext context) {
+    AppSheet.show<void>(
+      context,
+      title: 'كل التنبيهات',
+      initialHeight: 0.8,
+      builder: (ctx) {
+        final alerts = state.activeAlerts;
+        if (alerts.isEmpty) {
+          return const Padding(
+            padding: EdgeInsets.all(16),
+            child: Text(
+              'كل المؤشرات سليمة — لا تنبيهات حالياً',
+              style: TextStyle(color: Color(0xFF059669)),
+            ),
+          );
+        }
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final alert in alerts) _AlertRow(alert: alert),
+          ],
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final alerts = state.activeAlerts;
+    final top = alerts.length > 3 ? alerts.sublist(0, 3) : alerts;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.notifications_active, size: 20),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'التنبيهات الذكية',
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(fontWeight: FontWeight.bold),
+                  ),
+                ),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    alerts.isEmpty ? 'لا تنبيهات' : 'الإجمالي: ${alerts.length}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: alerts.isEmpty
+                          ? const Color(0xFF059669)
+                          : const Color(0xFFDC2626),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            // شعارات الوكيل الذكي: كل شارة = نوع تنبيه مجمّع بعدّه، والنقر
+            // يفتح إشعاراتها فعلياً — تُقرأ من اللقطة المخزنة حصراً.
+            _AgentBadgesRow(state: state),
+            const SizedBox(height: 8),
+            if (alerts.isEmpty)
+              Text(
+                'كل شيء سليم — لا نفاد مخزون ولا صلاحيات منتهية ولا ذمم '
+                'متأخرة ولا مشاكل سيولة.',
+                style: Theme.of(context).textTheme.bodySmall,
+              )
+            else ...[
+              ...List.generate(top.length, (i) => _AlertRow(alert: top[i])),
+              if (alerts.length > 3)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    key: const ValueKey('alerts-view-all'),
+                    onPressed: () => _showAllAlerts(context),
+                    icon: const Icon(Icons.expand_more, size: 18),
+                    label: Text('عرض الكل (${alerts.length})'),
+                  ),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// سطر تنبيه واحد — الشدة + العنوان + التفصيل بألوان الشدة نفسها.
+class _AlertRow extends StatelessWidget {
+  final AlertItem alert;
+
+  const _AlertRow({required this.alert});
+
+  Color get _color => switch (alert.severity) {
+        AlertSeverity.critical => const Color(0xFFDC2626),
+        AlertSeverity.warning => const Color(0xFFEA580C),
+        AlertSeverity.info => const Color(0xFF2563EB),
+      };
+
+  IconData get _icon => switch (alert.severity) {
+        AlertSeverity.critical => Icons.error,
+        AlertSeverity.warning => Icons.warning_amber,
+        AlertSeverity.info => Icons.info_outline,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(_icon, size: 16, color: _color),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${alert.severity.ar}: ${alert.titleAr}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: _color,
+                  ),
+                ),
+                Text(
+                  alert.detailAr,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// شعارات الوكيل الذكي بالتنبيهات — صف شارات مجمّعة من خدمة النواة
+/// (AgentBadgeService عبر اللقطة المخزنة في AppState): كل شارة تحمل
+/// نوع التنبيه وعدده وأيقونته بلون الشدة، والنقر عليها يفتح نافذة
+/// إشعاراتها الفعلية مرتبة حتماً — فالشارة مدخل للإشعارات لا زخرفة.
+class _AgentBadgesRow extends StatelessWidget {
+  final AppState state;
+
+  const _AgentBadgesRow({required this.state});
+
+  Color _severityColor(AlertSeverity severity) => switch (severity) {
+        AlertSeverity.critical => const Color(0xFFDC2626),
+        AlertSeverity.warning => const Color(0xFFEA580C),
+        AlertSeverity.info => const Color(0xFF2563EB),
+      };
+
+  IconData _kindIcon(AlertKind kind) => switch (kind) {
+        AlertKind.outOfStock => Icons.remove_shopping_cart,
+        AlertKind.lowStock => Icons.inventory_2,
+        AlertKind.batchExpired => Icons.event_busy,
+        AlertKind.batchExpiringSoon => Icons.schedule,
+        AlertKind.receivableOverdue => Icons.account_balance_wallet,
+        AlertKind.payableDue => Icons.local_shipping,
+        AlertKind.cashNegative => Icons.savings,
+        AlertKind.fxRateMissing => Icons.currency_exchange,
+        AlertKind.saasExpired => Icons.cloud_off,
+        AlertKind.saasEndingSoon => Icons.cloud_queue,
+        AlertKind.saasInvoiceUnpaid => Icons.receipt_long,
+        AlertKind.payrollPending => Icons.people,
+        AlertKind.assetDepreciationPending => Icons.computer,
+      };
+
+  void _openNotifications(BuildContext context, AgentBadge badge) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: Text(
+            'إشعارات: ${badge.labelAr} (${badge.count})',
+            style: const TextStyle(fontSize: 16),
+          ),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: badge.notifications.length,
+              itemBuilder: (ctx, i) {
+                final a = badge.notifications[i];
+                final color = _severityColor(a.severity);
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('${a.severity.ar}: ${a.titleAr}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: color,
+                          )),
+                      Text(a.detailAr,
+                          style: const TextStyle(fontSize: 11)),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('إغلاق'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final summary = state.activeBadges;
+    if (summary.isSafe) {
+      return Row(
+        children: [
+          const Icon(Icons.verified_user,
+              size: 16, color: Color(0xFF059669)),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Text(summary.statusAr,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    fontSize: 11, color: Color(0xFF059669))),
+          ),
+        ],
+      );
+    }
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        for (final badge in summary.badges)
+          InkWell(
+            onTap: () => _openNotifications(context, badge),
+            borderRadius: BorderRadius.circular(14),
+            child: Container(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                    color: _severityColor(badge.severity), width: 1),
+                color: _severityColor(badge.severity).withOpacity(0.08),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(_kindIcon(badge.kind),
+                      size: 13, color: _severityColor(badge.severity)),
+                  const SizedBox(width: 4),
+                  Text(
+                    '${badge.labelAr} ${badge.count}',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: _severityColor(badge.severity),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// شبكة جميع الأقسام — نافذة عند الطلب حصراً (م_PUBLIC لاستخدامها في الـ Sheet)
+// ═══════════════════════════════════════════════════════════════════════════
+
 /// شبكة الأقسام — عمودان على الهاتف وأربعة على العريض، وكل بطاقة تفتح
 /// شاشتها. البطاقات المغلقة RBAC لا تُبنى أصلاً فلا تظهر ولا تُعرف.
-class _SectionGrid extends StatelessWidget {
+/// منذ 6.4.0 تُعرض داخل نافذة «جميع الأقسام» بدل الشاشة الرئيسية.
+class DashboardSectionsGrid extends StatelessWidget {
   final AppState state;
   final void Function(AppSection)? onOpenSection;
 
-  const _SectionGrid({required this.state, this.onOpenSection});
+  const DashboardSectionsGrid({
+    super.key,
+    required this.state,
+    this.onOpenSection,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -421,6 +1102,7 @@ class _SectionGrid extends StatelessWidget {
         final cardWidth = (w - gap * (columns - 1)) / columns;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
           children: [
             // تنظيم الشاشات: أربع مجموعات مُعنونة بترتيب دورة العمل —
             // كل مجموعة ترشّح RBAC أولًا فلا تظهر إلا أقسام الدور المسموح.
@@ -465,8 +1147,7 @@ class _SectionGrid extends StatelessWidget {
                           child: _SectionCard(
                             title: group.cards[i].title,
                             icon: group.cards[i].icon,
-                            color:
-                                kSectionColors[i % kSectionColors.length],
+                            color: kSectionColors[i % kSectionColors.length],
                             onTap: () =>
                                 onOpenSection?.call(group.cards[i].section),
                           ),
@@ -528,10 +1209,258 @@ class _SectionCard extends StatelessWidget {
   }
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// الإجراءات السريعة المبطنة — 2–4 أزرار حسب الدور حصراً
+// ═══════════════════════════════════════════════════════════════════════════
+
+class _QuickActionsRow extends StatelessWidget {
+  final AppState state;
+  final VoidCallback onOpenPos;
+  final void Function(AppSection)? onOpenSection;
+
+  const _QuickActionsRow({
+    required this.state,
+    required this.onOpenPos,
+    this.onOpenSection,
+  });
+
+  /// نافذة «ورديتي» للكاشير — ملخص يومه الحقيقي من النواة: مبيعاته
+  /// وفواتيره والصندوق الحالي، بلا أي مؤشر مالي محجوب عنه.
+  void _showMyShift(BuildContext context) {
+    final (mySales, myCount) = _myDay(state);
+    final registerName = state.registers.isEmpty
+        ? 'لا صندوق مسجل'
+        : state.registers.first.name;
+    AppSheet.show<void>(
+      context,
+      title: 'ورديتي اليوم',
+      initialHeight: 0.5,
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ListTile(
+            leading: const Icon(Icons.trending_up),
+            title: const Text('مبيعاتي اليوم (ل.س)'),
+            trailing: Text(MoneyInput.format(mySales),
+                style: const TextStyle(fontWeight: FontWeight.bold)),
+          ),
+          ListTile(
+            leading: const Icon(Icons.receipt),
+            title: const Text('فواتيري اليوم'),
+            trailing: Text('$myCount',
+                style: const TextStyle(fontWeight: FontWeight.bold)),
+          ),
+          ListTile(
+            leading: const Icon(Icons.account_balance_wallet),
+            title: const Text('الصندوق الحالي'),
+            trailing: Text(registerName,
+                style: const TextStyle(fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final role = state.session.role;
+    final openSection = onOpenSection;
+    final sectionButton = (String label, AppSection section) => OutlinedButton(
+          onPressed: openSection == null ? null : () => openSection(section),
+          style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          ),
+          child: Text(label),
+        );
+    return switch (role) {
+      // مدير: نقطة البيع بارزة + الفواتير + التقارير + المزيد/الأقسام.
+      Role.manager => Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            FilledButton.icon(
+              key: const ValueKey('qa-pos'),
+              onPressed: onOpenPos,
+              icon: const Icon(Icons.point_of_sale),
+              label: const Text('نقطة البيع'),
+              style: FilledButton.styleFrom(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              ),
+            ),
+            sectionButton('الفواتير', AppSection.invoices),
+            sectionButton('التقارير', AppSection.reports),
+            OutlinedButton.icon(
+              key: const ValueKey('dashboard-all-sections'),
+              onPressed: openSection == null
+                  ? null
+                  : () => _openAllSections(context),
+              icon: const Icon(Icons.grid_view, size: 18),
+              label: const Text('المزيد/الأقسام'),
+            ),
+          ],
+        ),
+      // كاشير: نقطة البيع زر ضخم + ورديتي + فواتيري — لا غير.
+      Role.cashier => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              width: double.infinity,
+              height: 54,
+              child: FilledButton.icon(
+                key: const ValueKey('qa-pos'),
+                onPressed: onOpenPos,
+                icon: const Icon(Icons.point_of_sale),
+                label: const Text(
+                  'نقطة البيع — بيع سريع',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  key: const ValueKey('qa-my-shift'),
+                  onPressed: () => _showMyShift(context),
+                  icon: const Icon(Icons.storefront, size: 18),
+                  label: const Text('ورديتي'),
+                ),
+                sectionButton('فواتيري', AppSection.invoices),
+              ],
+            ),
+          ],
+        ),
+      // محاسب: الفواتير + التقارير + الحسابات + الصناديق.
+      Role.accountant => Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            sectionButton('الفواتير', AppSection.invoices),
+            sectionButton('التقارير', AppSection.reports),
+            sectionButton('الحسابات', AppSection.accounts),
+            sectionButton('الصناديق', AppSection.cashRegisters),
+          ],
+        ),
+      // أمين مخزن: الأصناف والمخزون + المشتريات والاستلام + التحويلات.
+      Role.warehouseKeeper => Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            sectionButton('الأصناف والمخزون', AppSection.items),
+            sectionButton('المشتريات والاستلام', AppSection.purchases),
+            sectionButton('التحويلات', AppSection.transfers),
+          ],
+        ),
+      Role.hr => Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            sectionButton('الفواتير', AppSection.invoices),
+            sectionButton('التقارير', AppSection.reports),
+          ],
+        ),
+    };
+  }
+
+  /// فتح نافذة «جميع الأقسام» من الصف — نفس نافذة اللوحة.
+  void _openAllSections(BuildContext context) {
+    AppSheet.show<void>(
+      context,
+      title: 'جميع الأقسام',
+      initialHeight: 0.9,
+      builder: (sheetCtx) => DashboardSectionsGrid(
+        state: state,
+        onOpenSection: onOpenSection == null
+            ? null
+            : (section) {
+                Navigator.of(sheetCtx).pop();
+                onOpenSection!(section);
+              },
+      ),
+    );
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// آخر الفواتير — 3 حصراً + «عرض الكل»، وللكاشير فواتيره وحده
+// ═══════════════════════════════════════════════════════════════════════════
+
+class _RecentInvoicesCard extends StatelessWidget {
+  final AppState state;
+  final void Function(AppSection)? onOpenSection;
+
+  /// الكاشير يرى فواتيره هو حصراً (createdBy = معرّف الجلسة).
+  final bool mineOnly;
+
+  const _RecentInvoicesCard({
+    required this.state,
+    this.onOpenSection,
+    this.mineOnly = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final invoices =
+        mineOnly ? _myInvoices(state) : List<SalesInvoiceState>.from(state.invoices);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                mineOnly ? 'آخر فواتيري' : 'آخر فواتير البيع',
+                style: Theme.of(context)
+                    .textTheme
+                    .titleMedium
+                    ?.copyWith(fontWeight: FontWeight.bold),
+              ),
+            ),
+            if (onOpenSection != null)
+              TextButton.icon(
+                key: const ValueKey('view-all-invoices'),
+                onPressed: () => onOpenSection!(AppSection.invoices),
+                icon: const Icon(Icons.arrow_back, size: 16),
+                label: const Text('عرض الكل'),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        ...invoices.take(3).map((i) => Card(
+              child: ListTile(
+                dense: true,
+                leading: const Icon(Icons.receipt_long),
+                title: Text('${i.id} — ${i.customerId ?? "بيع نقدي"}'),
+                subtitle: Text(
+                  '${MoneyInput.format(i.totalMinor)} ${i.currencyCode}'
+                  ' • ${(i.exchangeRateMicro / 1000000).toStringAsFixed(2)}'
+                  ' • ${i.status == SalesInvoiceStatus.paid ? "مسددة" : "آجلة"}',
+                ),
+              ),
+            )),
+        if (invoices.isEmpty)
+          Text(
+            'لا فواتير بعد — ابدأ من نقطة البيع.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+      ],
+    );
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// التشخيص وحالات الإقلاع — كما هي، مخفية افتراضياً بلا أي استثناء
+// ═══════════════════════════════════════════════════════════════════════════
+
 /// سطر التشخيص الحي أعلى اللوحة — حالة المخزن والجلسة والعدادات والخطوة.
 ///
 /// مؤقت بحكم التشخيص: يُظهر على الجهاز الحقيقي حرفياً أين وصل الإقلاع،
 /// فلا تظل أي حالة عمياء. أي فشل في العدادات يظهر «؟» ولا يُسقط السطر.
+/// مخفي افتراضياً — لا يظهر إلا بمفتاح التشخيص الموحد.
 class _BootDiagnosticsLine extends StatelessWidget {
   final AppState state;
 
@@ -750,264 +1679,6 @@ class _RegisterCard extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-/// بطاقة التنبيهات الذكية — أعلى خمسة تنبيهات من خدمة النواة مرتبة
-/// حتماً (الحرج أولاً) بألوان الشدة، والعدد الكلي في الترويسة، وحالة
-/// «كل شيء سليم» عند الخلو — قراءة من [AppState.activeAlerts] فقط.
-class _AlertsCard extends StatelessWidget {
-  final AppState state;
-
-  const _AlertsCard({required this.state});
-
-  Color _severityColor(AlertSeverity severity) => switch (severity) {
-        AlertSeverity.critical => const Color(0xFFDC2626),
-        AlertSeverity.warning => const Color(0xFFEA580C),
-        AlertSeverity.info => const Color(0xFF2563EB),
-      };
-
-  IconData _severityIcon(AlertSeverity severity) => switch (severity) {
-        AlertSeverity.critical => Icons.error,
-        AlertSeverity.warning => Icons.warning_amber,
-        AlertSeverity.info => Icons.info_outline,
-      };
-
-  @override
-  Widget build(BuildContext context) {
-    final alerts = state.activeAlerts;
-    final top = alerts.length > 5 ? alerts.sublist(0, 5) : alerts;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.notifications_active, size: 20),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'التنبيهات الذكية',
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleMedium
-                        ?.copyWith(fontWeight: FontWeight.bold),
-                  ),
-                ),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    alerts.isEmpty ? 'لا تنبيهات' : 'الإجمالي: ${alerts.length}',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: alerts.isEmpty
-                          ? const Color(0xFF059669)
-                          : const Color(0xFFDC2626),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            // شعارات الوكيل الذكي: كل شارة = نوع تنبيه مجمّع بعدّه، والنقر
-            // يفتح إشعاراتها فعلياً — تُقرأ من اللقطة المخزنة حصراً.
-            _AgentBadgesRow(state: state),
-            const SizedBox(height: 8),
-            if (alerts.isEmpty)
-              Text(
-                'كل شيء سليم — لا نفاد مخزون ولا صلاحيات منتهية ولا ذمم '
-                'متأخرة ولا مشاكل سيولة.',
-                style: Theme.of(context).textTheme.bodySmall,
-              )
-            else
-              ...List.generate(top.length, (i) {
-                final alert = top[i];
-                final color = _severityColor(alert.severity);
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(_severityIcon(alert.severity),
-                          size: 16, color: color),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${alert.severity.ar}: ${alert.titleAr}',
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                color: color,
-                              ),
-                            ),
-                            Text(
-                              alert.detailAr,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }),
-            if (alerts.length > 5)
-              Text(
-                'و${alerts.length - 5} تنبيهات أخرى — راجع الأقسام ذات العلاقة.',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// شعارات الوكيل الذكي بالتنبيهات — صف شارات مجمّعة من خدمة النواة
-/// (AgentBadgeService عبر اللقطة المخزنة في AppState): كل شارة تحمل
-/// نوع التنبيه وعدده وأيقونته بلون الشدة، والنقر عليها يفتح نافذة
-/// إشعاراتها الفعلية مرتبة حتماً — فالشارة مدخل للإشعارات لا زخرفة.
-class _AgentBadgesRow extends StatelessWidget {
-  final AppState state;
-
-  const _AgentBadgesRow({required this.state});
-
-  Color _severityColor(AlertSeverity severity) => switch (severity) {
-        AlertSeverity.critical => const Color(0xFFDC2626),
-        AlertSeverity.warning => const Color(0xFFEA580C),
-        AlertSeverity.info => const Color(0xFF2563EB),
-      };
-
-  IconData _kindIcon(AlertKind kind) => switch (kind) {
-        AlertKind.outOfStock => Icons.remove_shopping_cart,
-        AlertKind.lowStock => Icons.inventory_2,
-        AlertKind.batchExpired => Icons.event_busy,
-        AlertKind.batchExpiringSoon => Icons.schedule,
-        AlertKind.receivableOverdue => Icons.account_balance_wallet,
-        AlertKind.payableDue => Icons.local_shipping,
-        AlertKind.cashNegative => Icons.savings,
-        AlertKind.fxRateMissing => Icons.currency_exchange,
-        AlertKind.saasExpired => Icons.cloud_off,
-        AlertKind.saasEndingSoon => Icons.cloud_queue,
-        AlertKind.saasInvoiceUnpaid => Icons.receipt_long,
-        AlertKind.payrollPending => Icons.people,
-        AlertKind.assetDepreciationPending => Icons.computer,
-      };
-
-  void _openNotifications(BuildContext context, AgentBadge badge) {
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          title: Text(
-            'إشعارات: ${badge.labelAr} (${badge.count})',
-            style: const TextStyle(fontSize: 16),
-          ),
-          content: SizedBox(
-            width: double.maxFinite,
-            child: ListView.builder(
-              shrinkWrap: true,
-              itemCount: badge.notifications.length,
-              itemBuilder: (ctx, i) {
-                final a = badge.notifications[i];
-                final color = _severityColor(a.severity);
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('${a.severity.ar}: ${a.titleAr}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: color,
-                          )),
-                      Text(a.detailAr,
-                          style: const TextStyle(fontSize: 11)),
-                    ],
-                  ),
-                );
-              },
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('إغلاق'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final summary = state.activeBadges;
-    if (summary.isSafe) {
-      return Row(
-        children: [
-          const Icon(Icons.verified_user,
-              size: 16, color: Color(0xFF059669)),
-          const SizedBox(width: 4),
-          Expanded(
-            child: Text(summary.statusAr,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                    fontSize: 11, color: Color(0xFF059669))),
-          ),
-        ],
-      );
-    }
-    return Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      children: [
-        for (final badge in summary.badges)
-          InkWell(
-            onTap: () => _openNotifications(context, badge),
-            borderRadius: BorderRadius.circular(14),
-            child: Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                    color: _severityColor(badge.severity), width: 1),
-                color: _severityColor(badge.severity).withOpacity(0.08),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(_kindIcon(badge.kind),
-                      size: 13, color: _severityColor(badge.severity)),
-                  const SizedBox(width: 4),
-                  Text(
-                    '${badge.labelAr} ${badge.count}',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      color: _severityColor(badge.severity),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-      ],
     );
   }
 }

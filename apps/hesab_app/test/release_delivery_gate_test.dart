@@ -29,9 +29,12 @@ void main() {
   final Directory root = () {
     final cwd = Directory.current;
     final pubspec = File('${cwd.path}/pubspec.yaml');
-    if (pubspec.existsSync() &&
-        pubspec.readAsStringSync().startsWith('name: hesab\n')) {
-      return cwd;
+    if (pubspec.existsSync()) {
+      final firstLine = pubspec.readAsStringSync().split('\n').first.trim();
+      final name = firstLine.replaceFirst(RegExp(r'^name:\s*'), '');
+      // الجذر: حزمة البناء hesab، أو حزمة التطبيق hesab_app (مستويان أعلى).
+      if (name == 'hesab') return cwd;
+      if (name == 'hesab_app') return cwd.parent.parent;
     }
     return cwd.parent;
   }();

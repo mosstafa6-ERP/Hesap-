@@ -109,20 +109,49 @@ void main() {
       await _frame(tester);
       expect(find.byType(Drawer), findsOneWidget);
       expect(find.byType(AppSidebar), findsOneWidget);
+      // بلاطات الـ Drawer قائمة لَيّة البناء (ListView) — القسم البعيد
+      // لا يُبنى إلا عند التمرير إليه، فنمرر لكل قسم حتى يظهر ثم نتحقق
+      // (منذ 6.4.0 لا شبكة بطاقات على اللوحة تُبقي كل العناوين مبنية).
+      final drawerScrollable = find.descendant(
+        of: find.byType(Drawer),
+        matching: find.byType(Scrollable),
+      ).first;
       for (final section in AppSection.values) {
-        expect(find.text(section.titleAr), findsWidgets,
+        final tile = find.descendant(
+          of: find.byType(Drawer),
+          matching: find.text(section.titleAr),
+        );
+        await tester.scrollUntilVisible(
+          tile.first,
+          -120,
+          scrollable: drawerScrollable,
+        );
+        await _frame(tester);
+        expect(tile, findsWidgets,
             reason: 'القسم ${section.titleAr} يجب أن يظهر في الـ Drawer');
       }
 
       // اختيار قسم من الـ Drawer يغلقه وينتقل للشاشة — البلاطة تُبحث داخل
       // الـ Drawer حصراً («نقطة البيع» تظهر أيضاً في زر اللوحة الطولي).
-      final tile = find.descendant(
+      // القائمة لَيّة البناء: نعود بالتمرير إلى بلاطة نقطة البيع أولاً
+      // لأن ما تبعد عن مساحة الـ cache يُبنى ويُفك عند التمرير فقط.
+      final posTile = find.descendant(
         of: find.byType(Drawer),
         matching: find.text(AppSection.pos.titleAr),
-      ).first;
-      await tester.ensureVisible(tile);
+      );
+      // نعود بالتمرير اليدوي إلى بلاطة نقطة البيع حتى تُبنى من جديد
+      // (ما تبعد عن الـ cache يُفك عند التمرير فلا يجدته dragUntilVisible).
+      for (var i = 0;
+          i < 30 &&
+              !tester.any(posTile);
+          i++) {
+        await tester.drag(drawerScrollable, const Offset(0, 200));
+        await tester.pump(const Duration(milliseconds: 60));
+      }
+      expect(tester.any(posTile), isTrue,
+          reason: 'بلاطة نقطة البيع تُبنى بعد العودة بالتمرير');
       await _frame(tester);
-      await tester.tap(tile, warnIfMissed: false);
+      await tester.tap(posTile.first, warnIfMissed: false);
       await _frame(tester);
       expect(state.selectedSection, AppSection.pos,
           reason: 'النقر على بلاطة نقطة البيع لم يبدّل القسم');
