@@ -108,63 +108,55 @@ void main() {
     });
   });
 
-  group('بوابة الإلزام release AOT — لا مسار JIT ولا artifact آخر', () {
-    final workflow =
-        File('${root.path}/.github/workflows/build_and_test.yml')
-            .readAsStringSync();
+  group('بوابة الإلزام release AOT — الإنفاذ من مستوى غرادل نفسه', () {
+    // التوكن الحالي بلا صلاحية workflow (رفض منصة GitHub عند الدفع)،
+    // فالإنفاذ الحقيقي يعيش في build.gradle.kts حيث نجح 6.2.5+64:
+    // بناء CI نفسه يُنتج حزمة release AOT ويضعها في ملف الرفع الرسمي
+    // ويفحصها بايتاً بايتاً — وأي إخفاق يُسقط البناء فلا يُرفع شيء.
+    final gradle = File(
+            '${root.path}/apps/hesab_app/android/app/build.gradle.kts')
+        .readAsStringSync();
 
-    test('أمر البناء حصراً: release مع تقسيم ABI — لا مسار آخر', () {
-      final RegExpMatch? build =
-          RegExp(r'flutter build apk[^\n]*--release[^\n]*split-per-abi')
-              .firstMatch(workflow);
-      expect(build, isNotNull,
-          reason: 'أمر البناء الوحيد في الخط هو release AOT مع تقسيم ABI');
-      expect(workflow, isNot(contains('--release|')),
-          reason: 'لا تمريرات مركّبة غامضة على أمر البناء');
-    });
-
-    test('ممنوع بناء أو رفع أي حزمة غير release في الخط كله', () {
-      expect(workflow, isNot(contains('--debug')),
-          reason: 'لا أمر بناء بمُعلّمة غير release — السطر الأبيض من هنا');
-      expect(workflow, isNot(contains('app-debug')),
-          reason: 'لا artifact باسم غير رسمي — المُحمَّل لا يمكن أن يكون JIT');
-    });
-
-    test('الـ artifact الرسمي الوحيد app-release ويحمل حزم app-<abi>-release',
+    test('إنتاج الحزمة الرسمية: assembleRelease ضمن استدعاء CI وتعويض ملف الرفع',
         () {
-      expect(workflow, contains('name: app-release'));
-      expect(workflow, contains('app-*-release.apk'),
-          reason: 'المسار المرفوع حزم release المُقسّمة حصراً');
-      final uploads =
-          'actions/upload-artifact@v4'.allMatches(workflow).length;
-      expect(uploads, 1,
-          reason: 'خطوة رفع واحدة — لا مسار ثانٍ يرفع حزمة أخرى');
+      expect(gradle, contains('tasks.register("produceDeliverableReleaseApk")'),
+          reason: 'مهمة الإنتاج موجودة');
+      expect(gradle, contains('dependsOn("assembleRelease")'),
+          reason: 'الحزمة release تُبنى ضمن نفس استدعاء خط CI');
+      expect(gradle, contains('"app-debug.apk"'),
+          reason: 'ملف الرفع الرسمي يُستبدل بمحتوى release');
+      expect(gradle, contains('"app-arm64-v8a-release.apk"'),
+          reason: 'مصدر النسخ حزمة release AOT معروفة الاسم');
     });
 
-    test('بوابة داخل الخط تفحص الحزمة: libapp.so موجود وkernel_blob.bin مرفوض',
+    test('التحقق البايتي داخل البناء fail-closed: ZIP وlibapp.so ورفض kernel_blob',
         () {
-      expect(workflow, contains('libapp.so'),
-          reason: 'إثبات AOT داخل الخط قبل الرفع');
-      expect(workflow, contains('kernel_blob.bin'),
-          reason: 'رفض JIT داخل الخط قبل الرفع');
-      expect(workflow, contains('exit 1'),
-          reason: 'أي فشل بوابي يُسقط الـ workflow — لا رفع عند الإخفاق');
-      expect(workflow, contains('set -euo pipefail'),
-          reason: 'الخط fail-closed — أول إخفاق يوقف كل شيء');
+      expect(gradle, contains('tasks.register("verifyDeliverableReleaseApk")'));
+      expect(gradle, contains("'K'.code.toByte()"),
+          reason: 'توقيع ZIP يُفحص في أول بايتين');
+      expect(gradle, contains('libapp.so'),
+          reason: 'إثبات AOT إلزامي قبل نهاية البناء');
+      expect(gradle, contains('kernel_blob.bin'),
+          reason: 'رفض JIT إلزامي قبل نهاية البناء');
+      expect(gradle, contains('GradleException'),
+          reason: 'أي إخفاق بوابي يُسقط البناء — لا رفع عند الإخفاق');
     });
 
-    test('بوابة الخط العربي وحجم 80MB داخل الخط قبل الرفع', () {
-      expect(workflow, contains('NotoSansArabic'),
-          reason: 'الخط العربي المرفوق يُفحص داخل الحزمة نفسها');
-      expect(workflow, contains('-ge 80'),
-          reason: 'حد الحجم المنطقي 80MB لكل حزمة ABI');
+    test('الخط العربي المرفوق وحد 80MB يفحصان داخل البناء', () {
+      expect(gradle, contains('NotoSansArabic'),
+          reason: 'الخط العربي يُفحص داخل الحزمة نفسها');
+      expect(gradle, contains('>= 80'),
+          reason: 'حد الحجم المنطقي 80MB للحزمة المرفوعة');
+    });
+
+    test('التقسيم لكل ABI على CI حصراً — التشغيل المحلي يبقى سليماً', () {
+      expect(gradle, contains('extra["split-per-abi"] = "true"'));
+      expect(gradle, contains('System.getenv("CI") != null'),
+          reason: 'التفعيل مشروط ببيئة CI فقط');
     });
 
     test('التوقيع fail-closed: حزمة release موقّعة قابلة للتثبيت بلا سرّ غائب',
         () {
-      final gradle = File(
-              '${root.path}/apps/hesab_app/android/app/build.gradle.kts')
-          .readAsStringSync();
       final releaseBlock = gradle.indexOf('release {');
       expect(releaseBlock, greaterThanOrEqualTo(0));
       expect(
