@@ -1,4 +1,4 @@
-/// بوابة تفعيل الشاشات والأوامر — ERP 2026 (6.2.7+66):
+/// بوابة تفعيل الشاشات والأوامر — ERP 2026 (6.3.0+67):
 ///
 /// 1) تنظيم الشاشات: بطاقات اللوحة بأربع مجموعات عملية بترتيب دورة
 ///    العمل (التشغيل ← الجهات ← المال ← الإدارة) — التغطية كاملة للـ
@@ -351,21 +351,21 @@ void main() {
 
   // ── 5) اتساق الإصدار ──
 
-  test('اتساق الإصدار: 6.2.7+66 في pubspecين وversion.dart والإطار ASCII',
+  test('اتساق الإصدار: 6.3.0+67 في pubspecين وversion.dart والإطار ASCII',
       () {
-    expect(kAppVersion, '6.2.7');
-    expect(kAppBuild, 66);
+    expect(kAppVersion, '6.3.0');
+    expect(kAppBuild, 67);
     // pubspec التطبيق (من الجذر أو من التطبيق حسب مكان التشغيل).
     final appPubspec = File('apps/hesab_app/pubspec.yaml').existsSync()
         ? File('apps/hesab_app/pubspec.yaml').readAsStringSync()
         : File('pubspec.yaml').readAsStringSync();
-    expect(appPubspec, contains('version: 6.2.7+66'));
+    expect(appPubspec, contains('version: 6.3.0+67'));
     // pubspec الجذر عند التشغيل من الجذر.
     final rootPubspec = File('pubspec.yaml');
     if (rootPubspec.existsSync()) {
-      expect(rootPubspec.readAsStringSync(), contains('version: 6.2.7+66'));
+      expect(rootPubspec.readAsStringSync(), contains('version: 6.3.0+67'));
     }
     // الإطار الأول ASCII يحمل رقم البناء الحقيقي.
-    expect(kAsciiBootTitle, 'HESAB+ BUILD 66');
+    expect(kAsciiBootTitle, 'HESAB+ BUILD 67');
   });
 }

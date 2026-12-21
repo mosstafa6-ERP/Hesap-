@@ -107,4 +107,72 @@ void main() {
           reason: 'الإطار الأول ASCII حصراً — لا رمز عربي قبل تقديمه');
     });
   });
+
+  group('بوابة الإلزام release AOT — لا مسار JIT ولا artifact آخر', () {
+    final workflow =
+        File('${root.path}/.github/workflows/build_and_test.yml')
+            .readAsStringSync();
+
+    test('أمر البناء حصراً: release مع تقسيم ABI — لا مسار آخر', () {
+      final RegExpMatch? build =
+          RegExp(r'flutter build apk[^\n]*--release[^\n]*split-per-abi')
+              .firstMatch(workflow);
+      expect(build, isNotNull,
+          reason: 'أمر البناء الوحيد في الخط هو release AOT مع تقسيم ABI');
+      expect(workflow, isNot(contains('--release|')),
+          reason: 'لا تمريرات مركّبة غامضة على أمر البناء');
+    });
+
+    test('ممنوع بناء أو رفع أي حزمة غير release في الخط كله', () {
+      expect(workflow, isNot(contains('--debug')),
+          reason: 'لا أمر بناء بمُعلّمة غير release — السطر الأبيض من هنا');
+      expect(workflow, isNot(contains('app-debug')),
+          reason: 'لا artifact باسم غير رسمي — المُحمَّل لا يمكن أن يكون JIT');
+    });
+
+    test('الـ artifact الرسمي الوحيد app-release ويحمل حزم app-<abi>-release',
+        () {
+      expect(workflow, contains('name: app-release'));
+      expect(workflow, contains('app-*-release.apk'),
+          reason: 'المسار المرفوع حزم release المُقسّمة حصراً');
+      final uploads =
+          'actions/upload-artifact@v4'.allMatches(workflow).length;
+      expect(uploads, 1,
+          reason: 'خطوة رفع واحدة — لا مسار ثانٍ يرفع حزمة أخرى');
+    });
+
+    test('بوابة داخل الخط تفحص الحزمة: libapp.so موجود وkernel_blob.bin مرفوض',
+        () {
+      expect(workflow, contains('libapp.so'),
+          reason: 'إثبات AOT داخل الخط قبل الرفع');
+      expect(workflow, contains('kernel_blob.bin'),
+          reason: 'رفض JIT داخل الخط قبل الرفع');
+      expect(workflow, contains('exit 1'),
+          reason: 'أي فشل بوابي يُسقط الـ workflow — لا رفع عند الإخفاق');
+      expect(workflow, contains('set -euo pipefail'),
+          reason: 'الخط fail-closed — أول إخفاق يوقف كل شيء');
+    });
+
+    test('بوابة الخط العربي وحجم 80MB داخل الخط قبل الرفع', () {
+      expect(workflow, contains('NotoSansArabic'),
+          reason: 'الخط العربي المرفوق يُفحص داخل الحزمة نفسها');
+      expect(workflow, contains('-ge 80'),
+          reason: 'حد الحجم المنطقي 80MB لكل حزمة ABI');
+    });
+
+    test('التوقيع fail-closed: حزمة release موقّعة قابلة للتثبيت بلا سرّ غائب',
+        () {
+      final gradle = File(
+              '${root.path}/apps/hesab_app/android/app/build.gradle.kts')
+          .readAsStringSync();
+      final releaseBlock = gradle.indexOf('release {');
+      expect(releaseBlock, greaterThanOrEqualTo(0));
+      expect(
+        gradle.indexOf('signingConfig', releaseBlock),
+        greaterThan(releaseBlock),
+        reason: 'إعداد التوقيع الذي نجح في 6.2.5+64 ثابت — الحزمة release '
+            'موقّعة وقابلة للتثبيت على أندرويد 13، ولا مُرتد إلى حزمة JIT',
+      );
+    });
+  });
 }
