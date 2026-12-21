@@ -1,3 +1,5 @@
+import java.util.zip.ZipFile
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -48,7 +50,7 @@ tasks.register("verifyDeliverableReleaseApk") {
             throw GradleException("فشل البوابة: توقيع ZIP غير صالح في الحزمة المرفوعة")
         }
         val entries = mutableListOf<String>()
-        java.util.zip.ZipFile(apk).use { zip ->
+        ZipFile(apk).use { zip ->
             val en = zip.entries()
             while (en.hasMoreElements()) {
                 entries.add(en.nextElement().name)
