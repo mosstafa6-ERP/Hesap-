@@ -24,6 +24,21 @@ if (rootFileToUse != null) {
     val pluginsMap = parsedDiag["plugins"] as? Map<*, *>
     val androidList = pluginsMap?.get("android")
     println("بوابة المكونات: source=${rootFileToUse} androidPlugins=${androidList}")
+    // ── الربط المضمون: include مباشر من قائمة الملف الجذري — مستقل
+    // ── حصراً عن plugin-loader (الذي قرأته بنفس المسار في تشغيل 144
+    // ── دون أن يفعّل المكونات لأسباب خفية) — include عملية معرَّفة
+    // ── مرتين بلا أي ضرر، والمسارات مطلقة من ملف الجذر نفسه.
+    androidList?.forEach { anyPlugin ->
+        val plugin = anyPlugin as? Map<*, *> ?: return@forEach
+        val name = plugin["name"] as? String ?: return@forEach
+        val path = plugin["path"] as? String ?: return@forEach
+        val androidDir = File(path, "android")
+        if (androidDir.isDirectory) {
+            include(":$name")
+            project(":$name").projectDir = androidDir
+            println("بوابة المكونات: include(:$name) من ${androidDir}")
+        }
+    }
     if (!localPluginsFile.isFile && rootFileToUse != localPluginsFile) {
         val raw = rootFileToUse.readText()
         val parsed = groovy.json.JsonSlurper().parseText(raw)

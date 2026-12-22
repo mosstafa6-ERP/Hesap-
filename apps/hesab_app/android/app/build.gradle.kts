@@ -164,8 +164,14 @@ flutter {
 // إلى :app عبر api-transitivity من المكونين نفسهما (بوابة
 // addEmbeddingDependencyToPlugin مثبتة في تشغيل 141).
 dependencies {
-    implementation(project(":mobile_scanner"))
-    implementation(project(":permission_handler_android"))
+    // 6.8.0+73: ربط دفاعي — إن لم تُضمّن الوحدة في settings (plugin-loader
+    // أو بوابة المكونات) لا يفشل التقييم بصمت، وإن وُجدت يُربط صراحةً.
+    if (findProject(":mobile_scanner") != null) {
+        implementation(project(":mobile_scanner"))
+    }
+    if (findProject(":permission_handler_android") != null) {
+        implementation(project(":permission_handler_android"))
+    }
 }
 
 // تشخيص 6.8.0+73: طباعة تبعيات classpath الترجمة بعد إكمال الإعداد —
