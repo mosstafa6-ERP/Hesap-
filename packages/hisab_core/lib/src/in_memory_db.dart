@@ -314,6 +314,14 @@ class InMemoryDb {
   /// أسعار الصرف المعتمدة: 'USD:SYP' → rateMicro.
   final Map<String, int> fxRates = {};
 
+  // ── جدول المستخدمين — النظام الحقيقي للمستخدمين داخل الجهاز (7.0.0+74) ──
+  /// جدول users: userId (= اسم المستخدم username) → حساب [UserAccount]
+  /// من حزمة الحوكمة (الهاش حصراً — النص الأصلي لا يُخزَّن إطلاقاً).
+  /// الحذف منطقي حصراً (isActive/deleted) ولا يُحذف صف إطلاقاً،
+  /// والمخطط: id/username/displayName/role/branchId/passwordHash/salt/
+  /// isActive/createdAtMs/updatedAtMs/deleted (+ pinHash/lastUsedAtMs).
+  final Map<String, UserAccount> users = {};
+
   // ── جداول المنصة SaaS — بطاقة T20 ──
   /// خطط الاشتراك: planId → كيان (حذف منطقي).
   final Map<String, SaasPlanState> saasPlans = {};
@@ -411,6 +419,7 @@ class InMemoryDb {
     final costCentersSnap = Map<String, CostCenterState>.of(costCenters);
     final expenseVouchersSnap = List<ExpenseVoucher>.of(expenseVouchers);
     final fxSnap = Map<String, int>.of(fxRates);
+    final usersSnap = Map<String, UserAccount>.of(users);
     final saasPlansSnap = Map<String, SaasPlanState>.of(saasPlans);
     final saasTenantsSnap = Map<String, SaasTenantState>.of(saasTenants);
     final saasInvoicesSnap = List<SaasInvoiceState>.of(saasInvoices);
@@ -527,6 +536,9 @@ class InMemoryDb {
       fxRates
         ..clear()
         ..addAll(fxSnap);
+      users
+        ..clear()
+        ..addAll(usersSnap);
       saasPlans
         ..clear()
         ..addAll(saasPlansSnap);
