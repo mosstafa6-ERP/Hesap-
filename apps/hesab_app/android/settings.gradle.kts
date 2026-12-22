@@ -22,7 +22,7 @@ val rootFileToUse = sequenceOf(rootPluginsFile, localPluginsFile, altRoot)
 if (rootFileToUse != null) {
     val parsedDiag = groovy.json.JsonSlurper().parseText(rootFileToUse.readText()) as Map<*, *>
     val pluginsMap = parsedDiag["plugins"] as? Map<*, *>
-    val androidList = pluginsMap?.get("android")
+    val androidList = pluginsMap?.get("android") as? List<*>
     println("بوابة المكونات: source=${rootFileToUse} androidPlugins=${androidList}")
     // ── الربط المضمون: include مباشر من قائمة الملف الجذري — مستقل
     // ── حصراً عن plugin-loader (الذي قرأته بنفس المسار في تشغيل 144
