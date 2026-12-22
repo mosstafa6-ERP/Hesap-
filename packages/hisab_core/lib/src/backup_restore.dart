@@ -19,6 +19,7 @@ import 'package:governance/governance.dart';
 import 'batches.dart';
 import 'cash_register.dart';
 import 'customer.dart';
+import 'direct_purchase.dart';
 import 'fixed_assets.dart';
 import 'hr.dart';
 import 'in_memory_db.dart';
@@ -197,6 +198,21 @@ class BackupService {
                   e.value.totalMinor, e.value.currencyCode, e.value.paidMinor,
                   e.value.status.index, e.value.createdAt.toIso8601String(),
                   e.value.createdBy,
+                ])
+            .toList(),
+        'directPurchaseInvoices': db.directPurchaseInvoices.entries
+            .map((e) => [
+                  e.key, e.value.supplierId,
+                  e.value.lines
+                      .map((l) => [l.itemId, l.qty, l.unitCostMinor])
+                      .toList(),
+                  e.value.currencyCode, e.value.paymentMode.index,
+                  e.value.cashRegisterId, e.value.paidInRegisterMinor,
+                  e.value.cashRateToRegisterMicro, e.value.settledRegisterId,
+                  e.value.settledInRegisterMinor,
+                  e.value.settleRateToRegisterMicro,
+                  e.value.branchId, e.value.warehouseId, e.value.createdBy,
+                  e.value.createdAt.toIso8601String(), _del(e.value.deletion),
                 ])
             .toList(),
         'warehouseTransfers': db.warehouseTransfers
@@ -591,6 +607,33 @@ class BackupService {
               status: SupplierInvoiceStatus.values[i(r[7])],
               createdAt: d(r[8]),
               createdBy: st(r[9])))));
+    db.directPurchaseInvoices
+      ..clear()
+      ..addEntries(((s['directPurchaseInvoices'] as List?) ?? const [])
+          .map((r) => MapEntry(
+          st(r[0]),
+          DirectPurchaseInvoiceState(
+              id: st(r[0]),
+              supplierId: st(r[1]),
+              lines: (r[2] as List)
+                  .map((l) => PurchaseLine(
+                      itemId: st(l[0]),
+                      qty: i(l[1]),
+                      unitCostMinor: i(l[2])))
+                  .toList(),
+              currencyCode: st(r[3]),
+              paymentMode: DirectPurchasePaymentMode.values[i(r[4])],
+              cashRegisterId: r[5] as String?,
+              paidInRegisterMinor: i(r[6]),
+              cashRateToRegisterMicro: i(r[7]),
+              settledRegisterId: r[8] as String?,
+              settledInRegisterMinor: i(r[9]),
+              settleRateToRegisterMicro: i(r[10]),
+              branchId: i(r[11]),
+              warehouseId: i(r[12]),
+              createdBy: st(r[13]),
+              createdAt: d(r[14]),
+              deletion: _delFrom(r[15])))));
     db.warehouseTransfers
       ..clear()
       ..addAll((s['warehouseTransfers'] as List).map((r) =>

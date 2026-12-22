@@ -11,6 +11,7 @@ import 'app_transaction.dart';
 import 'batches.dart';
 import 'cash_register.dart';
 import 'customer.dart';
+import 'direct_purchase.dart';
 import 'fixed_assets.dart';
 import 'financial_close.dart';
 import 'hr.dart';
@@ -52,6 +53,27 @@ class ItemState {
   /// سعر نصف الجملة بالوحدة المصغرة — 0 = غير معيّن.
   final int halfWholesalePriceMinor;
 
+  // ── محرك التسعير الثابت مقابل التكلفة المتغيرة (واجهة 2026 — 6.6.0) ──
+
+  /// هل سعر البيع ثابت بالعملة الأساسية؟ (لا يتحرك مع سعر الصرف).
+  final bool isFixedPrice;
+
+  /// سعر البيع الثابت بالعملة الأساسية بالوحدة المصغرة — 0 = غير معيّن.
+  /// للوزن: سعر الكيلوغرام (POS يشتقه لسعر الغرام بنمط سعر المفرد نفسه).
+  final int fixedSellingPriceMinor;
+
+  /// عملة البيع الافتراضية — '' تعني العملة الأساسية للمتجر.
+  final String sellingCurrencyCode;
+
+  /// عملة التكلفة المرجحة WAC — '' تعني العملة الأساسية للمتجر.
+  final String wacCurrencyCode;
+
+  /// آخر تكلفة شراء أجنبية بالوحدة المصغرة لعملة الفاتورة (استرشادية) — 0 = لا شيء.
+  final int lastPurchaseForeignCostMinor;
+
+  /// سعر الصرف (بالميكرو) المستخدم في آخر شراء أجنبي — 0 = لا شيء.
+  final int lastPurchaseRateMicro;
+
   const ItemState({
     required this.id,
     required this.name,
@@ -64,9 +86,31 @@ class ItemState {
     this.retailPriceMinor = 0,
     this.wholesalePriceMinor = 0,
     this.halfWholesalePriceMinor = 0,
+    this.isFixedPrice = false,
+    this.fixedSellingPriceMinor = 0,
+    this.sellingCurrencyCode = '',
+    this.wacCurrencyCode = '',
+    this.lastPurchaseForeignCostMinor = 0,
+    this.lastPurchaseRateMicro = 0,
   });
 
   bool get isDeleted => deletion.isDeleted;
+
+  // ── مستخلصات التسعير الثابت والهامش (6.6.0) ──
+
+  /// هل للصنف سعر بيع ثابت معتمد فعلاً؟ (المفتاح مفعّل والسعر أكبر من صفر).
+  bool get hasFixedPrice => isFixedPrice && fixedSellingPriceMinor > 0;
+
+  /// سعر البيع الفعلي المعروض بالعملة الأساسية: الثابت عند التفعيل وإلا سعر المفرد.
+  int get effectiveSellingPriceMinor =>
+      hasFixedPrice ? fixedSellingPriceMinor : retailPriceMinor;
+
+  /// الهامش على الوحدة بالعملة الأساسية — قد يكون سالباً (لا يمنع البيع قراراً).
+  int get unitMarginMinor => effectiveSellingPriceMinor - costMinor;
+
+  /// هل الهامش سالب؟ (سعر البيع الفعلي أدنى من التكلفة المرجحة WAC).
+  bool get isNegativeMargin =>
+      effectiveSellingPriceMinor > 0 && unitMarginMinor < 0;
 
   ItemState withStock({required int qty, required int costMinor}) => ItemState(
         id: id,
@@ -80,6 +124,37 @@ class ItemState {
         retailPriceMinor: retailPriceMinor,
         wholesalePriceMinor: wholesalePriceMinor,
         halfWholesalePriceMinor: halfWholesalePriceMinor,
+        isFixedPrice: isFixedPrice,
+        fixedSellingPriceMinor: fixedSellingPriceMinor,
+        sellingCurrencyCode: sellingCurrencyCode,
+        wacCurrencyCode: wacCurrencyCode,
+        lastPurchaseForeignCostMinor: lastPurchaseForeignCostMinor,
+        lastPurchaseRateMicro: lastPurchaseRateMicro,
+      );
+
+  /// ختم معلومات آخر شراء (أجنبي) — استرشادية للعرض لا للحساب.
+  ItemState withLastPurchase({
+    required int foreignCostMinor,
+    required int rateMicro,
+  }) =>
+      ItemState(
+        id: id,
+        name: name,
+        qty: qty,
+        costMinor: costMinor,
+        currency: currency,
+        deletion: deletion,
+        unit: unit,
+        minQty: minQty,
+        retailPriceMinor: retailPriceMinor,
+        wholesalePriceMinor: wholesalePriceMinor,
+        halfWholesalePriceMinor: halfWholesalePriceMinor,
+        isFixedPrice: isFixedPrice,
+        fixedSellingPriceMinor: fixedSellingPriceMinor,
+        sellingCurrencyCode: sellingCurrencyCode,
+        wacCurrencyCode: wacCurrencyCode,
+        lastPurchaseForeignCostMinor: foreignCostMinor,
+        lastPurchaseRateMicro: rateMicro,
       );
 
   ItemState withDeletion(SoftDeleteState deletion) => ItemState(
@@ -94,10 +169,16 @@ class ItemState {
         retailPriceMinor: retailPriceMinor,
         wholesalePriceMinor: wholesalePriceMinor,
         halfWholesalePriceMinor: halfWholesalePriceMinor,
+        isFixedPrice: isFixedPrice,
+        fixedSellingPriceMinor: fixedSellingPriceMinor,
+        sellingCurrencyCode: sellingCurrencyCode,
+        wacCurrencyCode: wacCurrencyCode,
+        lastPurchaseForeignCostMinor: lastPurchaseForeignCostMinor,
+        lastPurchaseRateMicro: lastPurchaseRateMicro,
       );
 
-  /// تحديث البيانات التجارية (الاسم/الوحدة/الأسعار/الحد الأدنى) مع حفظ
-  /// المخزون والتكلفة وحالة الحذف كما هي.
+  /// تحديث البيانات التجارية (الاسم/الوحدة/الأسعار/الحد الأدنى/التسعير الثابت)
+  /// مع حفظ المخزون والتكلفة وحالة الحذف كما هي.
   ItemState withMeta({
     String? name,
     String? unit,
@@ -105,6 +186,10 @@ class ItemState {
     int? retailPriceMinor,
     int? wholesalePriceMinor,
     int? halfWholesalePriceMinor,
+    bool? isFixedPrice,
+    int? fixedSellingPriceMinor,
+    String? sellingCurrencyCode,
+    String? wacCurrencyCode,
   }) =>
       ItemState(
         id: id,
@@ -119,6 +204,11 @@ class ItemState {
         wholesalePriceMinor: wholesalePriceMinor ?? this.wholesalePriceMinor,
         halfWholesalePriceMinor:
             halfWholesalePriceMinor ?? this.halfWholesalePriceMinor,
+        isFixedPrice: isFixedPrice ?? this.isFixedPrice,
+        fixedSellingPriceMinor:
+            fixedSellingPriceMinor ?? this.fixedSellingPriceMinor,
+        sellingCurrencyCode: sellingCurrencyCode ?? this.sellingCurrencyCode,
+        wacCurrencyCode: wacCurrencyCode ?? this.wacCurrencyCode,
       );
 }
 
@@ -167,6 +257,12 @@ class InMemoryDb {
 
   /// فواتير الموردين.
   final Map<String, SupplierInvoiceState> supplierInvoices = {};
+
+  /// فواتير الشراء المباشر (تجاوز دورة P2P) — واجهة 2026 (6.6.0).
+  final Map<String, DirectPurchaseInvoiceState> directPurchaseInvoices = {};
+
+  /// العملة الأساسية للمتجر لعملة الإبلاغ (الليرة افتراضياً).
+  String baseCurrencyCode = 'SYP';
 
   /// تحويلات المستودعات — إلحاقي.
   final List<WarehouseTransferState> warehouseTransfers = [];
@@ -297,6 +393,8 @@ class InMemoryDb {
     final poSnap = Map<String, PurchaseOrderState>.of(purchaseOrders);
     final grnSnap = Map<String, GoodsReceiptState>.of(goodsReceipts);
     final siSnap = Map<String, SupplierInvoiceState>.of(supplierInvoices);
+    final directSnap = Map<String, DirectPurchaseInvoiceState>.of(directPurchaseInvoices);
+    final baseCurrencySnap = baseCurrencyCode;
     final transfersSnap = List<WarehouseTransferState>.of(warehouseTransfers);
     final barcodesSnap = Map<String, String>.of(itemBarcodes);
     final batchesSnap = Map<String, BatchState>.of(batches);
@@ -377,6 +475,10 @@ class InMemoryDb {
       supplierInvoices
         ..clear()
         ..addAll(siSnap);
+      directPurchaseInvoices
+        ..clear()
+        ..addAll(directSnap);
+      baseCurrencyCode = baseCurrencySnap;
       warehouseTransfers
         ..clear()
         ..addAll(transfersSnap);

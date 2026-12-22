@@ -25,6 +25,9 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
   final _costCtrl = TextEditingController();
   String _currency = 'SYP';
 
+  /// نمط سداد فاتورة الشراء المباشر الأخيرة — يُفتح النموذج به افتراضياً.
+  DirectPurchasePaymentMode _dpMode = DirectPurchasePaymentMode.cash;
+
   /// دور الصانع لكل أمر شراء أُنشئ من هذه الشاشة — لبوابة
   /// Maker-Checker «المُقرِّر لا يساوي الصانع»: من أنشأ بالدور X لا
   /// يعتمد بنفس الهوية، ويفتح الاعتماد بالتبديل إلى دور آخر.
@@ -63,6 +66,118 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
       return 'أنشئ أمر الشراء ${po.id} بقيمة ${MoneyInput.format(po.totalMinor)} ${po.currencyCode}';
     });
     _notify(result);
+  }
+
+  /// تسجيل فاتورة شراء مباشر — استلام فوري وتحديث WAC وسداد نقدي أو آجل
+  /// عبر الخدمة كما هي (الكاشير محجوب من المصفوفة برسالة عربية من النواة).
+  void _createDirectPurchase(String? registerId) {
+    _notify(widget.state.runOp('direct-purchase', () {
+      final qty = int.tryParse(_qtyCtrl.text.trim());
+      if (qty == null || qty <= 0) throw ArgumentError('الكمية رقم صحيح موجب');
+      final costMinor = MoneyInput.parseToMinor(_costCtrl.text);
+      if (costMinor == null) throw ArgumentError('تكلفة الوحدة إلزامية');
+      final invoice = widget.state.directPurchase.createDirectPurchase(
+        session: widget.state.session,
+        supplierId: _supplierCtrl.text.trim(),
+        items: [
+          (itemId: _itemCtrl.text.trim(), qty: qty, unitCostMinor: costMinor)
+        ],
+        currencyCode: _currency,
+        paymentMode: _dpMode,
+        registerId: registerId,
+        branchId: 1,
+        warehouseId: 1,
+        at: DateTime.now().toUtc(),
+      );
+      final paid = invoice.paidInRegisterMinor > 0
+          ? ' — سُدد فوراً ${MoneyInput.format(invoice.paidInRegisterMinor)} من الصندوق'
+          : ' — آجل على المورد حتى السداد';
+      return 'سُجلت فاتورة الشراء المباشر ${invoice.id} بقيمة '
+          '${MoneyInput.format(invoice.totalMinor)} ${invoice.currencyCode}'
+          '$paid — والبضاعة استُلمت وتحدثت التكلفة فوراً';
+    }));
+  }
+
+  /// سداد فاتورة آجلة عبر صندوق — نفس نافذة سداد فاتورة المورد بنمطها.
+  void _settleDirectPurchase(DirectPurchaseInvoiceState invoice) {
+    final registers = widget.state.registers;
+    if (registers.isEmpty) {
+      _showPayFeedback('لا صناديق نشطة — أنشئ صندوقاً أولاً', false);
+      return;
+    }
+    String? selectedRegisterId = registers.first.id;
+    AppSheet.show<void>(
+      context,
+      title: 'سداد شراء مباشر — ${invoice.id}',
+      initialHeight: 0.55,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'المبلغ المسدد: ${MoneyInput.format(invoice.totalMinor)} ${invoice.currencyCode}\n'
+              'المورد: ${invoice.supplierId} • ${invoice.paymentModeLabel}',
+              style: const TextStyle(fontSize: 13, height: 1.5),
+            ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              value: selectedRegisterId,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'صندوق السداد (عملته)',
+                border: OutlineInputBorder(),
+              ),
+              items: [
+                for (final r in registers)
+                  DropdownMenuItem(
+                    value: r.id,
+                    child: Text(
+                      '${r.name} (${r.currencyCode}) — ${MoneyInput.format(r.balanceMinor)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: (v) => setSheetState(() => selectedRegisterId = v),
+            ),
+            const SizedBox(height: 14),
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: const Text('إلغاء'),
+                ),
+                FilledButton.icon(
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    final result = widget.state.runOp('settle-direct', () {
+                      final settled = widget.state.directPurchase
+                          .payDirectPurchase(
+                        session: widget.state.session,
+                        invoiceId: invoice.id,
+                        registerId: selectedRegisterId!,
+                        at: DateTime.now().toUtc(),
+                      );
+                      final r =
+                          widget.state.db.cashRegisters[selectedRegisterId!]!;
+                      return 'سُددت ${settled.id} من ${r.name} — الرصيد '
+                          '${MoneyInput.format(r.balanceMinor)}';
+                    });
+                    _showPayFeedback(result.message, result.ok);
+                  },
+                  icon: const Icon(Icons.check_circle, size: 18),
+                  label: const Text('تنفيذ السداد'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   void _approve(String poId) {
@@ -138,7 +253,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: DefaultTabController(
-        length: 4,
+        length: 5,
         child: Scaffold(
           backgroundColor: Colors.transparent,
           // زر «أمر شراء جديد» العائم — النموذج متعدد البنود في نافذة
@@ -171,6 +286,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                   tabAlignment: TabAlignment.start,
                   tabs: [
                     Tab(text: 'أوامر الشراء', icon: Icon(Icons.shopping_cart, size: 18)),
+                    Tab(text: 'الشراء المباشر', icon: Icon(Icons.bolt, size: 18)),
                     Tab(text: 'سندات الاستلام GRN', icon: Icon(Icons.move_to_inbox, size: 18)),
                     Tab(text: 'فواتير الموردين', icon: Icon(Icons.request_quote, size: 18)),
                     Tab(text: 'السداد', icon: Icon(Icons.payments, size: 18)),
@@ -180,6 +296,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                   child: TabBarView(
                     children: [
                       _buildOrdersTab(),
+                      _buildDirectPurchaseTab(),
                       _buildReceiptsTab(),
                       _buildSupplierInvoicesTab(),
                       _buildPaymentsTab(),
@@ -264,6 +381,211 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
             ),
           ),
       ],
+    );
+  }
+
+  /// تبويب الشراء المباشر (6.6.0) — الكاشير محجوب ببطاقة حارسة عربية،
+  /// والمصرّح لهم يسجلون الفاتورة من نافذة منبثقة ويشاهدون سجلها هنا
+  /// مع زر سداد للفواتير الآجلة غير المسددة.
+  Widget _buildDirectPurchaseTab() {
+    final canCreate =
+        Rbac.has(widget.state.session, Permission.createDirectPurchase);
+    final canSettle = Rbac.has(widget.state.session, Permission.settlePayment);
+    if (!canCreate) {
+      return Directionality(
+        textDirection: TextDirection.rtl,
+        child: Center(
+          child: Card(
+            margin: const EdgeInsets.all(16),
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.lock_outline, size: 40),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'الشراء المباشر متاح للمدير والمحاسب وأمين المخزن فقط',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'نقطة البيع مسؤولة عن البيع حصراً — أما الشراء فيتم '
+                    'بصلاحية المشتريات. جرّب الدخول بحساب ذي صلاحية.',
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    final invoices = widget.state.directPurchaseInvoices;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 84),
+      children: [
+        Card(
+          color: const Color(0xFFEFF6FF),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'فاتورة واحدة تُنجز كل شيء: استلام فوري بتحديث المتوسط '
+                  'المرجح وقيد متوازن وسداد نقدي أو آجل — بلا دورة P2P.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 10),
+                FilledButton.icon(
+                  key: const ValueKey('dp-new-fab'),
+                  onPressed: _openDirectPurchaseSheet,
+                  icon: const Icon(Icons.bolt, size: 18),
+                  label: const Text('فاتورة شراء مباشر جديدة'),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (invoices.isEmpty)
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                  'لا فواتير شراء مباشر بعد — استخدم الزر أعلاه لتسجيل أول فاتورة.'),
+            ),
+          ),
+        for (final dp in invoices)
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.bolt),
+              title: Text(
+                '${dp.id} — ${MoneyInput.format(dp.totalMinor)} ${dp.currencyCode}',
+              ),
+              subtitle: Text(
+                'مورد: ${dp.supplierId} • ${dp.paymentModeLabel} • '
+                '${dp.isSettled ? "مسددة" : "غير مسددة"} • '
+                '${dp.lines.length} أسطر',
+              ),
+              trailing: dp.isSettled
+                  ? const Icon(Icons.check_circle, color: Colors.green)
+                  : (canSettle
+                      ? ElevatedButton(
+                          key: ValueKey('dp-pay-${dp.id}'),
+                          onPressed: () => _settleDirectPurchase(dp),
+                          child: const Text('سداد'),
+                        )
+                      : const Icon(Icons.schedule, color: Colors.orange)),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// نافذة «فاتورة شراء مباشر جديدة» — نفس حقول أمر الشراء مع نمط السداد
+  /// (نقد فوري باختيار الصندوق، أو آجل على المورد) والعملة.
+  void _openDirectPurchaseSheet() {
+    final registers = widget.state.registers;
+    String? selectedRegisterId = registers.isNotEmpty ? registers.first.id : null;
+    AppSheet.show<void>(
+      context,
+      title: 'فاتورة شراء مباشر جديدة',
+      initialHeight: 0.82,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _PurchaseFields(
+                supplierCtrl: _supplierCtrl,
+                itemCtrl: _itemCtrl,
+                qtyCtrl: _qtyCtrl,
+                costCtrl: _costCtrl,
+                currency: _currency,
+                onCurrencyChanged: (v) => setState(() => _currency = v ?? 'SYP'),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<DirectPurchasePaymentMode>(
+                value: _dpMode,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'نمط السداد',
+                  border: OutlineInputBorder(),
+                ),
+                items: const [
+                  DropdownMenuItem(
+                    value: DirectPurchasePaymentMode.cash,
+                    child: Text('نقد فوري من الصندوق'),
+                  ),
+                  DropdownMenuItem(
+                    value: DirectPurchasePaymentMode.credit,
+                    child: Text('آجل على المورد'),
+                  ),
+                ],
+                onChanged: (v) => setSheetState(
+                    () => _dpMode = v ?? DirectPurchasePaymentMode.cash),
+              ),
+              if (_dpMode == DirectPurchasePaymentMode.cash) ...[
+                const SizedBox(height: 10),
+                if (registers.isEmpty)
+                  const Text(
+                    'لا صناديق نشطة — أنشئ صندوقاً من قسم «الصناديق والعملات» '
+                    'أو اختر «آجل على المورد».',
+                    style: TextStyle(color: Colors.red),
+                  )
+                else
+                  DropdownButtonFormField<String>(
+                    value: selectedRegisterId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'صندوق السداد الفوري (عملته)',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: [
+                      for (final r in registers)
+                        DropdownMenuItem(
+                          value: r.id,
+                          child: Text(
+                            '${r.name} (${r.currencyCode}) — ${MoneyInput.format(r.balanceMinor)}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: (v) =>
+                        setSheetState(() => selectedRegisterId = v),
+                  ),
+              ],
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  key: const ValueKey('dp-submit'),
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    _createDirectPurchase(
+                        _dpMode == DirectPurchasePaymentMode.cash
+                            ? selectedRegisterId
+                            : null);
+                  },
+                  icon: const Icon(Icons.bolt, size: 18),
+                  label: const Text('تسجيل الفاتورة والاستلام الفوري'),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'عملة الفاتورة مخالفة لعملة الصندوق؟ السداد يمر بسعر الصرف '
+                'المعتمد — وغيابه يُرفض برسالة عربية قبل أي كتابة.',
+                style: Theme.of(ctx).textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

@@ -92,6 +92,7 @@ class AppState extends ChangeNotifier {
   late final InventoryService inventory;
   late final SalesService sales;
   late final PurchasesService purchases;
+  late final DirectPurchaseService directPurchase;
   late final WarehouseTransferService transfers;
   late final AiAgentService agent;
   late final ProductCatalogService products;
@@ -288,6 +289,8 @@ class AppState extends ChangeNotifier {
     customersService = CustomerService(db);
     customerSupplierService = CustomerSupplierService(db);
     periods = PeriodLockingService();
+    // الشراء المباشر (6.6.0) — يشارك مُقفِل الفترات نفسه مع بقية الخدمات.
+    directPurchase = DirectPurchaseService(db, inventory, cash, periods: periods);
     hrService = HrService(db, cash, periods: periods);
     assetsService = FixedAssetsService(db, cash);
     expensesService = ExpenseService(db, cash);
@@ -582,6 +585,13 @@ class AppState extends ChangeNotifier {
   /// فواتير الموردين.
   List<SupplierInvoiceState> get supplierInvoices {
     final list = db.supplierInvoices.values.toList()
+      ..sort((a, b) => b.id.compareTo(a.id));
+    return List.unmodifiable(list);
+  }
+
+  /// فواتير الشراء المباشر (6.6.0) — مرتبة بالأحدث.
+  List<DirectPurchaseInvoiceState> get directPurchaseInvoices {
+    final list = db.directPurchaseInvoices.values.toList()
       ..sort((a, b) => b.id.compareTo(a.id));
     return List.unmodifiable(list);
   }

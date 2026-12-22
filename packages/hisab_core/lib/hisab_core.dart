@@ -14,6 +14,7 @@ export 'src/cash_flow.dart';
 export 'src/cash_register.dart';
 export 'src/cash_statement.dart';
 export 'src/customer.dart';
+export 'src/direct_purchase.dart';
 export 'src/customer_service.dart';
 export 'src/customer_supplier_advanced.dart';
 export 'src/financial_close.dart';

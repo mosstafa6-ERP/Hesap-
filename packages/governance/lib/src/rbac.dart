@@ -62,6 +62,10 @@ enum Permission {
   manageSaas,
   // بطاقة T21: الإقفال المالي وإعادة فتح الفترات — المدير حصراً.
   closePeriods,
+  // 6.6.0 — فاتورة الشراء المباشر (تجاوز دورة P2P): المدير والمحاسب وأمين
+  // المخزن (التاجر الصغير يشتري بنفسه)، والكاشير محجوب كلياً (حارس
+  // المصفوفة يثبت سطح الكاشير حرفاً بحرف).
+  createDirectPurchase,
 }
 
 /// جلسة مستخدم مرتبطة بدور وفرع (بُعد الفرع يُختم على كل كتابة).
@@ -102,6 +106,12 @@ class Rbac {
     // T8: إدارة العملاء — محاسب/مدير (نمط manageSuppliers).
     Permission.manageCustomers: {Role.accountant, Role.manager},
     Permission.createPurchase: {Role.warehouseKeeper},
+    // 6.6.0: فاتورة الشراء المباشر — المدير والمحاسب وأمين المخزن.
+    Permission.createDirectPurchase: {
+      Role.manager,
+      Role.accountant,
+      Role.warehouseKeeper,
+    },
     Permission.approvePurchaseOrder: {Role.manager},
     Permission.createSupplierInvoice: {Role.accountant, Role.manager},
     Permission.settlePayment: {Role.accountant, Role.manager},

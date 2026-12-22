@@ -67,6 +67,11 @@ class _ItemsScreenState extends State<ItemsScreen> {
         text: existing != null && existing.halfWholesalePriceMinor > 0
             ? MoneyInput.format(existing.halfWholesalePriceMinor)
             : '');
+    final fixedPriceCtrl = TextEditingController(
+        text: existing != null && existing.fixedSellingPriceMinor > 0
+            ? MoneyInput.format(existing.fixedSellingPriceMinor)
+            : '');
+    bool fixedOn = existing?.isFixedPrice ?? false;
     final minCtrl = TextEditingController(
         text: existing != null && existing.minQty > 0 ? '${existing.minQty}' : '');
     final openQtyCtrl = TextEditingController();
@@ -164,6 +169,38 @@ class _ItemsScreenState extends State<ItemsScreen> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 4),
+                // محرك التسعير الثابت (6.6.0): السعر الثابت لا يتحرك مع سعر
+                // الصرف ويتجاوز سعر المفرد في نقطة البيع، والهامش يُحسب عليه
+                // مع إنذار الهامش السالب — التفعيل يتطلب سعراً أكبر من صفر.
+                StatefulBuilder(
+                  builder: (ctx, setFixed) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        title: const Text(
+                            'سعر بيع ثابت (لا يتحرك مع سعر الصرف)'),
+                        subtitle: const Text(
+                            'عند تفعيله يتجاوز سعر المفرد في نقطة البيع'),
+                        value: fixedOn,
+                        onChanged: (v) => setFixed(() => fixedOn = v),
+                      ),
+                      if (fixedOn)
+                        TextField(
+                          key: const ValueKey('item-fixed-price'),
+                          controller: fixedPriceCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true),
+                          decoration: const InputDecoration(
+                            labelText: 'سعر البيع الثابت (ل.س)',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
                 if (isNew) ...[
                   const SizedBox(height: 10),
                   Row(
@@ -216,6 +253,8 @@ class _ItemsScreenState extends State<ItemsScreen> {
                   final wholesale =
                       MoneyInput.parseToMinor(wholesaleCtrl.text) ?? 0;
                   final half = MoneyInput.parseToMinor(halfCtrl.text) ?? 0;
+                  final fixedPrice =
+                      MoneyInput.parseToMinor(fixedPriceCtrl.text) ?? 0;
                   final minQty = int.tryParse(minCtrl.text.trim()) ?? 0;
                   final openQty = int.tryParse(openQtyCtrl.text.trim()) ?? 0;
                   final openCost =
@@ -234,6 +273,8 @@ class _ItemsScreenState extends State<ItemsScreen> {
                     retailPriceMinor: retail,
                     wholesalePriceMinor: wholesale,
                     halfWholesalePriceMinor: half,
+                    isFixedPrice: fixedOn,
+                    fixedSellingPriceMinor: fixedPrice,
                     openingQty: openQty,
                     openingUnitCostMinor: openCost,
                   );
@@ -248,10 +289,18 @@ class _ItemsScreenState extends State<ItemsScreen> {
                       at: at,
                     );
                   }
-                  final margin = item.retailPriceMinor - item.costMinor;
-                  final warning =
-                      retail > 0 && margin < 0 ? ' — تحذير: هامش سالب!' : '';
-                  return 'حُفظ الصنف «${item.name}» بأسعاره الثلاثة$warning';
+                  // الهامش على السعر الفعلي المعروض (الثابت عند التفعيل) —
+                  // والهامش السالب إنذار للعرض لا قرار منع.
+                  final effective = item.effectiveSellingPriceMinor;
+                  final margin = effective - item.costMinor;
+                  final warning = effective > 0 && margin < 0
+                      ? ' — تحذير: هامش سالب!'
+                      : '';
+                  final fixedNote = item.hasFixedPrice
+                      ? ' بسعر ثابت ${MoneyInput.format(item.fixedSellingPriceMinor)}'
+                      : '';
+                  return 'حُفظ الصنف «${item.name}» بأسعاره الثلاثة'
+                      '$fixedNote$warning';
                 });
                 Navigator.of(ctx).pop();
                 _showFeedback(result.message, ok: result.ok);

@@ -62,6 +62,9 @@ class InventoryService {
   }
 
   /// استلام بضاعة: يحدّث الكمية والتكلفة فوراً بنسخة واحدة (د3) ويسجل حركة.
+  ///
+  /// 6.6.0: ختم معلومات آخر شراء أجنبي ([foreignCostMinor] و[foreignRateMicro]
+  /// استرشادية للعرض) وتعليم عملة WAC — لا تمس حساب المتوسط المرجح نفسه.
   ItemState receive({
     required String itemId,
     required int qty,
@@ -73,6 +76,8 @@ class InventoryService {
     required DateTime at,
     String docType = 'receive',
     required String docRef,
+    int foreignCostMinor = 0,
+    int foreignRateMicro = 0,
   }) {
     IntAudit.requirePositive(qty, name: 'qty');
     final existing = db.items[itemId];
@@ -89,13 +94,18 @@ class InventoryService {
             incomingQty: qty,
             incomingUnitCostMinor: unitCostMinor,
           );
-    final state = (existing ?? ItemState(
+    final state = ((existing ?? ItemState(
       id: itemId,
       name: name,
       qty: 0,
       costMinor: 0,
       currency: currency,
-    )).withStock(qty: newQty, costMinor: newCost);
+    )).withStock(qty: newQty, costMinor: newCost))
+        .withMeta(wacCurrencyCode: currency)
+        .withLastPurchase(
+      foreignCostMinor: foreignCostMinor,
+      rateMicro: foreignRateMicro,
+    );
     db.items[itemId] = state;
 
     _appendMovement(
@@ -135,6 +145,9 @@ class InventoryService {
     int retailPriceMinor = 0,
     int wholesalePriceMinor = 0,
     int halfWholesalePriceMinor = 0,
+    bool isFixedPrice = false,
+    int fixedSellingPriceMinor = 0,
+    String sellingCurrencyCode = '',
     int openingQty = 0,
     int openingUnitCostMinor = 0,
     String docRef = 'define-item',
@@ -154,10 +167,16 @@ class InventoryService {
         wholesalePriceMinor, name: 'wholesalePriceMinor');
     IntAudit.requireIntMoney(
         halfWholesalePriceMinor, name: 'halfWholesalePriceMinor');
+    IntAudit.requireIntMoney(
+        fixedSellingPriceMinor, name: 'fixedSellingPriceMinor');
     if (retailPriceMinor < 0 ||
         wholesalePriceMinor < 0 ||
-        halfWholesalePriceMinor < 0) {
+        halfWholesalePriceMinor < 0 ||
+        fixedSellingPriceMinor < 0) {
       throw ArgumentError('الأسعار لا تكون سالبة');
+    }
+    if (isFixedPrice && fixedSellingPriceMinor <= 0) {
+      throw ArgumentError('سعر البيع الثابت يجب أن يكون أكبر من صفر');
     }
 
     final existing = db.items[itemId];
@@ -190,6 +209,9 @@ class InventoryService {
         retailPriceMinor: retailPriceMinor,
         wholesalePriceMinor: wholesalePriceMinor,
         halfWholesalePriceMinor: halfWholesalePriceMinor,
+        isFixedPrice: isFixedPrice,
+        fixedSellingPriceMinor: fixedSellingPriceMinor,
+        sellingCurrencyCode: sellingCurrencyCode,
       );
       db.items[itemId] = meta;
       return meta;
@@ -203,6 +225,9 @@ class InventoryService {
       retailPriceMinor: retailPriceMinor,
       wholesalePriceMinor: wholesalePriceMinor,
       halfWholesalePriceMinor: halfWholesalePriceMinor,
+      isFixedPrice: isFixedPrice,
+      fixedSellingPriceMinor: fixedSellingPriceMinor,
+      sellingCurrencyCode: sellingCurrencyCode,
     );
     db.items[itemId] = meta;
     return meta;
