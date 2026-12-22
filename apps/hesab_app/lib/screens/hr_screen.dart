@@ -2163,7 +2163,7 @@ class _PayslipSheet extends StatelessWidget {
     return buffer.toString();
   }
 
-  void _share() {
+  void _share(BuildContext context) {
     Clipboard.setData(ClipboardData(text: _slipText));
     showSnack(context, 'نُسخت قسيمة الراتب — الصقها في أي تطبيق لمشاركتها '
         'أو طباعتها', ok: true);
@@ -2243,7 +2243,7 @@ class _PayslipSheet extends StatelessWidget {
         const SizedBox(height: 10),
         OutlinedButton.icon(
           key: const ValueKey('hr-payslip-share'),
-          onPressed: _share,
+          onPressed: () => _share(context),
           icon: const Icon(Icons.share, size: 18),
           label: const Text('مشاركة / طباعة'),
         ),
