@@ -211,7 +211,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     throw ArgumentError('سقف المستخدمين رقم موجب');
                   }
                   if (invoices == null || invoices <= 0) {
-                    throw ArgumentError('سقف الفواتير رقم موجب');
+                    throw ArgumentError('سقف الفواتير شهرياً رقم موجب');
                   }
                   final plan = widget.state.saas.createPlan(
                     session: widget.state.session,
@@ -845,6 +845,55 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
               ),
+            ),
+            // Dropdown «تبديل الدور» — داخل «تشخيص متقدم» حصراً منذ
+            // 7.0.0+74 (انسحب من الواجهة العادية): أداة اختبار سلوك RBAC
+            // للمدير الذي يتحول مؤقتاً إلى أدوار أخرى ويشاهد الحجب،
+            // والجلسة الحقيقية تُستعاد بإعادة الدخول. للمدير حصراً حتى
+            // لا يمتلك دور آخر صلاحية ترقية نفسه.
+            ValueListenableBuilder<bool>(
+              valueListenable: kDiagnosticsVisible,
+              builder: (context, visible, _) {
+                if (!visible || !isManager) return const SizedBox.shrink();
+                return Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('أداة اختبار الأدوار (تشخيص متقدم)',
+                            style: TextStyle(fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 6),
+                        DropdownButton<Role>(
+                          key: const ValueKey('diagnostics-role-dropdown'),
+                          value: widget.state.session.role,
+                          isExpanded: true,
+                          hint: const Text('تبديل الدور'),
+                          items: [
+                            for (final role in Role.values)
+                              DropdownMenuItem(
+                                value: role,
+                                child: Text('مستخدم بدور ${role.ar}'),
+                              ),
+                          ],
+                          onChanged: (role) {
+                            if (role != null) {
+                              setState(() => widget.state.switchRole(role));
+                            }
+                          },
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'أداة اختبار حصراً — الدخول الحقيقي من شاشة '
+                          'الدخول، والعودة بإعادة تسجيل الدخول.',
+                          style: TextStyle(
+                              fontSize: 11, color: Colors.grey.shade700),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
             ),
             Card(
               child: ListTile(
