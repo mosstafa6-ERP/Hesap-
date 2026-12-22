@@ -213,6 +213,10 @@ void main() {
 
       // تفعيل «تشخيص متقدم» — البطاقة أسفل القائمة فنُمرّ إليها أولاً،
       // والنقر على مفتاح Switch داخلها يجعل الشريط يظهر فوراً.
+      // بناء ListView كسول: سحبة يدوية لأقصى الأسفل تُخرج البطاقات
+      // السفلية (الإشعارات والتشخيص وSaaS) إلى نافذة البناء فوراً.
+      await tester.drag(find.byType(ListView).first, const Offset(0, -1500));
+      await _frame(tester);
       final diagCard = find.byKey(
         const ValueKey('settings-diagnostics'),
         skipOffstage: false,
@@ -362,6 +366,10 @@ void main() {
       _expectNoTechnicalTexts(tester);
       expect(find.textContaining('(active)'), findsNothing,
           reason: 'حالة الاشتراك بالعربية لا باسم التعداد');
+      // بناء كسول: سحبة لأقصى الأسفل تبني بطاقة SaaS السفلية قبل
+      // مطابقة نصها الحرفي.
+      await tester.drag(find.byType(ListView).first, const Offset(0, -1500));
+      await _frame(tester);
       expect(find.text('لا مستأجرين مسجلين بعد'), findsOneWidget);
       // الحوكمة — قواعد الحوكمة الثابتة مخفية عن التاجر.
       state.selectSection(AppSection.governance);

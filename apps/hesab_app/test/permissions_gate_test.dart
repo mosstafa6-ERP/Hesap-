@@ -53,8 +53,12 @@ final Directory repoRoot = () {
 
 /// وكيل أذونات وهمي — يسجل كل نداءات المنصة بلا أي منصة حقيقية.
 class _FakeGateway implements PermissionGateway {
-  _FakeGateway(this.initialStatus);
+  /// الحالة الابتدائية للقراءة وحالة الطلب المرحلة (denied→granted
+  /// مثلاً لمحاكاة منح المستخدم عند أول طلب) — الافتراضي نفس الابتدائية.
+  _FakeGateway(this.initialStatus, {AppPermissionStatus? requestStatus})
+      : requestStatus = requestStatus ?? initialStatus;
   final AppPermissionStatus initialStatus;
+  final AppPermissionStatus requestStatus;
   final List<AppPermission> requested = <AppPermission>[];
   int settingsOpens = 0;
 
@@ -65,7 +69,7 @@ class _FakeGateway implements PermissionGateway {
   @override
   Future<AppPermissionStatus> request(AppPermission permission) async {
     requested.add(permission);
-    return initialStatus;
+    return requestStatus;
   }
 
   @override
@@ -290,6 +294,9 @@ void main() {
           find.text(defaultDeniedMessage(AppPermission.notifications)),
           findsOneWidget,
           reason: 'الرسالة العربية الواضحة ظهرت');
+      // اكتمال رسوم ظهور الـ SnackBar (~250ms) قبل النقر على الزر —
+      // النقر أثناء حاجز الرسوم لا يصيب الهدف.
+      await tester.pump(const Duration(milliseconds: 400));
       await tester.tap(find.text('إعادة المحاولة'));
       await tester.pump(const Duration(milliseconds: 200));
       expect(fake.requested.length, 2,
@@ -448,8 +455,8 @@ void main() {
   });
 
   group('الإعدادات — بطاقة تشغيل الإشعارات', () {
-    testWidgets('زر «تشغيل» يستدعي ensure(notifications) والمنح يعطي '
-        'رسالة خضراء عربية', (tester) async {
+    testWidgets('زر «تشغيل» مع الإذن ممنوحاً مسبقاً لا يلمس المنصة — '
+        'بلا أي طلب — ويعطي رسالة خضراء عربية', (tester) async {
       final fake = _FakeGateway(AppPermissionStatus.granted);
       await pumpScreen(
         tester,
@@ -463,8 +470,8 @@ void main() {
       await tester.tap(button, warnIfMissed: false);
       await tester.pump(const Duration(milliseconds: 200));
       await tester.pump(const Duration(milliseconds: 200));
-      expect(fake.requested, <AppPermission>[AppPermission.notifications],
-          reason: 'الطلب نقدي على الإشعارات حصراً');
+      expect(fake.requested, isEmpty,
+          reason: 'الإذن الممنوح مسبقاً لا يُطلب إطلاقاً — قراءة فقط بلا طلب');
       expect(find.text('الإشعارات مفعّلة — ستصلك تنبيهات المخزون والمستحقات'),
           findsWidgets,
           reason: 'المنح يثبت برسالة عربية صريحة');
@@ -508,13 +515,18 @@ void main() {
       );
       final tile = find.byKey(const ValueKey('gov-backup-tile'));
       await tester.ensureVisible(tile);
-      await tester.pump(const Duration(milliseconds: 160));
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(tile, warnIfMissed: false);
+      await tester.pump(const Duration(milliseconds: 500));
+      // تحقق وسيط: ورقة النسخ فُتحت فعلاً قبل النقر على التصدير.
+      expect(find.text('النسخ الاحتياطي والاستعادة'), findsWidgets,
+          reason: 'ورقة النسخ الاحتياطي فُتحت من بطاقة الحوكمة');
+      final exportTile = find.byKey(const ValueKey('backup-export-tile'));
+      await tester.ensureVisible(exportTile);
       await tester.pump(const Duration(milliseconds: 300));
-      await tester.tap(find.byKey(const ValueKey('backup-export-tile')),
-          warnIfMissed: false);
-      await tester.pump(const Duration(milliseconds: 200));
+      await tester.tap(exportTile, warnIfMissed: false);
       await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 500));
       await tester.pump(const Duration(milliseconds: 300));
       expect(fake.requested, <AppPermission>[AppPermission.files],
           reason: 'إذن الملفات يُطلب نقدياً قبل مسار التصدير');
@@ -535,10 +547,13 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       final fake = _FakeGateway(AppPermissionStatus.denied);
       NotificationsPromptState.dismissed = false;
-      await h.setUpForWidgets(tester);
+      // حالة محلية لهذا الاختبار حصراً — RootShell يخلصها عند نهايته
+      // فلا تلوث أرضية مشتركة بحالة مخلَّصة لاختبار تالٍ.
+      final shellState = AppState();
+      await tester.runAsync(() => shellState.initialize());
       await tester.pumpWidget(MaterialApp(
         home: RootShell(
-          appState: h.state,
+          appState: shellState,
           permissionService: AppPermissionService(gateway: fake),
           showNotificationsPrompt: true,
         ),
@@ -566,12 +581,16 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      final fake = _FakeGateway(AppPermissionStatus.granted);
+      // مسار مرحلي: القراءة مرفوضة مؤقتاً والطلب يمنح — يحاكي المستخدم
+      // يمنح عند أول طلب فعلي بعد الحوار.
+      final fake = _FakeGateway(AppPermissionStatus.denied,
+          requestStatus: AppPermissionStatus.granted);
       NotificationsPromptState.dismissed = false;
-      await h.setUpForWidgets(tester);
+      final shellState = AppState();
+      await tester.runAsync(() => shellState.initialize());
       await tester.pumpWidget(MaterialApp(
         home: RootShell(
-          appState: h.state,
+          appState: shellState,
           permissionService: AppPermissionService(gateway: fake),
           showNotificationsPrompt: true,
         ),
@@ -582,9 +601,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       await tester.pump(const Duration(milliseconds: 200));
       expect(fake.requested, <AppPermission>[AppPermission.notifications],
-          reason: 'POST_NOTIFICATIONS طُلب نقدياً عبر الخدمة');
+          reason: 'POST_NOTIFICATIONS طُلب نقدياً عبر الخدمة عند التمكين');
       expect(find.text('الإشعارات مفعّلة — ستصلك تنبيهات المخزون والمستحقات'),
-          findsWidgets);
+          findsNothing,
+          reason: 'رسالة التثبيت الخضراء من بطاقة الإعدادات حصراً — المسار هنا لا يكررها');
       expect(tester.takeException(), isNull);
     });
 
@@ -596,10 +616,11 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       final fake = _FakeGateway(AppPermissionStatus.granted);
       NotificationsPromptState.dismissed = false;
-      await h.setUpForWidgets(tester);
+      final shellState = AppState();
+      await tester.runAsync(() => shellState.initialize());
       await tester.pumpWidget(MaterialApp(
         home: RootShell(
-          appState: h.state,
+          appState: shellState,
           permissionService: AppPermissionService(gateway: fake),
         ),
       ));
