@@ -20,7 +20,7 @@
 /// 1. **الإطار الأول ASCII حصراً:** البنية الحرفية نفسها التي أثبتت
 ///    رسمها على الجهاز (`Directionality` RTL + `MaterialApp` + `Scaffold`
 ///    أحمر + نص ثابت ASCII بلا أي رمز عربي ولا توطين ولا AppState) —
-///    أي لقطة شاشة تُظهر «HESAB+ BUILD 72» تحدد البناء المثبت فوراً.
+///    أي لقطة شاشة تُظهر «HESAB+ BUILD 73» تحدد البناء المثبت فوراً.
 /// 2. **شاشة الإقلاع الحية بعد تقديم الإطار الأول مباشرة:** تُركَّب
 ///    المرحلة 2 (MaterialApp بالتوطين العربي والـ RTL وخط NotoSansArabic
 ///    المرفق) فور اكتمال أول إطار، وتعرض شاشة الإقلاع [BootProgressScreen]
@@ -59,7 +59,7 @@ void reportFatalError(Object error, StackTrace stack) {
 }
 
 /// نص الإطار الأول ASCII — ثابت للاختبارات (بوابة منع الرموز العربية).
-const String kAsciiBootTitle = 'HESAB+ BUILD 72';
+const String kAsciiBootTitle = 'HESAB+ BUILD 73';
 
 /// خط الإقلاع ASCII الثانوي.
 const String kAsciiBootStatus = 'BOOT PATH OK — LOADING';
@@ -103,7 +103,7 @@ class _HesabBootstrapAppState extends State<HesabBootstrapApp> {
     // الصف): آمن داخل الاختبارات لأنه لا يلمس ErrorWidget.builder.
     installErrorCapture();
     // الطبقة 1: أي استثناء هارب على المنصة يعرض لوحة الخطأ فوراً.
-    // إعادة التعيين آمنة — نفس الدالة تُعين ولا تُكدِّس طبقات.
+    // إعادة التعيين آمنة — نفس الدالة تُعين ولا تُكدّس طبقات.
     PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
       _reportFatal(error, stack);
       return true; // تمت المعالجة والعرض — لا شاشة بيضاء أبداً.
@@ -270,7 +270,10 @@ class _HesabBootstrapAppState extends State<HesabBootstrapApp> {
   /// الشاشة الحمراء بأزرار النجاة؛ نجاح → الهيكل الكامل.
   Widget get _stage2Home {
     if (_booted) {
-      return RootShell(appState: _state);
+      // نقطة الإقلاع الحقيقية حصراً — هنا وحده يُفعَّل حوار الإشعارات
+      // اللطيف (أول تشغيل بعد اكتمال الإقلاع)؛ كل مسارات الاختبار
+      // التي تضخ RootShell/HesabApp مباشرة تبقى صامتة كالسابق.
+      return RootShell(appState: _state, showNotificationsPrompt: true);
     }
     if (_bootError != null) {
       return FatalErrorScreen(
