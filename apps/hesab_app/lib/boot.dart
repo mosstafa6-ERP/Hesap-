@@ -20,8 +20,8 @@
 /// 1. **الإطار الأول ASCII حصراً:** البنية الحرفية نفسها التي أثبتت
 ///    رسمها على الجهاز (`Directionality` RTL + `MaterialApp` + `Scaffold`
 ///    أحمر + نص ثابت ASCII بلا أي رمز عربي ولا توطين ولا AppState) —
-///    أي لقطة شاشة تُظهر «HESAB+ BUILD 73» تحدد البناء المثبت فوراً.
-/// 2. **شاشة الإقلاع الحية بعد تقديم الإطار الأول مباشرة:** تُركَّب
+///    أي لقطة شاشة تُظهر «HESAB+ BUILD 74» تحدد البناء المثبت فوراً.
+/// 2. **شاشة الإقلاع الحية بعد تقديم الإطار الأول مباشرة:** تُركّب
 ///    المرحلة 2 (MaterialApp بالتوطين العربي والـ RTL وخط NotoSansArabic
 ///    المرفق) فور اكتمال أول إطار، وتعرض شاشة الإقلاع [BootProgressScreen]
 ///    التي **تستمع إلى AppState عبر ListenableBuilder** وتعرض: نص
@@ -59,12 +59,12 @@ void reportFatalError(Object error, StackTrace stack) {
 }
 
 /// نص الإطار الأول ASCII — ثابت للاختبارات (بوابة منع الرموز العربية).
-const String kAsciiBootTitle = 'HESAB+ BUILD 73';
+const String kAsciiBootTitle = 'HESAB+ BUILD 74';
 
 /// خط الإقلاع ASCII الثانوي.
 const String kAsciiBootStatus = 'BOOT PATH OK — LOADING';
 
-/// نقطة الإقلاع الآمنة الوحيدة للتطبيق — يركّبها main الجذري وmain حزمة
+/// نقطة الإقلاع الآمنة الوحيدة للتطبيق — يركبها main الجذري وmain حزمة
 /// التطبيق مباشرة بعد `ensureInitialized` (سطران متزامنان، النطاق الجذري
 /// الذي نجح في BOOT TEST حرفياً).
 class HesabBootstrapApp extends StatefulWidget {
@@ -85,13 +85,13 @@ class _HesabBootstrapAppState extends State<HesabBootstrapApp> {
   /// أثر مكدس استثناء الإقلاع — يُعرض كاملاً في الشاشة الحمراء.
   StackTrace? _bootStack;
 
-  /// الحالة التي بُنيت خلال الإقلاع — تُمرَّر إلى RootShell عند النجاح.
+  /// الحالة التي بُنيت خلال الإقلاع — تُمرّر إلى RootShell عند النجاح.
   AppState? _state;
 
   /// اكتمل الإقلاع بنجاح — الشاشة الرئيسية [RootShell].
   bool _booted = false;
 
-  /// قُدّم الإطار الأول ASCII فعلياً على الشاشة — بعده حصراً تُركَّب
+  /// قُدّم الإطار الأول ASCII فعلياً على الشاشة — بعده حصراً تُركّب
   /// المرحلة 2 (التوطين العربي والـ RTL وشاشة الإقلاع الحية). هذا هو
   /// العقد المثبت على الجهاز: لا نص عربي قبل تقديم الإطار الأول.
   bool _firstFramePresented = false;
@@ -99,7 +99,7 @@ class _HesabBootstrapAppState extends State<HesabBootstrapApp> {
   @override
   void initState() {
     super.initState();
-    // التقاط أخطاء الواجهة فوراً (بعد وجود الشجرة — main ركّبنا قبل هذا
+    // التقاط أخطاء الواجهة فوراً (بعد وجود الشجرة — main ركبنا قبل هذا
     // الصف): آمن داخل الاختبارات لأنه لا يلمس ErrorWidget.builder.
     installErrorCapture();
     // الطبقة 1: أي استثناء هارب على المنصة يعرض لوحة الخطأ فوراً.
@@ -108,11 +108,11 @@ class _HesabBootstrapAppState extends State<HesabBootstrapApp> {
       _reportFatal(error, stack);
       return true; // تمت المعالجة والعرض — لا شاشة بيضاء أبداً.
     };
-    // التهيئة بعد أول إطار مكتمل حصراً: الإطار الأول ASCII يُرسم ويُقدَّم
+    // التهيئة بعد أول إطار مكتمل حصراً: الإطار الأول ASCII يُرسم ويُقدّم
     // للشاشة قبل أي عمل فعلي مهما كان.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      // تقديم الإطار الأول مؤكد الآن: تُركَّب المرحلة 2 فوراً بشاشة
+      // تقديم الإطار الأول مؤكد الآن: تُركّب المرحلة 2 فوراً بشاشة
       // الإقلاع الحية العربية، ثم تبدأ الخطوات المسمّاة بمهلها الست.
       setState(() => _firstFramePresented = true);
       unawaited(_runBootSteps());
@@ -154,9 +154,11 @@ class _HesabBootstrapAppState extends State<HesabBootstrapApp> {
     }
 
     try {
-      // الحالة الحقيقية فوق مخزن البيانات الفعلي — المنشئ يربط الخدمات
-      // فقط ولا يرمي أبداً، والالتقاط هنا ضمانة إن تغيّر ذلك مستقبلاً.
-      _state = widget.appState ?? AppState();
+      // الحالة الحقيقية فوق مخزن البيانات الفعلي — البوابة المؤهّلة
+      // (7.0.0+74): لا جلسة افتراضية إطلاقاً — شاشة إنشاء المالك أو
+      // الدخول تفتح حصراً. المنشئ يربط الخدمات فقط ولا يرمي أبداً،
+      // والالتقاط هنا ضمانة إن تغيّر ذلك مستقبلاً.
+      _state = widget.appState ?? AppState(authGateEnabled: true);
     } catch (error, stack) {
       _reportFatal(error, stack);
       return;
@@ -165,7 +167,7 @@ class _HesabBootstrapAppState extends State<HesabBootstrapApp> {
     try {
       // انتظار التهيئة الفعلي (خطوات مسمّاة: مخزن → جلسة → بذر، كل خطوة
       // بمهلة 6 ثوانٍ): هذه هي التهيئة الوحيدة في التطبيق كله — RootShell
-      // لا يكررها، وinitialize نفسها idempotent فلا تُنفَّذ مرتين.
+      // لا يكررها، وinitialize نفسها idempotent فلا تُنفّذ مرتين.
       await _state!.initialize();
     } catch (error, stack) {
       _reportFatal(error, stack);
@@ -187,7 +189,7 @@ class _HesabBootstrapAppState extends State<HesabBootstrapApp> {
   }
 
   /// زر «إعادة المحاولة» على شاشة الخطأ — يعيد خطوات الإقلاع نفسها
-  /// فوق الحالة الحية (ready يُصفَّر والعطل يُمسح ثم initialize من جديد).
+  /// فوق الحالة الحية (ready يُصفّر والعطل يُمسح ثم initialize من جديد).
   Future<void> _retryBoot() async {
     final state = _state;
     if (state == null) return;
@@ -226,7 +228,11 @@ class _HesabBootstrapAppState extends State<HesabBootstrapApp> {
       });
     }
     try {
-      final safeState = AppState(safeMode: true);
+      // الوضع الآمن فوق البوابة نفسها (7.0.0+74): بلا مستخدمين تفتح
+      // شاشة إنشاء المالك (في قاعدة الوضع الآمن المؤقتة) — لا جلسة
+      // تتجاوز بوابة الدخول أبداً حتى في مسار النجاة.
+      final safeState =
+          AppState(safeMode: true, authGateEnabled: true);
       _state = safeState;
       await safeState.initialize();
     } catch (error, stack) {
@@ -259,7 +265,7 @@ class _HesabBootstrapAppState extends State<HesabBootstrapApp> {
           return const _AsciiFirstFrame();
         }
         // المرحلة 2: MaterialApp الموحّد (توطين عربي وRTL وخط عربي مرفق)
-        // — يُركَّب فور تقديم الإطار الأول، وشاشته تتغير حيّاً مع خطوات
+        // — يُركّب فور تقديم الإطار الأول، وشاشته تتغير حيّاً مع خطوات
         // الإقلاع.
         return buildHesabMaterialApp(_stage2Home);
       },
@@ -270,7 +276,7 @@ class _HesabBootstrapAppState extends State<HesabBootstrapApp> {
   /// الشاشة الحمراء بأزرار النجاة؛ نجاح → الهيكل الكامل.
   Widget get _stage2Home {
     if (_booted) {
-      // نقطة الإقلاع الحقيقية حصراً — هنا وحده يُفعَّل حوار الإشعارات
+      // نقطة الإقلاع الحقيقية حصراً — هنا وحده يُفعّل حوار الإشعارات
       // اللطيف (أول تشغيل بعد اكتمال الإقلاع)؛ كل مسارات الاختبار
       // التي تضخ RootShell/HesabApp مباشرة تبقى صامتة كالسابق.
       return RootShell(appState: _state, showNotificationsPrompt: true);
