@@ -155,16 +155,30 @@ flutter {
     source = "../.."
 }
 
-// 6.8.0+73 — تشخيص مؤقت: طباعة تبعيات classpath الترجمة للتطبيق بعد
-// الإعداد الكامل لكل المشاريع، لكشف موقع فقدان embedding للـ :app.
+// 6.8.0+73 — تشخيص + سد احتياطي جازم: طباعة تبعيات classpath الترجمة
+// بعد إكمال إعداد كل المشاريع، وعند غياب المكونين عن :app (فقدان مسار
+// debugApi-afterEvaluate في AGP 9.3.1 + Kotlin 2.4.20) يُربط :app
+// ب الوحدتين المضمّنتين في settings عبر plugin-loader مباشرة — فيعود
+// embedding إلى :app عبر api-transitivity من المكونين نفسهما، بلا أي
+// لمس لملفات المنصة ولا حاجة لصلاحية workflow.
 gradle.projectsEvaluated {
     val cp = project.configurations.findByName("debugCompileClasspath")
-    if (cp != null) {
-        println("بوابة المكونات: debugCompileClasspath(${cp.dependencies.size}):")
-        cp.dependencies.forEach { dep ->
-            println("   DEP ${dep.group}:${dep.name}:${dep.version ?: '-'}")
+    val deps: List<String> = cp?.dependencies?.map { "${it.group}:${it.name}" } ?: emptyList()
+    println("بوابة المكونات: debugCompileClasspath(${deps.size}): ${deps.take(8)}")
+    val hasScanner = deps.any { it.endsWith(":mobile_scanner") }
+    val hasPermission = deps.any { it.endsWith(":permission_handler_android") }
+    if (!hasScanner || !hasPermission) {
+        println("بوابة المكونات: سد احتياطي — ربط :app بالوحدتين المضمّنتين مباشرة")
+        val debugImpl = project.configurations.getByName("debugImplementation")
+        val projScanner = project.rootProject.findProject(":mobile_scanner")
+        val projPermission = project.rootProject.findProject(":permission_handler_android")
+        if (projScanner != null) {
+            debugImpl.dependencies.add(project.dependencies.project(mapOf("path" to ":mobile_scanner")))
         }
-    } else {
-        println("بوابة المكونات: لا debugCompileClasspath!")
+        if (projPermission != null) {
+            debugImpl.dependencies.add(project.dependencies.project(mapOf("path" to ":permission_handler_android")))
+        }
+        val cp2 = project.configurations.findByName("debugCompileClasspath")
+        println("بوابة المكونات: بعد السد (${cp2?.dependencies?.size ?: -1})")
     }
 }
