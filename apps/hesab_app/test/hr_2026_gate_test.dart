@@ -633,7 +633,6 @@ void main() {
         registerId: 'R-SYP',
         at: DateTime.utc(2026, 3, 31, 10),
       );
-      await tester.runAsync(() {});
       await tester.pumpWidget(MaterialApp(
         home: AnimatedBuilder(
           animation: state,
