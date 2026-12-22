@@ -1,3 +1,34 @@
+// ── 6.8.0+73: ضمان ملف حلّ المكونات قبل تحميل المكونات ─────────────
+// خط CI الجذري يجري pub get من جذر المستودع فيتولد ملف
+// .flutter-plugins-dependencies في الجذر حصراً، بينما plugin-loader
+// يقرأه من المجلد الأب لمجلد android حصراً (apps/hesab_app). بلا هذا
+// الضمان لا تدخل وحدتا mobile_scanner وpermission_handler إلى
+// classpath التطبيق فيفشل ترجمة GeneratedPluginRegistrant. الإنفاذ هنا
+// في مستوى غرادل حصراً (التوكن بلا صلاحية workflow) — بلا لمس لملفات
+// المنصة: إن غاب الملف المحلي ووُجد ملف الجذر نُسخ بعد تحويل مسارات
+// المكونات النسبية إلى مطلقة نسبة إلى الجذر.
+val pluginsProjectDir = rootProject.projectDir.parentFile // apps/hesab_app
+val repoRootDir = pluginsProjectDir.parentFile // جذر المستودع
+val localPluginsFile = File(pluginsProjectDir, ".flutter-plugins-dependencies")
+val rootPluginsFile = File(repoRootDir, ".flutter-plugins-dependencies")
+if (!localPluginsFile.isFile && rootPluginsFile.isFile) {
+    val raw = rootPluginsFile.readText()
+    val parsed = groovy.json.JsonSlurper().parseText(raw)
+    fun fixPaths(node: Any?): Any? = when (node) {
+        is Map<*, *> -> node.entries.associate { (key, value) ->
+            if (key == "path" && value is String && !File(value).isAbsolute) {
+                key to File(repoRootDir, value).canonicalPath
+            } else {
+                key to fixPaths(value)
+            }
+        }
+        is List<*> -> node.map { fixPaths(it) }
+        else -> node
+    }
+    localPluginsFile.writeText(groovy.json.JsonOutput.toJson(fixPaths(parsed)))
+    println("بوابة المكونات: توليد apps/hesab_app/.flutter-plugins-dependencies من ملف الجذر بمسارات مطلقة")
+}
+
 pluginManagement {
     val flutterSdkPath =
         run {
