@@ -7,12 +7,16 @@
 /// ذرّية، RBAC من طبقة الخدمة، سجل تدقيق بسلسلة هاش، ومال int بالوحدة الصغرى.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show SystemNavigator;
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'app_state.dart';
 import 'boot.dart';
+import 'core/permissions/notifications_prompt.dart';
+import 'core/permissions/permission_service.dart';
 import 'diagnostics.dart'
     show DiagnosticBar, installErrorCapture, showDiagnosticsBarTemporarily;
 import 'screens/accounts_screen.dart';
@@ -97,7 +101,21 @@ class RootShell extends StatefulWidget {
   /// حالة محقونة من الخارج (الاختبارات) — أو حالة جديدة حقيقية.
   final AppState? appState;
 
-  const RootShell({super.key, this.appState});
+  /// خدمة الأذونات المحقونة — للاختبارات وكيلاً وهمياً؛ null يعني
+  /// الوكيل الحقيقي فوق المنصة.
+  final AppPermissionService? permissionService;
+
+  /// حوار الإشعارات اللطيف (أول تشغيل) — يُفعَّل من نقطة الإقلاع
+  /// الحقيقية حصراً (HesabBootstrapApp)؛ كل مسارات الاختبار التي
+  /// تضخ RootShell/HesabApp مباشرة تبقى صامتة كالسابق.
+  final bool showNotificationsPrompt;
+
+  const RootShell({
+    super.key,
+    this.appState,
+    this.permissionService,
+    this.showNotificationsPrompt = false,
+  });
 
   @override
   State<RootShell> createState() => _RootShellState();
@@ -113,6 +131,9 @@ class _RootShellState extends State<RootShell> {
   /// لحظة آخر محاولة خروج على لوحة القيادة — لنمط «اضغط رجوع مرة أخرى
   /// للخروج» خلال ثانيتين فلا خروج عرضياً بنقرة واحدة.
   DateTime? _lastExitAttempt;
+
+  /// عُرض حوار الإشعارات في هذا الإقلاع — مرة واحدة حصراً لا أكثر.
+  bool _notificationsPromptScheduled = false;
 
   @override
   void initState() {
@@ -142,6 +163,28 @@ class _RootShellState extends State<RootShell> {
     if (mounted) setState(() {});
   }
 
+  // ── حوار الإشعارات اللطيف (6.8.0+73) ──
+
+  /// جدولة حوار الإشعارات مرة واحدة في الإقلاع حصراً: أول تشغيل حقيقي
+  /// (بذرة أولى) ولم يرفض المستخدمه — بلا أي طلب جماعي ولا تكرار تلقائي.
+  void _maybeScheduleNotificationsPrompt() {
+    if (!widget.showNotificationsPrompt || _notificationsPromptScheduled) {
+      return;
+    }
+    if (!state.firstRunSeedCreated || NotificationsPromptState.dismissed) {
+      return;
+    }
+    _notificationsPromptScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        unawaited(runNotificationsPrompt(
+          context,
+          widget.permissionService ?? const AppPermissionService(),
+        ));
+      }
+    });
+  }
+
   void _select(AppSection section) {
     setState(() => state.selectSection(section));
   }
@@ -158,6 +201,7 @@ class _RootShellState extends State<RootShell> {
     if (!state.ready) {
       return const _BootLoadingScreen();
     }
+    _maybeScheduleNotificationsPrompt();
     // بوابة زر الرجوع (PopScope بدل WillPopScope المهجور): لا خروج من
     // التطبيق أبداً والمستخدم داخل قسم فرعي أو نافذة — الرجوع يعيد
     // لوحة القيادة أولاً ويغلق الـ Drawer والنوافذ، ولا الخروج إلا
