@@ -17,7 +17,6 @@ import 'package:governance/governance.dart';
 import 'package:hesab_app/app_state.dart';
 import 'package:hesab_app/screens/items_screen.dart';
 import 'package:hesab_app/screens/purchases_screen.dart';
-import 'package:hesab_app/widgets/app_ui.dart';
 import 'package:hisab_core/hisab_core.dart';
 
 /// مقاس الهاتف المرجعي — كل اختبارات هذه البوابة عليه حصراً.
@@ -83,6 +82,7 @@ void main() {
         (tester) async {
       _phoneView(tester);
       final state = await _readyState(tester);
+      final unitCostMinor = MoneyInput.parseToMinor('5000')!;
       final balanceBefore = state.cash.requireActive('R-SYP').balanceMinor;
       await tester.pumpWidget(MaterialApp(
         home: Scaffold(
@@ -119,15 +119,14 @@ void main() {
 
       // الاستلام الفوري فعلياً: IT-3 صنف جديد فتكلفته تكلفة الدفعة حصراً.
       expect(state.db.items['IT-3']!.qty, 10);
-      expect(state.db.items['IT-3']!.costMinor,
-          MoneyInput.parseToMinor('5000'));
+      expect(state.db.items['IT-3']!.costMinor, unitCostMinor);
       // الصندوق خُصم بنفس القيمة (عملة واحدة).
       expect(state.cash.requireActive('R-SYP').balanceMinor,
-          balanceBefore - MoneyInput.parseToMinor('5000') * 10);
+          balanceBefore - unitCostMinor * 10);
       // القيد متوازن والسجل الإلحاقي سليم.
       final tb = TrialBalance.of(state.db.journalEntries);
       expect(tb.isBalanced, isTrue);
-      expect(tb.balanceOf('inventory'), MoneyInput.parseToMinor('5000') * 10);
+      expect(tb.balanceOf('inventory'), unitCostMinor * 10);
       expect(state.db.audit.verify(), isTrue);
       _expectNoTechnicalTexts(tester);
     });
@@ -138,6 +137,7 @@ void main() {
         (tester) async {
       _phoneView(tester);
       final state = await _readyState(tester);
+      final unitCostMinor = MoneyInput.parseToMinor('2000')!;
       final balanceBefore = state.cash.requireActive('R-SYP').balanceMinor;
       await tester.pumpWidget(MaterialApp(
         home: Scaffold(
@@ -187,7 +187,7 @@ void main() {
           reason: 'نجاح السداد SnackBar أخضر');
       expect(state.db.directPurchaseInvoices['DP-1']!.isSettled, isTrue);
       expect(state.cash.requireActive('R-SYP').balanceMinor,
-          balanceBefore - MoneyInput.parseToMinor('2000') * 10);
+          balanceBefore - unitCostMinor * 10);
       final tb = TrialBalance.of(state.db.journalEntries);
       expect(tb.isBalanced, isTrue);
       expect(tb.balanceOf('accounts-payable-SUP-1'), 0,
@@ -281,12 +281,12 @@ void main() {
       await _frame(tester);
       await tester.pump(const Duration(milliseconds: 300));
 
+      final fixedMinor = MoneyInput.parseToMinor('3000')!;
       final item = state.db.items['IT-9']!;
       expect(item.isFixedPrice, isTrue);
-      expect(item.fixedSellingPriceMinor, MoneyInput.parseToMinor('3000'));
+      expect(item.fixedSellingPriceMinor, fixedMinor);
       expect(item.hasFixedPrice, isTrue);
-      expect(item.effectiveSellingPriceMinor,
-          MoneyInput.parseToMinor('3000'),
+      expect(item.effectiveSellingPriceMinor, fixedMinor,
           reason: 'السعر الثابت المعتمد يتجاوز سعر المفرد');
       expect(find.textContaining('بسعر ثابت'), findsWidgets,
           reason: 'رسالة الحفظ توضح السعر الثابت');
