@@ -8,7 +8,7 @@
 // المنصة: إن غاب الملف المحلي ووُجد ملف الجذر نُسخ بعد تحويل مسارات
 // المكونات النسبية إلى مطلقة نسبة إلى الجذر.
 val pluginsProjectDir = rootProject.projectDir.parentFile // apps/hesab_app
-val repoRootDir = pluginsProjectDir.parentFile // جذر المستودع
+val repoRootDir = pluginsProjectDir.parentFile.parentFile // جذر المستودع — أب مرتين
 val localPluginsFile = File(pluginsProjectDir, ".flutter-plugins-dependencies")
 val rootPluginsFile = File(repoRootDir, ".flutter-plugins-dependencies")
 // تشخيص 6.8.0+73 — أين الملف فعلاً وماذا يحوي قسم android؟
