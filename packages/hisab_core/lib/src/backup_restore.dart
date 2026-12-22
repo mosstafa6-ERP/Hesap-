@@ -689,7 +689,7 @@ class BackupService {
           type: _optLeaveType(r, 7),
           toDate: _optDate(r, 8),
           note: _optStr(r, 9),
-          cancelled: r.length > 10 && r[10] == true))));
+          cancelled: r.length > 10 && r[10] == true)));
     db.advances
       ..clear()
       ..addAll((s['advances'] as List).map((r) => AdvanceState(
@@ -738,7 +738,7 @@ class BackupService {
             lines: lines,
             actor: st(r[7]),
             at: d(r[8]));
-      })));
+      }));
     db.fixedAssets
       ..clear()
       ..addEntries((s['fixedAssets'] as List).map((r) => MapEntry(
