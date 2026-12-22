@@ -111,7 +111,10 @@ tasks.matching { it.name == "assembleDebug" }.configureEach {
 
 android {
     namespace = "com.example.hesab"
-    compileSdk = flutter.compileSdkVersion
+    // 6.8.0+73: permission_handler_android 14.2.1 يتطلب compileSdk 37+
+    // (AAR metadata) — الحد الأعلى بين افتراضي Flutter و37 يضمن فحص
+    // AAR Metadata دون فشل، بما يوافق إجراء minSdk في defaultConfig.
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
