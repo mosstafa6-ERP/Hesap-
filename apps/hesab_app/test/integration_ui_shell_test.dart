@@ -159,7 +159,7 @@ void main() {
       expect(find.text(AppSection.pos.titleAr), findsWidgets);
     });
 
-    testWidgets('حجب RBAC في الشريط: الكاشير يرى أربعة أقسام حصراً',
+    testWidgets('حجب RBAC في الشريط: الكاشير يرى ثلاثة أقسام حصراً',
         (tester) async {
       final state = await _readyState(tester);
       state.switchRole(Role.cashier);
@@ -167,11 +167,12 @@ void main() {
       await _frame(tester);
 
       final allowed = AppSection.values.where(state.canSee).toList();
+      // 7.0.0+74: الإعدادات انسحبت من سطح الكاشير — الرئيسية + البيع +
+      // الفواتير حصراً (مطلب المهمة: لا إعدادات ولا حوكمة ولا HR).
       expect(allowed.toSet(), {
         AppSection.dashboard,
         AppSection.pos,
         AppSection.invoices,
-        AppSection.settings,
       });
       for (final section in allowed) {
         expect(find.text(section.titleAr), findsWidgets);
@@ -180,6 +181,7 @@ void main() {
       expect(find.text(AppSection.hr.titleAr), findsNothing);
       expect(find.text(AppSection.governance.titleAr), findsNothing);
       expect(find.text(AppSection.suppliers.titleAr), findsNothing);
+      expect(find.text(AppSection.settings.titleAr), findsNothing);
     });
 
     test('مصفوفة canSee مكتملة لكل دور × قسم ولا ترمي أبداً', () {
