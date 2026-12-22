@@ -23,7 +23,9 @@ import 'package:flutter/services.dart';
 import 'package:hisab_core/hisab_core.dart';
 
 import '../app_state.dart';
+import '../core/permissions/permission_service.dart';
 import '../widgets/app_ui.dart';
+import '../widgets/barcode_scanner_screen.dart';
 
 /// سطر في سلة نقطة البيع.
 class _CartLine {
@@ -67,7 +69,11 @@ enum _PayMode { cash, card, credit, mixed }
 class PosScreen extends StatefulWidget {
   final AppState state;
 
-  const PosScreen({super.key, required this.state});
+  /// خدمة الأذونات المحقونة — للاختبارات وكيلاً وهمياً بلا جهاز؛
+  /// null يعني الوكيل الحقيقي فوق المنصة (موافقة مالك 2026-12-22).
+  final AppPermissionService? permissionService;
+
+  const PosScreen({super.key, required this.state, this.permissionService});
 
   @override
   State<PosScreen> createState() => _PosScreenState();
@@ -137,6 +143,82 @@ class _PosScreenState extends State<PosScreen> {
 
   static bool _isWeightUnit(String unit) =>
       unit == 'كيلوغرام' || unit == 'غرام' || unit == 'كيلو';
+
+  // ── الكاميرا: مسح الباركود عبر خدمة الأذونات الموحدة (6.8.0+73) ──
+
+  /// زر الكاميرا في حقل الباركود — الإذن أولاً عبر [AppPermissionService]
+  /// (لا تُفتح الكاميرا قبل منح الإذن إطلاقاً):
+  /// • منح → صفحة الماسح الكاملة، وأول باركود يغلق الكاميرا فوراً
+  ///   ويعود هنا عبر مسار الإدخال اليدوي نفسه [_addByBarcode] — لا
+  ///   منطق بحث أو إضافة مكرر مهما حدث.
+  /// • رفض مؤقت → لا كاميرا، رسالة عربية والتركيز يعود لحقل الباركود.
+  /// • رفض دائم → نافذة بزِر «فتح الإعدادات» ثم عودة التركيز.
+  Future<void> _openCameraScanner() async {
+    final service = widget.permissionService ?? const AppPermissionService();
+    final AppPermissionStatus status = await service.ensure(
+      AppPermission.camera,
+      // الرسائل ونافذة الإعدادات تدار هنا بنفسها — تمرير بلا سياق
+      // يمنع أي رسالة مزدوجة من الخدمة.
+      openSettingsOnPermanent: false,
+    );
+    if (!mounted) return;
+    if (status == AppPermissionStatus.granted) {
+      final String? code = await Navigator.of(context).push<String>(
+        MaterialPageRoute<String>(
+          builder: (_) => const BarcodeScannerScreen(),
+        ),
+      );
+      if (!mounted) return;
+      if (code != null && code.trim().isNotEmpty) {
+        _addByBarcode(code);
+        return;
+      }
+      _focusBarcode.requestFocus();
+      return;
+    }
+    if (status == AppPermissionStatus.permanentlyDenied) {
+      await _showCameraSettingsDialog();
+      if (!mounted) return;
+    } else {
+      showSnack(context, defaultDeniedMessage(AppPermission.camera),
+          ok: false, bottomMargin: 76);
+    }
+    // الرفض مؤقتاً أو دائماً: لا كاميرا — التركيز يعود لحقل الباركود
+    // فوراً فلا يفقد الكاشير إيقاع البيع اليدوي.
+    _focusBarcode.requestFocus();
+  }
+
+  /// نافذة الرفض الدائم — شرح عربي وزِر «فتح الإعدادات» يستدعي
+  /// إعدادات النظام عبر الخدمة نفسها.
+  Future<void> _showCameraSettingsDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('إذن الكاميرا مرفوض نهائياً'),
+          content: const Text(
+              'فعّل إذن الكاميرا لهذا التطبيق من إعدادات النظام ثم عد '
+              'للمسح — أو استخدم الإدخال اليدوي الآن.'),
+          actions: [
+            TextButton(
+              key: const ValueKey('pos-camera-open-settings'),
+              onPressed: () async {
+                Navigator.of(ctx).pop();
+                await (widget.permissionService ?? const AppPermissionService())
+                    .openSettings();
+              },
+              child: const Text('فتح الإعدادات'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('إلغاء'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   // ── ربط الباركود المجهول فوراً من نقطة البيع ──
 
@@ -913,9 +995,10 @@ class _PosScreenState extends State<PosScreen> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             IconButton(
-                              tooltip: 'إدخال بالكاميرا/يدوي',
+                              key: const ValueKey('pos-camera-button'),
+                              tooltip: 'مسح باركود بالكاميرا',
                               icon: const Icon(Icons.photo_camera_outlined),
-                              onPressed: _focusBarcode.requestFocus,
+                              onPressed: _openCameraScanner,
                             ),
                             IconButton(
                               icon: const Icon(Icons.add_shopping_cart),

@@ -11,13 +11,18 @@ import 'package:governance/governance.dart';
 import 'package:hisab_core/hisab_core.dart';
 
 import '../app_state.dart';
+import '../core/permissions/permission_service.dart';
 import '../diagnostics.dart' show kDiagnosticsVisible;
 import '../widgets/app_ui.dart';
 
 class GovernanceScreen extends StatelessWidget {
   final AppState state;
 
-  const GovernanceScreen({super.key, required this.state});
+  /// خدمة الأذونات المحقونة — للاختبارات وكيلاً وهمياً بلا جهاز؛
+  /// null يعني الوكيل الحقيقي فوق المنصة.
+  final AppPermissionService? permissionService;
+
+  const GovernanceScreen({super.key, required this.state, this.permissionService});
 
   /// تغذية راجعة موحدة — نجاح أخضر ورفض أحمر، والإشعار السابق المعلّق
   /// يُخفى فوراً فلا يبقى خطأ أحمر قديماً بعد نجاح لاحق.
@@ -92,8 +97,20 @@ class GovernanceScreen extends StatelessWidget {
     );
   }
 
+  /// ضمان إذن الملفات قبل مسار التصدير/الاستعادة — عبر الخدمة الموحدة:
+  /// الرفض المؤقت يعطي SnackBar مع «إعادة المحاولة»، والرفض الدائم
+  /// يفتح إعدادات النظام برسالة عربية — وفي الحالتين يستمر البديل
+  /// اليدوي الحالي (عرض JSON داخل Bottom Sheet للنسخ اليدوي).
+  Future<void> _ensureFilesPermission(BuildContext context) async {
+    await (permissionService ?? const AppPermissionService())
+        .ensure(AppPermission.files, context: context);
+    if (!context.mounted) return;
+  }
+
   /// تصدير نسخة JSON وعرضها في نافذة قابلة للتحديد والنسخ.
   Future<void> _exportBackup(BuildContext context) async {
+    await _ensureFilesPermission(context);
+    if (!context.mounted) return;
     final result = state.runOp('backup-export', () {
       final json = BackupService(state.db)
           .exportBackup(session: state.session);
@@ -153,6 +170,8 @@ class GovernanceScreen extends StatelessWidget {
 
   /// استعادة من نص JSON ملصوق في الحقل — مع تأكيد صريح قبل التنفيذ.
   Future<void> _restoreBackup(BuildContext context) async {
+    await _ensureFilesPermission(context);
+    if (!context.mounted) return;
     final jsonCtrl = TextEditingController();
     final confirmed = await showDialog<bool>(
       context: context,

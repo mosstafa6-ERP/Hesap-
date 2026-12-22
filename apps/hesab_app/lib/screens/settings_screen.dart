@@ -7,6 +7,7 @@ import 'package:governance/governance.dart';
 import 'package:hisab_core/hisab_core.dart';
 
 import '../app_state.dart';
+import '../core/permissions/permission_service.dart';
 import '../diagnostics.dart' show toggleDiagnosticsBar, kDiagnosticsVisible;
 import '../version.dart';
 import '../widgets/app_ui.dart';
@@ -14,7 +15,11 @@ import '../widgets/app_ui.dart';
 class SettingsScreen extends StatefulWidget {
   final AppState state;
 
-  const SettingsScreen({super.key, required this.state});
+  /// خدمة الأذونات المحقونة — للاختبارات وكيلاً وهمياً بلا جهاز؛
+  /// null يعني الوكيل الحقيقي فوق المنصة.
+  final AppPermissionService? permissionService;
+
+  const SettingsScreen({super.key, required this.state, this.permissionService});
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -36,6 +41,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// زراً يرفضه بعد النقر.
   bool get _canManageCash =>
       Rbac.has(widget.state.session, Permission.manageCashRegisters);
+
+  /// تشغيل الإشعارات عبر خدمة الأذونات الموحدة — POST_NOTIFICATIONS
+  /// على أندرويد 13+ فقط: الممنوح يُثبت بالرسالة العربية، والمرفوض
+  /// يعرض SnackBar الخدمة مع «إعادة المحاولة»، والرفض الدائم يفتح
+  /// إعدادات النظام تلقائياً — والنجاح وحده يعطي رسالة خضراء صريحة.
+  Future<void> _enableNotifications() async {
+    final service =
+        widget.permissionService ?? const AppPermissionService();
+    final AppPermissionStatus status =
+        await service.ensure(AppPermission.notifications, context: context);
+    if (!mounted) return;
+    if (status == AppPermissionStatus.granted) {
+      showSnack(
+          context, 'الإشعارات مفعّلة — ستصلك تنبيهات المخزون والمستحقات');
+    }
+  }
 
   void _openFxDialog() {
     final rateCtrl = TextEditingController(
@@ -726,6 +747,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 title: const Text('الجلسة الحالية'),
                 subtitle: Text(
                   'المستخدم: ${state.session.userId} — الدور: ${state.session.role.ar}',
+                ),
+              ),
+            ),
+            // بطاقة الإشعارات (6.8.0+73) — أندرويد 13+: الطلب الأولى لطيف
+            // عبر حوار الفائدة عند أول تشغيل، وهذه البطاقة نقطة التشغيل
+            // اليدوية الدائمة عند الرفض — لا تكرار تلقائي للطلب أبداً،
+            // والرفض الدائم يفتح إعدادات النظام عبر الخدمة الموحدة.
+            Card(
+              child: ListTile(
+                key: const ValueKey('settings-notifications-card'),
+                leading: const Icon(Icons.notifications_outlined),
+                title: const Text('تشغيل الإشعارات'),
+                subtitle: const Text(
+                    'لتصلك تنبيهات المخزون والمستحقات — أندرويد 13 وما بعده'),
+                trailing: OutlinedButton(
+                  key: const ValueKey('settings-notifications-enable'),
+                  onPressed: _enableNotifications,
+                  child: const Text('تشغيل'),
                 ),
               ),
             ),
