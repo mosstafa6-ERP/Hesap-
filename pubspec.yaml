@@ -4,7 +4,7 @@ description: >-
   والنواة الوظيفية (hisab_core) وتطبيق hesab_app في حزمة واحدة تُبنى وتُفحص
   عبر خط CI الجذري (pub get → analyze → test → build apk).
 publish_to: none
-version: 6.4.1+69
+version: 6.5.0+70
 environment:
   sdk: '>=3.3.0 <4.0.0'
 dependencies:

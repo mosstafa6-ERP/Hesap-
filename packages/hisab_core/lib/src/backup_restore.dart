@@ -228,6 +228,12 @@ class BackupService {
                   e.value.baseSalaryMinor, e.value.currency, e.value.branchId,
                   e.value.warehouseId, e.value.createdAt.toIso8601String(),
                   _del(e.value.deletion),
+                  e.value.phone, e.value.idNumber, e.value.department,
+                  e.value.hireDate?.toIso8601String(), e.value.contractType,
+                  e.value.housingAllowanceMinor,
+                  e.value.transportAllowanceMinor,
+                  e.value.phoneAllowanceMinor,
+                  e.value.fixedDeductionsMinor, e.value.annualLeaveDays,
                 ])
             .toList(),
         'attendance': db.attendance
@@ -237,24 +243,43 @@ class BackupService {
                   r.recordedAt.toIso8601String(),
                 ])
             .toList(),
+        'absences': db.absences
+            .map((a) => [
+                  a.id, a.employeeId, a.day.toIso8601String(), a.reason,
+                  a.at.toIso8601String(),
+                ])
+            .toList(),
         'leaves': db.leaves
             .map((l) => [
                   l.id, l.employeeId, l.days, l.unpaid,
                   l.from.toIso8601String(), l.approvedBy,
                   l.at.toIso8601String(),
+                  l.type.name, l.toDate?.toIso8601String(), l.note,
+                  l.cancelled,
                 ])
             .toList(),
         'advances': db.advances
             .map((a) => [
                   a.id, a.employeeId, a.registerId, a.amountMinor, a.memo,
-                  a.actor, a.at.toIso8601String(),
+                  a.actor, a.at.toIso8601String(), a.installments,
+                  a.settledMinor,
                 ])
             .toList(),
         'payrollRuns': db.payrollRuns.map((k, r) => MapEntry(k, [
               r.id, r.employeeId, r.period, r.grossMinor,
               r.unpaidLeaveDeductionMinor, r.netMinor,
               r.advanceDeductionMinor, r.cashPaidMinor, r.registerId,
+              r.paidAt.toIso8601String(), r.allowancesMinor,
+              r.fixedDeductionsMinor,
             ])),
+        'payrollBatches': db.payrollBatches
+            .map((b) => [
+                  b.id, b.period, b.registerId, b.employeeCount,
+                  b.totalNetMinor, b.totalAdvanceMinor, b.totalCashMinor,
+                  b.actor, b.at.toIso8601String(),
+                  b.lines.map((r) => r.id).toList(),
+                ])
+            .toList(),
         'fixedAssets': db.fixedAssets.entries
             .map((e) => [
                   e.key, e.value.name, e.value.category, e.value.costMinor,
@@ -342,6 +367,21 @@ class BackupService {
     DateTime d(dynamic v) => DateTime.parse(v as String);
     int i(dynamic v) => v as int;
     String st(dynamic v) => v as String;
+    // حقول الموارد البشرية الجديدة — النسخ القديمة تُستعاد بقيمها الافتراضية.
+    String _optStr(List row, int idx, {String fallback = ''}) =>
+        row.length > idx && row[idx] != null ? row[idx] as String : fallback;
+    int _optInt(List row, int idx, {int fallback = 0}) =>
+        row.length > idx && row[idx] != null ? row[idx] as int : fallback;
+    DateTime? _optDate(List row, int idx) =>
+        row.length > idx && row[idx] != null ? DateTime.parse(row[idx] as String) : null;
+    LeaveType _optLeaveType(List row, int idx) {
+      if (row.length <= idx || row[idx] == null) return LeaveType.annual;
+      final name = row[idx] as String;
+      for (final t in LeaveType.values) {
+        if (t.name == name) return t;
+      }
+      return LeaveType.annual;
+    }
 
     // التدقيق أولاً — إلحاق الصفوف الأصلية يعيد إنتاج السلسلة حرفياً.
     db.audit.truncateTo(0);
@@ -608,7 +648,17 @@ class BackupService {
               branchId: i(r[5]),
               warehouseId: i(r[6]),
               createdAt: d(r[7]),
-              deletion: _delFrom(r[8])))));
+              deletion: _delFrom(r[8]),
+              phone: _optStr(r, 9),
+              idNumber: _optStr(r, 10),
+              department: _optStr(r, 11),
+              hireDate: _optDate(r, 12),
+              contractType: _optStr(r, 13, fallback: 'fullTime'),
+              housingAllowanceMinor: _optInt(r, 14),
+              transportAllowanceMinor: _optInt(r, 15),
+              phoneAllowanceMinor: _optInt(r, 16),
+              fixedDeductionsMinor: _optInt(r, 17),
+              annualLeaveDays: _optInt(r, 18, fallback: 21)))));
     db.attendance
       ..clear()
       ..addAll((s['attendance'] as List).map((r) => AttendanceRecord(
@@ -616,8 +666,16 @@ class BackupService {
           employeeId: st(r[1]),
           day: d(r[2]),
           checkInMinutes: i(r[3]),
-          checkOutMinutes: i(r[4]),
+          checkOutMinutes: r[4] == null ? null : i(r[4]),
           recordedAt: d(r[5]))));
+    db.absences
+      ..clear()
+      ..addAll((s['absences'] as List? ?? const []).map((r) => AbsenceRecord(
+          id: st(r[0]),
+          employeeId: st(r[1]),
+          day: d(r[2]),
+          reason: st(r[3]),
+          at: d(r[4]))));
     db.leaves
       ..clear()
       ..addAll((s['leaves'] as List).map((r) => LeaveState(
@@ -627,7 +685,11 @@ class BackupService {
           unpaid: r[3] as bool,
           from: d(r[4]),
           approvedBy: st(r[5]),
-          at: d(r[6]))));
+          at: d(r[6]),
+          type: _optLeaveType(r, 7),
+          toDate: _optDate(r, 8),
+          note: _optStr(r, 9),
+          cancelled: r.length > 10 && r[10] == true))));
     db.advances
       ..clear()
       ..addAll((s['advances'] as List).map((r) => AdvanceState(
@@ -637,7 +699,9 @@ class BackupService {
           amountMinor: i(r[3]),
           memo: st(r[4]),
           actor: st(r[5]),
-          at: d(r[6]))));
+          at: d(r[6]),
+          installments: _optInt(r, 7, fallback: 1),
+          settledMinor: _optInt(r, 8))));
     db.payrollRuns
       ..clear()
       ..addEntries((s['payrollRuns'] as Map<String, dynamic>).entries.map((e) => MapEntry(
@@ -651,7 +715,30 @@ class BackupService {
               netMinor: i(e.value[5]),
               advanceDeductionMinor: i(e.value[6]),
               cashPaidMinor: i(e.value[7]),
-              registerId: e.value[8] as String?))));
+              registerId: e.value[8] as String?,
+              paidAt: _optDate(e.value, 9) ?? DateTime.utc(2026, 1, 1),
+              allowancesMinor: _optInt(e.value, 10),
+              fixedDeductionsMinor: _optInt(e.value, 11)))));
+    db.payrollBatches
+      ..clear()
+      ..addAll(((s['payrollBatches'] as List?) ?? const []).map((r) {
+        final runIds = (r[9] as List).cast<String>().toSet();
+        final lines = db.payrollRuns.values
+            .where((pr) => runIds.contains(pr.id))
+            .toList()
+          ..sort((a, b) => a.id.compareTo(b.id));
+        return PayrollBatchState(
+            id: st(r[0]),
+            period: st(r[1]),
+            registerId: st(r[2]),
+            employeeCount: i(r[3]),
+            totalNetMinor: i(r[4]),
+            totalAdvanceMinor: i(r[5]),
+            totalCashMinor: i(r[6]),
+            lines: lines,
+            actor: st(r[7]),
+            at: d(r[8]));
+      })));
     db.fixedAssets
       ..clear()
       ..addEntries((s['fixedAssets'] as List).map((r) => MapEntry(

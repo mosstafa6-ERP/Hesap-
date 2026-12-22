@@ -193,8 +193,14 @@ class InMemoryDb {
   /// السلف النقدية من الصناديق (إلحاقي).
   final List<AdvanceState> advances = [];
 
+  /// الغيابات المسجّلة بيوم وسبب (إلحاقي) — الملخص الشهري.
+  final List<AbsenceRecord> absences = [];
+
   /// المسيوبات الصادرة: 'empId:YYYY-MM' → نتيجة (منع التكرار).
   final Map<String, PayrollResult> payrollRuns = {};
+
+  /// سجل المسيورات الكاملة للشهر — قائمة المسيورات السابقة للعرض.
+  final List<PayrollBatchState> payrollBatches = [];
 
   // ── جداول الأصول الثابتة والمصروفات — بطاقة T16 ──
   /// جدول الأصول الثابتة: assetId → كيان (حذف منطقي).
@@ -299,7 +305,9 @@ class InMemoryDb {
     final attendanceSnap = List<AttendanceRecord>.of(attendance);
     final leavesSnap = List<LeaveState>.of(leaves);
     final advancesSnap = List<AdvanceState>.of(advances);
+    final absencesSnap = List<AbsenceRecord>.of(absences);
     final payrollSnap = Map<String, PayrollResult>.of(payrollRuns);
+    final payrollBatchesSnap = List<PayrollBatchState>.of(payrollBatches);
     final fixedAssetsSnap = Map<String, FixedAssetState>.of(fixedAssets);
     final depreciationSnap = Map<String, DepreciationRecord>.of(depreciationRuns);
     final costCentersSnap = Map<String, CostCenterState>.of(costCenters);
@@ -393,9 +401,15 @@ class InMemoryDb {
       advances
         ..clear()
         ..addAll(advancesSnap);
+      absences
+        ..clear()
+        ..addAll(absencesSnap);
       payrollRuns
         ..clear()
         ..addAll(payrollSnap);
+      payrollBatches
+        ..clear()
+        ..addAll(payrollBatchesSnap);
       fixedAssets
         ..clear()
         ..addAll(fixedAssetsSnap);

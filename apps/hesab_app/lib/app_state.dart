@@ -287,10 +287,10 @@ class AppState extends ChangeNotifier {
     productsAdvanced = ProductAdvancedService(db, products);
     customersService = CustomerService(db);
     customerSupplierService = CustomerSupplierService(db);
-    hrService = HrService(db, cash);
+    periods = PeriodLockingService();
+    hrService = HrService(db, cash, periods: periods);
     assetsService = FixedAssetsService(db, cash);
     expensesService = ExpenseService(db, cash);
-    periods = PeriodLockingService();
     returnsService = SaleReturnService(db, periods, inventory);
     agentAdvanced = AiAgentAdvancedService(db, cash);
     reportsAdvanced = AdvancedReportsService(db);
@@ -630,6 +630,27 @@ class AppState extends ChangeNotifier {
       ..sort((a, b) => a.id.compareTo(b.id));
     return List.unmodifiable(list);
   }
+
+  /// كل الموظفون بما فيهم المعطلون — لقائمة «المعطلين» في الموارد البشرية.
+  List<EmployeeState> get employeesAll {
+    final list = db.employees.values.toList()
+      ..sort((a, b) => a.id.compareTo(b.id));
+    return List.unmodifiable(list);
+  }
+
+  /// سجلات الحضور — الأحدث أولاً (لشاشة الموارد البشرية).
+  List<AttendanceRecord> get attendance =>
+      List.unmodifiable(db.attendance.reversed);
+
+  /// الإجازات المعتمدة — الأحدث أولاً.
+  List<LeaveState> get leaves => List.unmodifiable(db.leaves.reversed);
+
+  /// السلف النقدية — الأحدث أولاً.
+  List<AdvanceState> get advances => List.unmodifiable(db.advances.reversed);
+
+  /// سجل المسيورات الكاملة — الأحدث أولاً.
+  List<PayrollBatchState> get payrollBatches =>
+      List.unmodifiable(db.payrollBatches.reversed);
 
   /// الأصول الثابتة النشطة.
   List<FixedAssetState> get fixedAssets {
