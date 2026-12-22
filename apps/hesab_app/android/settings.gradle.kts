@@ -20,8 +20,9 @@ println("بوابة المكونات: altInsideAndroid existsFile=${altRoot.isFi
 val rootFileToUse = sequenceOf(rootPluginsFile, localPluginsFile, altRoot)
     .firstOrNull { it.isFile }
 if (rootFileToUse != null) {
-    val parsedDiag = groovy.json.JsonSlurper().parseText(rootFileToUse.readText())
-    val androidList = (parsedDiag["plugins"] as? Map<*, *>)?.get("android")
+    val parsedDiag = groovy.json.JsonSlurper().parseText(rootFileToUse.readText()) as Map<*, *>
+    val pluginsMap = parsedDiag["plugins"] as? Map<*, *>
+    val androidList = pluginsMap?.get("android")
     println("بوابة المكونات: source=${rootFileToUse} androidPlugins=${androidList}")
     if (!localPluginsFile.isFile && rootFileToUse != localPluginsFile) {
         val raw = rootFileToUse.readText()
