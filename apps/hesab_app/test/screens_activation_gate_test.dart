@@ -11,7 +11,7 @@
 ///    فوري بصنف عبر الخدمة المختبرة، وبعد الربط الصنف يدخل السلة
 ///    مباشرة والباركود يعمل في كل المسارات اللاحقة.
 /// 4) «طباعة باركود» صارت ملصقاً حقيقياً: أشرطة Code 39 بمواصفة
-///    ISO 16388 (جدول الـ 43 حرفاً متحقَّق قاعده بالاختبار نفسه) +
+///    ISO 16388 (جدول الـ 43 حرفاً متحقّق قاعده بالاختبار نفسه) +
 ///    النص المقروء + زر نسخ.
 library;
 
@@ -329,7 +329,7 @@ void main() {
     // الخارج عن الأبجدية والفارغ — null بلا رمية.
     expect(code39Encode(''), isNull);
     expect(code39Encode('A@B'), isNull);
-    // باركود البذرة يرمَّز كاملاً.
+    // باركود البذرة يرمّز كاملاً.
     expect(code39Encode('BC-100'), isNotNull);
   });
 
@@ -377,21 +377,21 @@ void main() {
 
   // ── 5) اتساق الإصدار ──
 
-  test('اتساق الإصدار: 6.8.0+73 في pubspecين وversion.dart والإطار ASCII',
+  test('اتساق الإصدار: 7.0.0+74 في pubspecين وversion.dart والإطار ASCII',
       () {
-    expect(kAppVersion, '6.8.0');
-    expect(kAppBuild, 73);
+    expect(kAppVersion, '7.0.0');
+    expect(kAppBuild, 74);
     // pubspec التطبيق (من الجذر أو من التطبيق حسب مكان التشغيل).
     final appPubspec = File('apps/hesab_app/pubspec.yaml').existsSync()
         ? File('apps/hesab_app/pubspec.yaml').readAsStringSync()
         : File('pubspec.yaml').readAsStringSync();
-    expect(appPubspec, contains('version: 6.8.0+73'));
+    expect(appPubspec, contains('version: 7.0.0+74'));
     // pubspec الجذر عند التشغيل من الجذر.
     final rootPubspec = File('pubspec.yaml');
     if (rootPubspec.existsSync()) {
-      expect(rootPubspec.readAsStringSync(), contains('version: 6.8.0+73'));
+      expect(rootPubspec.readAsStringSync(), contains('version: 7.0.0+74'));
     }
     // الإطار الأول ASCII يحمل رقم البناء الحقيقي.
-    expect(kAsciiBootTitle, 'HESAB+ BUILD 73');
+    expect(kAsciiBootTitle, 'HESAB+ BUILD 74');
   });
 }
