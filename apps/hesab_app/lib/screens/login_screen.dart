@@ -8,6 +8,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:governance/governance.dart';
 
 import '../app_state.dart';
 import '../version.dart' show kAppName;

@@ -1,4 +1,10 @@
 /// حساب+ — واجهة 2026: الهيكل الجذري الاستجابي (RTL).
+///
+/// قاعدة الهاتف أولاً: على الشاشات الأضيق من 700 بكسل لا يوجد شريط جانبي
+/// ثابت إطلاقاً — المحتوى يأخذ كامل العرض، والتنقل عبر Drawer منسدل يفتحه
+/// زر القائمة. على الشاشات العريضة: الشريط ثابت + Expanded للمحتوى.
+/// كل شاشة تعمل فوق النواة الوظيفية (hisab_core) عبر [AppState]: عمليات
+/// ذرّية، RBAC من طبقة الخدمة، سجل تدقيق بسلسلة هاش، ومال int بالوحدة الصغرى.
 library;
 
 import 'dart:async';
@@ -39,6 +45,11 @@ import 'widgets/app_ui.dart' show showSnack;
 const double kNarrowBreakpoint = 700;
 
 /// القاعدة الذهبية 6.0.7+55 — نقطة الدخول الفعلية لحزمة التطبيق.
+///
+/// main() متزامن من سطرين حصراً: ضبط الربط ثم `runApp(HesabBootstrapApp())`
+/// فوراً — نفس مسار BOOT TEST الذي أثبت نجاحه على أندرويد 13 حرفياً
+/// (النطاق الجذري، بلا runZonedGuarded حول الإطار الأول ولا أي انتظار).
+/// كل التهيئة تجري بعد أول إطار داخل [HesabBootstrapApp].
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const HesabBootstrapApp());
@@ -46,6 +57,12 @@ void main() {
 
 /// MaterialApp الموحّد للتطبيق كله — لغته العربية الصريحة واتجاهه RTL
 /// وبوابة الخطأ القاتل [FatalErrorGate] داخله.
+///
+/// محليات Flutter الرسمية (`flutter_localizations`) مركّبة بمDelegate
+/// الرسمية واللغة العربية الأولى في supportedLocales، فتتحمل واجهات
+/// Material الاتجاه RTL والتوطين العربي من الإطار الأول (تحميل
+/// GlobalMaterialLocalizations متزامن SynchronousFuture — لا إطار
+/// وسيط فارغ إطلاقاً).
 MaterialApp buildHesabMaterialApp(Widget home) {
   return MaterialApp(
     title: 'حـساب+ | واجهة 2026',
@@ -57,14 +74,21 @@ MaterialApp buildHesabMaterialApp(Widget home) {
       colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2563EB)),
       useMaterial3: true,
       fontFamily: 'Roboto',
+      // علاج الجمد 6.1.1+57: الرموز العربية تُحلّ من الخط العربي المرفق
+      // داخل الـ APK حصراً (NotoSansArabic في FontManifest) — لا عدّ
+      // خطوط نظامية إطلاقاً على مسار عرض النص، فلا تعليق تخطيط عربي
+      // على أجهزة تفشل في عدّ الخطوط البديلة النظامية.
       fontFamilyFallback: const ['NotoSansArabic'],
     ),
+    // بوابة الخطأ القاتل: أي استثناء غير ملتقط بعد الإقلاع يعرض شاشة
+    // حمراء بنص الاستثناء وStackTrace بدل أي شاشة بيضاء/رمادية.
     builder: (context, child) => FatalErrorGate(child: child!),
     home: home,
   );
 }
 
 class HesabApp extends StatelessWidget {
+  /// حالة التطبيق المحقونة — للاختبارات؛ null يعني إنشاء حالة حقيقية.
   final AppState? appState;
 
   const HesabApp({super.key, this.appState});
@@ -76,8 +100,16 @@ class HesabApp extends StatelessWidget {
 }
 
 class RootShell extends StatefulWidget {
+  /// حالة محقونة من الخارج (الاختبارات) — أو حالة جديدة حقيقية.
   final AppState? appState;
+
+  /// خدمة الأذونات المحقونة — للاختبارات وكيلاً وهمياً؛ null يعني
+  /// الوكيل الحقيقي فوق المنصة.
   final AppPermissionService? permissionService;
+
+  /// حوار الإشعارات اللطيف (أول تشغيل) — يُفعّل من نقطة الإقلاع
+  /// الحقيقية حصراً (HesabBootstrapApp)؛ كل مسارات الاختبار التي
+  /// تضخ RootShell/HesabApp مباشرة تبقى صامتة كالسابق.
   final bool showNotificationsPrompt;
 
   const RootShell({
@@ -94,18 +126,32 @@ class RootShell extends StatefulWidget {
 class _RootShellState extends State<RootShell> {
   late final AppState state;
 
+  /// مفتاح الـ Scaffold الجذري — للتحقق من حالة الـ Drawer في مسار زر
+  /// الرجوع (إغلاقه بدل الخروج من التطبيق).
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
+  /// لحظة آخر محاولة خروج على لوحة القيادة — لنمط «اضغط رجوع مرة أخرى
+  /// للخروج» خلال ثانيتين فلا خروج عرضياً بنقرة واحدة.
   DateTime? _lastExitAttempt;
 
+  /// عُرض حوار الإشعارات في هذا الإقلاع — مرة واحدة حصراً لا أكثر.
   bool _notificationsPromptScheduled = false;
 
   @override
   void initState() {
     super.initState();
+    // ضمانة إضافية: التقاط الأخطاء مفعّل من أي مسار إقلاع (الجذر أو اختبار).
+    // installErrorCapture عملية واحدة بلا تكديس، ولا تلمس ErrorWidget.builder
+    // (إطار الاختبار يمنع تغييره داخل الاختبارات — والاستبدال الكامل يجري
+    // حصراً في نقاط الإقلاع الحقيقية installDiagnostics خارج نطاقات الاختبار).
     installErrorCapture();
     state = widget.appState ?? AppState();
     state.addListener(_refresh);
+    // لا استدعاء initialize هنا إطلاقاً (6.0.7+55): التهيئة الوحيدة تجري في
+    // [HesabBootstrapApp] الذي ينتظرها بالكامل قبل تركيب هذا الهيكل —
+    // استدعاؤها هنا مرة ثانية كان تكراراً مزدوجاً لنفس المسار. الهيكل
+    // يعرض فقط الحالات الثلاث الصريحة: تحميل / خطأ مع إعادة المحاولة /
+    // اللوحة، وinitialize نفسها idempotent فلا تُنفّذ مرتين ولو استُدعيت.
   }
 
   @override
@@ -121,6 +167,8 @@ class _RootShellState extends State<RootShell> {
 
   // ── حوار الإشعارات اللطيف (6.8.0+73) ──
 
+  /// جدولة حوار الإشعارات مرة واحدة في الإقلاع حصراً: أول تشغيل حقيقي
+  /// (بذرة أولى) ولم يرفض المستخدمه — بلا أي طلب جماعي ولا تكرار تلقائي.
   void _maybeScheduleNotificationsPrompt() {
     if (!widget.showNotificationsPrompt || _notificationsPromptScheduled) {
       return;
@@ -210,6 +258,9 @@ class _RootShellState extends State<RootShell> {
           builder: (scaffoldCtx) => Scaffold(
           key: _scaffoldKey,
           appBar: AppBar(
+            // زر الرجوع الواضح في كل شاشة فرعية غير لوحة القيادة —
+            // الضغط عليه يعيد لوحة القيادة بلا خروج. في لوحة القيادة
+            // يبقى زر القائمة (Hamburger) لفتح الـ Drawer تلقائياً.
             leading: section == AppSection.dashboard
                 ? null
                 : IconButton(
@@ -217,6 +268,9 @@ class _RootShellState extends State<RootShell> {
                     tooltip: 'عودة إلى لوحة القيادة',
                     onPressed: () => _handleBack(false, null),
                   ),
+            // الضغط المطول على العنوان = عرض مؤقت لشريط التشخيص (ثماني
+            // ثوانٍ ثم يختفي وحده) — مخفي افتراضياً ولا يشغل مساحة دائمة
+            // أعلى الشاشة، والتفعيل الدائم من مفتاح الإعدادات حصراً.
             title: GestureDetector(
               onLongPress: showDiagnosticsBarTemporarily,
               child: Text(
