@@ -11,22 +11,37 @@ val pluginsProjectDir = rootProject.projectDir.parentFile // apps/hesab_app
 val repoRootDir = pluginsProjectDir.parentFile // جذر المستودع
 val localPluginsFile = File(pluginsProjectDir, ".flutter-plugins-dependencies")
 val rootPluginsFile = File(repoRootDir, ".flutter-plugins-dependencies")
-if (!localPluginsFile.isFile && rootPluginsFile.isFile) {
-    val raw = rootPluginsFile.readText()
-    val parsed = groovy.json.JsonSlurper().parseText(raw)
-    fun fixPaths(node: Any?): Any? = when (node) {
-        is Map<*, *> -> node.entries.associate { (key, value) ->
-            if (key == "path" && value is String && !File(value).isAbsolute) {
-                key to File(repoRootDir, value).canonicalPath
-            } else {
-                key to fixPaths(value)
+// تشخيص 6.8.0+73 — أين الملف فعلاً وماذا يحوي قسم android؟
+println("بوابة المكونات: settingsDir=${rootProject.projectDir}")
+println("بوابة المكونات: pluginsProjectDir=${pluginsProjectDir} existsFile=${localPluginsFile.isFile}")
+println("بوابة المكونات: repoRootDir=${repoRootDir} existsFile=${rootPluginsFile.isFile}")
+val altRoot = File(rootProject.projectDir, ".flutter-plugins-dependencies")
+println("بوابة المكونات: altInsideAndroid existsFile=${altRoot.isFile}")
+val rootFileToUse = sequenceOf(rootPluginsFile, localPluginsFile, altRoot)
+    .firstOrNull { it.isFile }
+if (rootFileToUse != null) {
+    val parsedDiag = groovy.json.JsonSlurper().parseText(rootFileToUse.readText())
+    val androidList = (parsedDiag["plugins"] as? Map<*, *>)?.get("android")
+    println("بوابة المكونات: source=${rootFileToUse} androidPlugins=${androidList}")
+    if (!localPluginsFile.isFile && rootFileToUse != localPluginsFile) {
+        val raw = rootFileToUse.readText()
+        val parsed = groovy.json.JsonSlurper().parseText(raw)
+        fun fixPaths(node: Any?): Any? = when (node) {
+            is Map<*, *> -> node.entries.associate { (key, value) ->
+                if (key == "path" && value is String && !File(value).isAbsolute) {
+                    key to File(repoRootDir, value).canonicalPath
+                } else {
+                    key to fixPaths(value)
+                }
             }
+            is List<*> -> node.map { fixPaths(it) }
+            else -> node
         }
-        is List<*> -> node.map { fixPaths(it) }
-        else -> node
+        localPluginsFile.writeText(groovy.json.JsonOutput.toJson(fixPaths(parsed)))
+        println("بوابة المكونات: توليد apps/hesab_app/.flutter-plugins-dependencies بمسارات مطلقة")
     }
-    localPluginsFile.writeText(groovy.json.JsonOutput.toJson(fixPaths(parsed)))
-    println("بوابة المكونات: توليد apps/hesab_app/.flutter-plugins-dependencies من ملف الجذر بمسارات مطلقة")
+} else {
+    println("بوابة المكونات: لا ملف حلّ مكونات في أي مسار معروف!")
 }
 
 pluginManagement {
