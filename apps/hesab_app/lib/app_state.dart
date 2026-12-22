@@ -69,7 +69,7 @@ enum AppSection {
         AppSection.aiAgent => '✦',
         AppSection.items => '▤',
         AppSection.customers => '☻',
-        AppSection.suppliers => '⛟',
+        AppSection.suppliers => 'udem9',
         AppSection.accounts => '∑',
         AppSection.reports => '▥',
         AppSection.hr => '⚽',
@@ -110,7 +110,7 @@ class AppState extends ChangeNotifier {
   late final LoginAttemptGuard loginGuard =
       LoginAttemptGuard(persistence: secureKv);
 
-  /// بوابة المصادقة الحقيقية (7.0.0+74): تُفعَّل من نقاط الإقلاع الحقيقية
+  /// بوابة المصادقة الحقيقية (7.0.0+74): تُفعّل من نقاط الإقلاع الحقيقية
   /// حصراً (HesabBootstrapApp) فتفتح شاشة الدخول/إنشاء المالك؛ وكل
   /// مسارات الاختبار القديمة تبقى بلا بوابة (سلوكها الموثق حرفياً —
   /// جلسة مدير محلية افتراضية) بينما للبوابة الجديدة اختباراتها الإلزامية.
@@ -400,7 +400,7 @@ class AppState extends ChangeNotifier {
 
         await _bootStep('seed', () async {
           // المسار المؤهّل: البذرة بعد وجود جلسة حقيقية حصراً — بلا جلسة
-          // لا تُكتب صفوف تدقيق «مالك-النظام» إطلاقاً، والبذرة تؤجَّل
+          // لا تُكتب صفوف تدقيق «مالك-النظام» إطلاقاً، والبذرة تؤجّل
           // إلى لحظة إنشاء المالك أو الدخول (idempotent حرفياً).
           if (!authGateEnabled || _session != null) _seedFirstRun();
         });
@@ -494,13 +494,13 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  // ═══════════════════════════════════════════════════════════════════════
+  // ═════════════════════════════════════════════════════════════════════
   // المستخدمون والجلسة الحقيقية — 7.0.0+74 (دخول/مستخدمون داخل الجهاز)
-  // ═══════════════════════════════════════════════════════════════════════
+  // ═════════════════════════════════════════════════════════════════════
 
   /// مرحلة واجهة المصادقة الحالية — نقطة التوجيه الوحيدة لجذر الهيكل:
   /// جدول users فارغ → إنشاء المالك؛ بلا جلسة صالحة → الدخول؛ وإلا اللوحة.
-  /// (بدون البوابة المؤهَّلة تعود [AuthUiPhase.shell] دائماً — سلوك المسارات
+  /// (بدون البوابة المؤهّلة تعود [AuthUiPhase.shell] دائماً — سلوك المسارات
   /// القديمة الموثق حرفياً.)
   AuthUiPhase get authPhase {
     if (!authGateEnabled) return AuthUiPhase.shell;
@@ -515,7 +515,7 @@ class AppState extends ChangeNotifier {
     return AuthUiPhase.shell;
   }
 
-  /// استعادة الجلسة المحفوظة من التخزين الآمن — خطوة إقلاع للمسار المؤهَّل:
+  /// استعادة الجلسة المحفوظة من التخزين الآمن — خطوة إقلاع للمسار المؤهّل:
   /// مستخدم موجود ونشط ⇒ جلسة كاملة؛ غير موجود أو معطل ⇒ مسح الجلسة
   /// المحفوظة حصراً فتفتح شاشة الدخول (المعطل لا يعود بحفظ قديم أبداً).
   Future<void> restoreSavedSession() async {
@@ -549,7 +549,7 @@ class AppState extends ChangeNotifier {
         throw StateError(
             'يوجد مستخدمون بالفعل — إنشاء المالك لمرة واحدة حصراً');
       }
-      PasswordPolicy.validateCredential(role: Role.manager, password: password);
+      PasswordPolicy.validateCredential(role: Role.manager, secret: password);
       final trimmedPin = (pin ?? '').trim();
       if (trimmedPin.isNotEmpty) PasswordPolicy.validatePin(trimmedPin);
       final trimmedId = username.trim();
@@ -638,7 +638,7 @@ class AppState extends ChangeNotifier {
     int branchId = 1,
   }) {
     return runOp('user-register', () {
-      PasswordPolicy.validateCredential(role: role, password: secret);
+      PasswordPolicy.validateCredential(role: role, secret: secret);
       final trimmedPin = (pin ?? '').trim();
       if (trimmedPin.isNotEmpty) PasswordPolicy.validatePin(trimmedPin);
       auth.registerUser(
@@ -688,7 +688,7 @@ class AppState extends ChangeNotifier {
   }
 
   /// إعادة تعيين بيانات الدخول (كلمة مرور و/أو PIN) — المدير حصراً
-  /// وسياسة الدخول تُطبَّق حسب دور المستخدم الهدف.
+  /// وسياسة الدخول تُطبّق حسب دور المستخدم الهدف.
   ({bool ok, String message}) resetUserCredential({
     required String username,
     String? newPassword,
@@ -702,7 +702,7 @@ class AppState extends ChangeNotifier {
       final trimmedPin = (newPin ?? '').trim();
       if (newPassword != null && newPassword.isNotEmpty) {
         PasswordPolicy.validateCredential(
-            role: target.role, password: newPassword);
+            role: target.role, secret: newPassword);
       }
       if (trimmedPin.isNotEmpty) PasswordPolicy.validatePin(trimmedPin);
       auth.resetCredential(
@@ -734,7 +734,7 @@ class AppState extends ChangeNotifier {
   /// تنفيذ عملية داخل معاملة ذرّية — الفشل يعود رسالة دون أي أثر.
   ///
   /// كل استثناءات الخدمات المعرّفة برسائل عربية تُلتقط صراحةً هنا وتُعرض
-  /// رسالة رفضها على الشاشة، وشبكة أمان أخيرة تلتقط أي استثناء متبقٍّ
+  /// رسالة رفضها على الشاشة، وشبكة أمان أخيرة تلتقط أي استثناء متبقٍّ
   /// فلا يُسقط أي زر الواجهة أبداً (لا شاشة حمراء من نقرة زر).
   ({bool ok, String message}) runOp(String name, String Function() body) {
     try {
@@ -782,14 +782,14 @@ class AppState extends ChangeNotifier {
             _friendlyMessage(e.message?.toString() ?? 'وسائط غير صالحة'),
       );
     } on Exception catch (e) {
-      // شبكة الأمان الأخيرة — أي استثناء متبقٍ يعود رسالة رفض ولا يُسقط
+      // شبكة الأمان الأخيرة — أي استثناء متبقٍّ يعود رسالة رفض ولا يُسقط
       // الواجهة أبداً (رسائل الخدمات كلها عربية أصلاً).
       return (ok: false, message: _friendlyMessage(e.toString()));
     }
   }
 
   /// رسالة عربية قصيرة مفهومة لرفض صلاحية — بلا اسم الاستثناء ولا اسم
-  /// الصلاحية الإنجليزي ولا أي مصطلح تقني على الشاشة:
+  /// الصلاحية الإنجليزي ولا أي مصطلح تقني:
   /// • صلاحية المدير حصراً → «هذا الإجراء متاح للمدير فقط».
   /// • غير ذلك → «ليست لديك صلاحية لهذا الإجراء».
   static String _permissionMessageAr(PermissionDeniedException e) {
@@ -809,362 +809,3 @@ class AppState extends ChangeNotifier {
         RegExp(r'^[A-Za-z_][A-Za-z0-9_]*:\s*([\s\S]+)$').firstMatch(m);
     return match?.group(1)?.trim() ?? m;
   }
-
-  /// أرصدة الصناديق النشطة — للوحة الرئيسية (لقطة مخزنة بين إشارتين).
-  List<CashRegisterState> get registers => _snapshot(
-        () => Object.hash(_dataVersion, db.cashRegisters.length, db.audit.length),
-        _registersSnapshot,
-        _registersSnapshotStamp,
-        () => cash.activeRegisters(branchId: 1),
-        (value, stamp) {
-          _registersSnapshot = value;
-          _registersSnapshotStamp = stamp;
-        },
-      );
-
-  /// فواتير البيع للفرع (لقطة مخزنة بين إشارتين).
-  List<SalesInvoiceState> get invoices => _snapshot(
-        () => Object.hash(_dataVersion, db.salesInvoices.length, db.audit.length),
-        _invoicesSnapshot,
-        _invoicesSnapshotStamp,
-        () => sales.invoicesOfBranch(1),
-        (value, stamp) {
-          _invoicesSnapshot = value;
-          _invoicesSnapshotStamp = stamp;
-        },
-      );
-
-  /// التنبيهات الذكية (لقطة مخزنة) — بصمة تجمع عدّاد البيانات ووعاء
-  /// الوقت بخمس دقائق: فحوص الصلاحية والاشتراكات والرواتب لا تتغير
-  /// أسرع من ذلك، وكل عملية مالية عبر runOp تبطل اللقطة فوراً.
-  List<AlertItem> get activeAlerts => _snapshot(
-        () => Object.hash(_dataVersion,
-            DateTime.now().toUtc().millisecondsSinceEpoch ~/ 300000),
-        _alertsSnapshot,
-        _alertsSnapshotStamp,
-        () => alertService.collect(asOf: DateTime.now().toUtc()),
-        (value, stamp) {
-          _alertsSnapshot = value;
-          _alertsSnapshotStamp = stamp;
-        },
-      );
-
-  /// شعارات الوكيل الذكي بالتنبيهات — لقطة مخزنة كالتنبيهات حصراً:
-  /// القراءة داخل build تقرأ القيمة المخزنة ولا تعيد التجميع أبداً.
-  AgentBadgeSummary get activeBadges => _snapshot(
-        () => Object.hash(_dataVersion,
-            DateTime.now().toUtc().millisecondsSinceEpoch ~/ 300000),
-        _badgesSnapshot,
-        _badgesSnapshotStamp,
-        () => agentBadges.badges(asOf: DateTime.now().toUtc()),
-        (value, stamp) {
-          _badgesSnapshot = value;
-          _badgesSnapshotStamp = stamp;
-        },
-      );
-
-  /// أوامر الشراء مرتبة بالأحدث.
-  List<PurchaseOrderState> get purchaseOrders {
-    final list = db.purchaseOrders.values.toList()
-      ..sort((a, b) => b.id.compareTo(a.id));
-    return List.unmodifiable(list);
-  }
-
-  /// فواتير الموردين.
-  List<SupplierInvoiceState> get supplierInvoices {
-    final list = db.supplierInvoices.values.toList()
-      ..sort((a, b) => b.id.compareTo(a.id));
-    return List.unmodifiable(list);
-  }
-
-  /// فواتير الشراء المباشر (6.6.0) — مرتبة بالأحدث.
-  List<DirectPurchaseInvoiceState> get directPurchaseInvoices {
-    final list = db.directPurchaseInvoices.values.toList()
-      ..sort((a, b) => b.id.compareTo(a.id));
-    return List.unmodifiable(list);
-  }
-
-  /// سندات الاستلام — للمطابقة الثلاثية على الشاشة (بطاقة T9).
-  List<GoodsReceiptState> get goodsReceipts {
-    final list = db.goodsReceipts.values.toList()
-      ..sort((a, b) => a.id.compareTo(b.id));
-    return List.unmodifiable(list);
-  }
-
-  /// تحويلات المستودعات.
-  List<WarehouseTransferState> get transferLog =>
-      List.unmodifiable(db.warehouseTransfers.reversed);
-
-  /// أصناف الفرع النشطة (لقطة مخزنة بين إشارتين).
-  List<ItemState> get items => _snapshot(
-        () => Object.hash(_dataVersion, db.items.length, db.audit.length),
-        _itemsSnapshot,
-        _itemsSnapshotStamp,
-        () {
-          final list = db.items.values.where((i) => !i.isDeleted).toList()
-            ..sort((a, b) => a.id.compareTo(b.id));
-          return List.unmodifiable(list);
-        },
-        (value, stamp) {
-          _itemsSnapshot = value;
-          _itemsSnapshotStamp = stamp;
-        },
-      );
-
-  /// العملاء النشطون (حذف منطقي مستبعد).
-  List<Customer> get customers {
-    final list = db.customers.values.where((c) => !c.isDeleted).toList()
-      ..sort((a, b) => a.id.compareTo(b.id));
-    return List.unmodifiable(list);
-  }
-
-  /// قيود اليومية — الأحدث أولاً (شاشة الحسابات).
-  List<JournalEntry> get journalEntries =>
-      List.unmodifiable(db.journalEntries.reversed);
-
-  /// الموظفون النشطون.
-  List<EmployeeState> get employees {
-    final list = db.employees.values.where((e) => !e.isDeleted).toList()
-      ..sort((a, b) => a.id.compareTo(b.id));
-    return List.unmodifiable(list);
-  }
-
-  /// كل الموظفون بما فيهم المعطلون — لقائمة «المعطلين» في الموارد البشرية.
-  List<EmployeeState> get employeesAll {
-    final list = db.employees.values.toList()
-      ..sort((a, b) => a.id.compareTo(b.id));
-    return List.unmodifiable(list);
-  }
-
-  /// سجلات الحضور — الأحدث أولاً (لشاشة الموارد البشرية).
-  List<AttendanceRecord> get attendance =>
-      List.unmodifiable(db.attendance.reversed);
-
-  /// الإجازات المعتمدة — الأحدث أولاً.
-  List<LeaveState> get leaves => List.unmodifiable(db.leaves.reversed);
-
-  /// السلف النقدية — الأحدث أولاً.
-  List<AdvanceState> get advances => List.unmodifiable(db.advances.reversed);
-
-  /// سجل المسيورات الكاملة — الأحدث أولاً.
-  List<PayrollBatchState> get payrollBatches =>
-      List.unmodifiable(db.payrollBatches.reversed);
-
-  /// الأصول الثابتة النشطة.
-  List<FixedAssetState> get fixedAssets {
-    final list = db.fixedAssets.values.where((a) => !a.isDeleted).toList()
-      ..sort((a, b) => a.id.compareTo(b.id));
-    return List.unmodifiable(list);
-  }
-
-  /// سعر الصرف المعتمد دولار→ليرة بالميكرو (0 إن غاب).
-  int get fxRateUsdToSypMicro => db.fxRates['USD:SYP'] ?? 0;
-
-  /// تحويل مبلغ بالوحدة المصغرة إلى عملة الإبلاغ الأساسية (ل.س):
-  /// الليرة 1:1 والدولار بسعر الصرف المعتمد (حساب int حصراً).
-  int _toBaseSyp(int amountMinor, String currency) {
-    if (currency == 'SYP' || currency == 'SYR') return amountMinor;
-    final rate = fxRateUsdToSypMicro;
-    if (rate <= 0) return amountMinor;
-    return amountMinor * rate ~/ 1000000;
-  }
-
-  /// مؤشرات اللوحة (KPIs) — لقطة آمنة محمية بtry/catch لا تُسقط اللوحة:
-  /// مبيعات اليوم والأرباح وعدد الفواتير وأصناف تحت حد الطلب.
-  ({int salesMinor, int profitMinor, int invoicesCount, int lowStockCount})
-      get dashboardKpis {
-    try {
-      final today = DateTime.now().toUtc();
-      var salesMinor = 0;
-      var profitMinor = 0;
-      var invoicesCount = 0;
-      for (final inv in invoices) {
-        if (inv.status == SalesInvoiceStatus.voided) continue;
-        final d = inv.createdAt.toUtc();
-        if (d.year != today.year || d.month != today.month || d.day != today.day) {
-          continue;
-        }
-        invoicesCount++;
-        for (final line in inv.lines) {
-          final lineBase = _toBaseSyp(line.lineTotalMinor, inv.currencyCode);
-          final costBase =
-              _toBaseSyp(line.costSnapshotMinor * line.qty, inv.currencyCode);
-          salesMinor += lineBase;
-          profitMinor += lineBase - costBase;
-        }
-      }
-      final lowStockCount =
-          items.where((i) => i.minQty > 0 && i.qty < i.minQty).length;
-      return (
-        salesMinor: salesMinor,
-        profitMinor: profitMinor,
-        invoicesCount: invoicesCount,
-        lowStockCount: lowStockCount,
-      );
-    } catch (_) {
-      return (salesMinor: 0, profitMinor: 0, invoicesCount: 0, lowStockCount: 0);
-    }
-  }
-
-  /// هل يرى الدور الحالي هذا القسم في الواجهة؟ — حجب البطاقات والشاشات
-  /// وفق مصفوفة RBAC في governance (والرفض النهائي في طبقة الخدمة دائماً):
-  /// المدير والمحاسب يروان كل شيء، والكاشير سطح بيع حصراً، وأمين المخزن
-  /// مخزون ومشتريات حصراً، ودور الموارد البشرية شاشته وتقارير فقط.
-  bool canSee(AppSection section) => switch (session.role) {
-        Role.manager => true,
-        Role.accountant => true,
-        Role.cashier => switch (section) {
-            // سطح الكاشير الحقيقي: الرئيسية + نقطة البيع + الفواتير حصراً —
-            // لا إعدادات ولا حوكمة ولا موارد بشرية ولا تقارير مالية.
-            AppSection.dashboard ||
-            AppSection.pos ||
-            AppSection.invoices => true,
-            _ => false,
-          },
-        Role.warehouseKeeper => switch (section) {
-            AppSection.dashboard ||
-            AppSection.purchases ||
-            AppSection.transfers ||
-            AppSection.items ||
-            AppSection.settings => true,
-            _ => false,
-          },
-        Role.hr => switch (section) {
-            AppSection.dashboard ||
-            AppSection.hr ||
-            AppSection.reports ||
-            AppSection.invoices ||
-            AppSection.settings => true,
-            _ => false,
-          },
-      };
-
-  /// بذر أول تشغيل — على متجر فارغ حصراً، ولا يكرر متجراً قديماً أبداً.
-  ///
-  /// **بلا غلاف db.run خارجي** (علاج التعليق): الخدمات داخل البذرة
-  /// (cash.createRegister / inventory.receive / transfers.registerBarcode)
-  /// تفتح معاملاتها الذرّية الخاصة عبر db.run داخلياً — والغلاف الخارجي
-  /// كان يصنع معاملة متداخلة تتراكم لقطاتها الكاملة وتُثقل مسار الإقلاع.
-  /// البذر هنا ينادي الخدمات مباشرة فكل عملية معاملة واحدة مستقلة كاملة.
-  ///
-  /// دلالة «الترحيل من متجر سابق»: متجر يحمل بيانات سابقة (صناديق/أصناف/
-  /// باركود/سعر صرف) يُترك كما هو حرفياً — لا استبدال ولا تكرار ولا كتابة
-  /// فوق قيمه، فتحفظ أرصدته القديمة كما قُيّدت. الفحص لكل عنصر على حدة
-  /// مع كشف ما أُنشئ فعلاً في [firstRunSeedCreated] لبطاقة أول تشغيل.
-  void _seedFirstRun() {
-    final at = DateTime.now().toUtc();
-    var created = false;
-    final store = db;
-
-    // الفرع الرئيسي (branchId: 1) وصندوقا العملة الأساسية: ل.س والدولار.
-    if (!store.cashRegisters.containsKey('R-SYP')) {
-      cash.createRegister(
-        session: session,
-        id: 'R-SYP',
-        name: 'صندوق الليرة',
-        currencyCode: 'SYP',
-        openingBalanceMinor: 500000000,
-        branchId: 1,
-        warehouseId: 1,
-        at: at,
-      );
-      created = true;
-    }
-    if (!store.cashRegisters.containsKey('R-USD')) {
-      cash.createRegister(
-        session: session,
-        id: 'R-USD',
-        name: 'صندوق الدولار',
-        currencyCode: 'USD',
-        openingBalanceMinor: 15000,
-        branchId: 1,
-        warehouseId: 1,
-        at: at,
-      );
-      created = true;
-    }
-    // سعر صرف افتراضي فقط إن غاب عن المتجر القديم — لا كتابة فوقه.
-    if (!store.fxRates.containsKey('USD:SYP')) {
-      cash.setExchangeRate(
-        session: session,
-        fromCurrency: 'USD',
-        toCurrency: 'SYP',
-        rateMicro: 14500000000,
-        at: at,
-      );
-      created = true;
-    }
-    // أصناف البذرة — لا تُلمس إن وُجدت في المتجر القديم.
-    if (!store.items.containsKey('IT-1')) {
-      inventory.receive(
-        itemId: 'IT-1',
-        qty: 100,
-        unitCostMinor: 900,
-        currency: 'SYP',
-        branchId: 1,
-        warehouseId: 1,
-        actor: session.userId,
-        at: at,
-        docRef: 'seed-1',
-      );
-      created = true;
-    }
-    if (!store.items.containsKey('IT-2')) {
-      inventory.receive(
-        itemId: 'IT-2',
-        qty: 80,
-        unitCostMinor: 500,
-        currency: 'SYP',
-        branchId: 1,
-        warehouseId: 1,
-        actor: session.userId,
-        at: at,
-        docRef: 'seed-2',
-      );
-      created = true;
-    }
-    if (!store.itemBarcodes.containsKey('BC-100')) {
-      transfers.registerBarcode(
-        session: session,
-        barcode: 'BC-100',
-        itemId: 'IT-1',
-        at: at,
-      );
-      created = true;
-    }
-
-    firstRunSeedCreated = created;
-  }
-}
-
-/// تحليل المبالغ من حقول الإدخال — نص بحت إلى وحدة مصغرة، بلا double إطلاقاً.
-class MoneyInput {
-  MoneyInput._();
-
-  /// «150» → 15000، «150.5» → 15050، «150.25» → 15025.
-  /// يعيد null للنص الفارغ ويرمي ArgumentError لدقة تتجاوز منزلتين.
-  static int? parseToMinor(String text) {
-    final t = text.trim().replaceAll(',', '').replaceAll('٫', '.');
-    if (t.isEmpty) return null;
-    final dot = t.indexOf('.');
-    if (dot == -1) {
-      if (!_isDigits(t)) throw ArgumentError('مبلغ غير صالح («$t») — أرقام فقط');
-      return int.parse(t) * 100;
-    }
-    final whole = t.substring(0, dot);
-    final frac = t.substring(dot + 1);
-    if (frac.length > 2) {
-      throw ArgumentError('أقصى دقة منزلتان عشريتان («$t») — القاعدة 1');
-    }
-    if (!_isDigits(whole) || !_isDigits(frac)) {
-      throw ArgumentError('مبلغ غير صالح («$t») — أرقام فقط');
-    }
-    return int.parse(whole.isEmpty ? '0' : whole) * 100 + int.parse(frac.padRight(2, '0'));
-  }
-
-  /// تنسيق للعرض: 15025 → «150.25».
-  static String format(int minor) =>
-      '${minor ~/ 100}.${(minor % 100).toString().padLeft(2, '0')}';
-
-  static bool _isDigits(String s) => s.isNotEmpty && RegExp(r'^\d+$').hasMatch(s);
-}
