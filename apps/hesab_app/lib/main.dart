@@ -29,6 +29,8 @@ import 'screens/governance_screen.dart';
 import 'screens/hr_screen.dart';
 import 'screens/invoices_screen.dart';
 import 'screens/items_screen.dart';
+import 'screens/login_screen.dart';
+import 'screens/owner_setup_screen.dart';
 import 'screens/pos_screen.dart';
 import 'screens/purchases_screen.dart';
 import 'screens/reports_screen.dart';
@@ -105,7 +107,7 @@ class RootShell extends StatefulWidget {
   /// الوكيل الحقيقي فوق المنصة.
   final AppPermissionService? permissionService;
 
-  /// حوار الإشعارات اللطيف (أول تشغيل) — يُفعَّل من نقطة الإقلاع
+  /// حوار الإشعارات اللطيف (أول تشغيل) — يُفعّل من نقطة الإقلاع
   /// الحقيقية حصراً (HesabBootstrapApp)؛ كل مسارات الاختبار التي
   /// تضخ RootShell/HesabApp مباشرة تبقى صامتة كالسابق.
   final bool showNotificationsPrompt;
@@ -149,7 +151,7 @@ class _RootShellState extends State<RootShell> {
     // [HesabBootstrapApp] الذي ينتظرها بالكامل قبل تركيب هذا الهيكل —
     // استدعاؤها هنا مرة ثانية كان تكراراً مزدوجاً لنفس المسار. الهيكل
     // يعرض فقط الحالات الثلاث الصريحة: تحميل / خطأ مع إعادة المحاولة /
-    // اللوحة، وinitialize نفسها idempotent فلا تُنفَّذ مرتين ولو استُدعيت.
+    // اللوحة، وinitialize نفسها idempotent فلا تُنفّذ مرتين ولو استُدعيت.
   }
 
   @override
@@ -201,6 +203,16 @@ class _RootShellState extends State<RootShell> {
     if (!state.ready) {
       return const _BootLoadingScreen();
     }
+    // بوابة المستخدمين الحقيقية (7.0.0+74): بلا مستخدمين → إنشاء المالك؛
+    // بلا جلسة صالحة → شاشة الدخول؛ وإلا اللوحة كاملة. المسارات القديمة
+    // (بلا بوابة) تعود shell دائماً فلا يتغير سلوكها حرفياً.
+    final phase = state.authPhase;
+    if (phase == AuthUiPhase.ownerSetup) {
+      return OwnerSetupScreen(state: state);
+    }
+    if (phase == AuthUiPhase.login) {
+      return LoginScreen(state: state);
+    }
     _maybeScheduleNotificationsPrompt();
     // بوابة زر الرجوع (PopScope بدل WillPopScope المهجور): لا خروج من
     // التطبيق أبداً والمستخدم داخل قسم فرعي أو نافذة — الرجوع يعيد
@@ -221,6 +233,7 @@ class _RootShellState extends State<RootShell> {
                   state: state,
                   onSelect: _select,
                   onShowAbout: _showAbout,
+                  onLogout: () => unawaited(state.logout()),
                   width: 260,
                 ),
                 Expanded(
@@ -280,6 +293,7 @@ class _RootShellState extends State<RootShell> {
                 state: state,
                 onSelect: _select,
                 onShowAbout: _showAbout,
+                onLogout: () => unawaited(state.logout()),
                 // اختيار قسم من الـ Drawer يغلقه فوراً.
                 onNavigated: () => Navigator.of(context).maybePop(),
               ),

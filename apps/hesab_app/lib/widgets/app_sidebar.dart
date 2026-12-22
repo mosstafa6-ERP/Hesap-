@@ -1,9 +1,12 @@
-/// القائمة الجانبية الديناميكية — أقسام النظام بالكامل مع مبدّل الأدوار.
+/// القائمة الجانبية الديناميكية — أقسام النظام بهوية المستخدم الحقيقي.
 ///
 /// تُستخدم في موضعين: ثابتة بجوار المحتوى على الشاشات العريضة، وداخل
-/// Drawer المنسدل على الهاتف. تتوسع تلقائياً مع كل قسم جديد في [AppSection]،
-/// وتُبرز القسم الحالي، وتضم تبديل الدور لعرض سلوك RBAC على كل شاشة
-/// (الرفض من طبقة الخدمة)، وزر «حول التطبيق» الذي يعرض رقم الإصدار.
+/// Drawer المنسدل على الهاتف. تتوسع تلقائياً مع كل قسم جديد في [AppSection]
+/// وتُبرز القسم الحالي. منذ 7.0.0+74: التذييل يعرض اسم المستخدم الحقيقي
+/// للجلسة (session.userId) ودوره وزر «تسجيل الخروج» الذي يمسح الجلسة
+/// المحفوظة ويعيد شاشة الدخول (= تبديل المستخدم)، و Dropdown «تبديل
+/// الدور» التجريبي انسحب من الواجهة العادية إلى «تشخيص متقدم» حصراً
+/// (شاشة الإعدادات) كأداة اختبار للمدير.
 library;
 
 import 'package:flutter/material.dart';
@@ -17,6 +20,11 @@ class AppSidebar extends StatelessWidget {
   final void Function(AppSection) onSelect;
   final VoidCallback? onShowAbout;
 
+  /// تسجيل الخروج — يمسح الجلسة المحفوظة ويعيد شاشة الدخول
+  /// (= تبديل المستخدم). تُمرّر من الجذر الحقيقي؛ القديم بدونها يبقى
+  /// كما هو.
+  final VoidCallback? onLogout;
+
   /// يُستدعى بعد اختيار قسم — على الهاتف يغلق الـ Drawer.
   final VoidCallback? onNavigated;
 
@@ -29,6 +37,7 @@ class AppSidebar extends StatelessWidget {
     required this.state,
     required this.onSelect,
     this.onShowAbout,
+    this.onLogout,
     this.onNavigated,
     this.width,
   });
@@ -93,29 +102,35 @@ class AppSidebar extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  // هوية المستخدم الحقيقي — session.userId وليس أي وهم
+                  // (المالك-النظام يختفي من الواجهة العادية حصراً بعد 7.0.0).
                   Text(
-                    'الدور الحالي: ${state.session.role.ar}',
-                    style: const TextStyle(color: Colors.white, fontSize: 13),
+                    'المستخدم: ${state.session.userId}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        color: Colors.white, fontSize: 13,
+                        fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'الدور: ${state.session.role.ar} — الفرع ${state.session.branchId}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        color: Colors.white.withOpacity(0.7), fontSize: 12),
                   ),
                   const SizedBox(height: 8),
-                  DropdownButton<Role>(
-                    value: state.session.role,
-                    isExpanded: true,
-                    dropdownColor: const Color(0xFF334155),
-                    style: const TextStyle(color: Colors.white),
-                    hint: const Text('تبديل الدور', style: TextStyle(color: Colors.white70)),
-                    items: [
-                      for (final role in Role.values)
-                        DropdownMenuItem(
-                          value: role,
-                          child: Text('مستخدم بدور ${role.ar}'),
-                        ),
-                    ],
-                    onChanged: (role) {
-                      if (role != null) state.switchRole(role);
-                    },
+                  TextButton.icon(
+                    key: const ValueKey('sidebar-logout'),
+                    onPressed: onLogout,
+                    icon: const Icon(Icons.logout,
+                        color: Colors.white70, size: 18),
+                    label: const Text(
+                      'تسجيل الخروج',
+                      style: TextStyle(color: Colors.white70, fontSize: 13),
+                    ),
                   ),
-                  const SizedBox(height: 8),
                   TextButton.icon(
                     onPressed: onShowAbout,
                     icon: const Icon(Icons.info_outline,
