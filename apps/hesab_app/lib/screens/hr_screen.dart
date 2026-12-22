@@ -993,14 +993,31 @@ class _EmployeeFormSheetState extends State<_EmployeeFormSheet> {
             Expanded(
               child: DropdownButtonFormField<String>(
                 value: _contractType,
+                isExpanded: true,
+                isDense: true,
                 decoration: const InputDecoration(
                   labelText: 'نوع العقد',
                   border: OutlineInputBorder(),
                 ),
                 items: const [
-                  DropdownMenuItem(value: 'fullTime', child: Text('دوام كامل')),
-                  DropdownMenuItem(value: 'partTime', child: Text('دوام جزئي')),
-                  DropdownMenuItem(value: 'temporary', child: Text('مؤقت')),
+                  DropdownMenuItem(
+                      value: 'fullTime',
+                      child: Text('دوام كامل',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 13))),
+                  DropdownMenuItem(
+                      value: 'partTime',
+                      child: Text('دوام جزئي',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 13))),
+                  DropdownMenuItem(
+                      value: 'temporary',
+                      child: Text('مؤقت',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 13))),
                 ],
                 onChanged: (v) =>
                     setState(() => _contractType = v ?? 'fullTime'),
@@ -1014,13 +1031,25 @@ class _EmployeeFormSheetState extends State<_EmployeeFormSheet> {
             Expanded(
               child: DropdownButtonFormField<String>(
                 value: _currency,
+                isExpanded: true,
+                isDense: true,
                 decoration: const InputDecoration(
                   labelText: 'عملة الراتب',
                   border: OutlineInputBorder(),
                 ),
                 items: const [
-                  DropdownMenuItem(value: 'SYP', child: Text('ليرة سورية')),
-                  DropdownMenuItem(value: 'USD', child: Text('دولار أمريكي')),
+                  DropdownMenuItem(
+                      value: 'SYP',
+                      child: Text('ليرة سورية',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 13))),
+                  DropdownMenuItem(
+                      value: 'USD',
+                      child: Text('دولار أمريكي',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 13))),
                 ],
                 onChanged: (v) => setState(() => _currency = v ?? 'SYP'),
               ),
@@ -1636,6 +1665,8 @@ class _AdvanceSheetState extends State<_AdvanceSheet> {
         const SizedBox(height: 8),
         DropdownButtonFormField<String>(
           value: _registerId,
+          isExpanded: true,
+          isDense: true,
           decoration: const InputDecoration(
             labelText: 'الصندوق (يظهر رصيده)',
             border: OutlineInputBorder(),
@@ -1833,6 +1864,8 @@ class _PayrollSheetState extends State<_PayrollSheet> {
         const SizedBox(height: 8),
         DropdownButtonFormField<String>(
           value: _registerId,
+          isExpanded: true,
+          isDense: true,
           decoration: const InputDecoration(
             labelText: 'صندوق الصرف (يظهر رصيده)',
             border: OutlineInputBorder(),
@@ -2995,6 +3028,7 @@ class _ReportsSheetState extends State<_ReportsSheet> {
                 const SizedBox(height: 4),
                 DropdownButtonFormField<String>(
                   value: _reportEmployeeId,
+                  isExpanded: true,
                   isDense: true,
                   decoration: const InputDecoration(
                     labelText: 'اختر الموظف',

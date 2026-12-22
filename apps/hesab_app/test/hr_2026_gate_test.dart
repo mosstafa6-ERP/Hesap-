@@ -280,6 +280,9 @@ void main() {
       // الحضور مسجّل فعلاً في المخزن.
       expect(state.hrService.attendanceOf(emp.id).length, 1);
       expect(state.hrService.attendanceOf(emp.id).first.isOngoing, isTrue);
+      // إفناء إشعار النجاح (3 ثوانٍ) قبل أي نقر لاحق — لا حجب أزرار.
+      await tester.pump(const Duration(seconds: 4));
+      await _frame(tester);
     });
 
     testWidgets('تكرار الحضور لنفس اليوم يُرفض برسالة عربية واضحة',
@@ -304,6 +307,9 @@ void main() {
       await _frame(tester);
 
       // محاولة تكرار الحضور لنفس اليوم.
+      // إفناء إشعار النجاح الأول (3 ثوانٍ) أولاً — لا حجب أزرار البطاقة.
+      await tester.pump(const Duration(seconds: 4));
+      await _frame(tester);
       await tester.tap(find.byKey(ValueKey('hr-att-${emp.id}')));
       await _frame(tester);
       await tester.tap(find.byKey(const ValueKey('hr-att-now')));
