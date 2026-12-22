@@ -13,6 +13,7 @@ import 'package:hisab_core/hisab_core.dart';
 import '../app_state.dart';
 import '../core/permissions/permission_service.dart';
 import '../diagnostics.dart' show kDiagnosticsVisible;
+import '../screens/user_admin.dart';
 import '../widgets/app_ui.dart';
 
 class GovernanceScreen extends StatelessWidget {
@@ -340,7 +341,12 @@ class GovernanceScreen extends StatelessWidget {
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 2),
                           child: Text(
-                            '#${row.seq} ${row.actor} — ${row.action} (${row.docRef})',
+                            // اسم المستخدم مع اسمه المعروض إن وُجد —
+                            // 7.0.0+74: الممثل في كل صف هو session.userId
+                            // الحقيقي لا وهم «مالك-النظام».
+                            '#${row.seq} ${row.actor}'
+                            '${state.displayNameFor(row.actor) == null ? '' : ' (${state.displayNameFor(row.actor)})'}'
+                            ' — ${row.action} (${row.docRef})',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -405,71 +411,11 @@ class GovernanceScreen extends StatelessWidget {
     );
   }
 
-  /// المستخدمون والإدارة (RBAC UI) — للمدير حصراً: الجلسة الحالية
-  /// وتبديل الأدوار ومرجع المصفوفة.
+  /// المستخدمون والإدارة — 7.0.0+74: إدارة المستخدمين الحقيقية (قائمة
+  /// المستخدمين، إضافة موظف، تعديل، إعادة تعيين، تعطيل منطقي) — للمدير
+  /// حصراً عبر Rbac.check manageUsers (الرفض النهائي في طبقة الخدمة).
   void _showUsersSheet(BuildContext context) {
-    if (state.session.role != Role.manager) {
-      _notify(context, (
-        ok: false,
-        message: 'إدارة المستخدمين والأدوار للمدير حصراً',
-      ));
-      return;
-    }
-    AppSheet.show<void>(
-      context,
-      title: 'المستخدمون والإدارة',
-      initialHeight: 0.55,
-      builder: (ctx) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Card(
-            margin: EdgeInsets.zero,
-            child: ListTile(
-              leading: const Icon(Icons.account_circle),
-              title: Text('${state.session.userId}'),
-              subtitle: Text(
-                'الدور: ${state.session.role.ar} — الفرع ${state.session.branchId}',
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'تبديل الدور الحالي — يظهر سلوك RBAC فوراً على كل الشاشات '
-            '(الرفض النهائي من طبقة الخدمة):',
-            style: TextStyle(fontSize: 12),
-          ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final role in Role.values)
-                ChoiceChip(
-                  label: Text(role.ar, style: const TextStyle(fontSize: 12)),
-                  selected: state.session.role == role,
-                  onSelected: (_) {
-                    state.switchRole(role);
-                    Navigator.pop(ctx);
-                    _notify(context, (
-                      ok: true,
-                      message: 'سُجّل الدخول بدور ${role.ar}',
-                    ));
-                  },
-                ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Align(
-            alignment: AlignmentDirectional.centerEnd,
-            child: OutlinedButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('إغلاق'),
-            ),
-          ),
-        ],
-      ),
-    );
+    UserAdminSheet.show(context, state);
   }
 
   @override
@@ -536,7 +482,7 @@ class GovernanceScreen extends StatelessWidget {
               key: const ValueKey('gov-users-tile'),
               leading: const Icon(Icons.manage_accounts),
               title: const Text('المستخدمون والإدارة'),
-              subtitle: const Text('إدارة الجلسة والأدوار — للمدير حصراً'),
+              subtitle: const Text('إضافة موظفين وإدارة الدخول — للمدير حصراً'),
               trailing: const Icon(Icons.chevron_left),
               onTap: () => _showUsersSheet(context),
             ),
