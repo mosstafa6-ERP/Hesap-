@@ -37,6 +37,23 @@ Future<AppState> _readyState(WidgetTester tester) async {
   return state;
 }
 
+/// حالة بافتتاحية مالية مبسطة: صندوق ل.س جاهز للسلف والمسيورات —
+/// للاختبارات الخالصة (test) التي لا تمرر إقلاع التطبيق الكامل.
+AppState _stateWithRegister() {
+  final state = AppState();
+  state.cash.createRegister(
+    session: state.session,
+    id: 'R-SYP',
+    name: 'صندوق الليرة',
+    currencyCode: 'SYP',
+    openingBalanceMinor: 500000000,
+    branchId: 1,
+    warehouseId: 1,
+    at: DateTime.utc(2026, 1, 1),
+  );
+  return state;
+}
+
 /// ضخ محدود بدل pumpAndSettle — حتمي وآمن مع كل الحركات القصيرة.
 Future<void> _frame(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 160));
@@ -100,9 +117,11 @@ void main() {
       _phoneView(tester);
       final state = await _readyState(tester);
       await tester.pumpWidget(MaterialApp(
-        home: AnimatedBuilder(
-          animation: state,
-          builder: (_, __) => HrScreen(state: state),
+        home: Scaffold(
+          body: AnimatedBuilder(
+            animation: state,
+            builder: (_, __) => HrScreen(state: state),
+          ),
         ),
       ));
       await _frame(tester);
@@ -143,9 +162,11 @@ void main() {
       _seedEmployee(state, name: 'أحمد البائع');
       _seedEmployee(state, name: 'ليلى المحاسبة', department: 'الحسابات');
       await tester.pumpWidget(MaterialApp(
-        home: AnimatedBuilder(
-          animation: state,
-          builder: (_, __) => HrScreen(state: state),
+        home: Scaffold(
+          body: AnimatedBuilder(
+            animation: state,
+            builder: (_, __) => HrScreen(state: state),
+          ),
         ),
       ));
       await _frame(tester);
@@ -231,9 +252,11 @@ void main() {
       final state = await _readyState(tester);
       final emp = _seedEmployee(state);
       await tester.pumpWidget(MaterialApp(
-        home: AnimatedBuilder(
-          animation: state,
-          builder: (_, __) => HrScreen(state: state),
+        home: Scaffold(
+          body: AnimatedBuilder(
+            animation: state,
+            builder: (_, __) => HrScreen(state: state),
+          ),
         ),
       ));
       await _frame(tester);
@@ -265,9 +288,11 @@ void main() {
       final state = await _readyState(tester);
       final emp = _seedEmployee(state);
       await tester.pumpWidget(MaterialApp(
-        home: AnimatedBuilder(
-          animation: state,
-          builder: (_, __) => HrScreen(state: state),
+        home: Scaffold(
+          body: AnimatedBuilder(
+            animation: state,
+            builder: (_, __) => HrScreen(state: state),
+          ),
         ),
       ));
       await _frame(tester);
@@ -388,7 +413,9 @@ void main() {
       state.hrService.cancelLeave(
           session: state.session, leaveId: annual.id, at: _utc(2026, 2, 24));
       expect(state.hrService.remainingAnnualLeave(emp.id), 21);
-      expect(state.hrService.leavesOf(emp.id).first.statusAr, 'ملغاة');
+      expect(
+          state.hrService.leavesOf(emp.id).firstWhere((l) => l.id == annual.id).statusAr,
+          'ملغاة');
     });
 
     testWidgets('نافذة الإجازة تحسب الأيام تلقائياً وتعرض الرصيد',
@@ -397,9 +424,11 @@ void main() {
       final state = await _readyState(tester);
       final emp = _seedEmployee(state);
       await tester.pumpWidget(MaterialApp(
-        home: AnimatedBuilder(
-          animation: state,
-          builder: (_, __) => HrScreen(state: state),
+        home: Scaffold(
+          body: AnimatedBuilder(
+            animation: state,
+            builder: (_, __) => HrScreen(state: state),
+          ),
         ),
       ));
       await _frame(tester);
@@ -431,7 +460,7 @@ void main() {
   group('السيناريو 5 — السلف من الصندوق بخطة السداد والمتبقي', () {
     test('صرف سلفة يخصم الصندوق ويزيد دين الموظف والقسط محسوب صحيحاً',
         () {
-      final state = AppState();
+      final state = _stateWithRegister();
       final emp = _seedEmployee(state);
       final balanceBefore =
           state.db.cashRegisters['R-SYP']!.balanceMinor;
@@ -480,9 +509,11 @@ void main() {
         installments: 1,
       );
       await tester.pumpWidget(MaterialApp(
-        home: AnimatedBuilder(
-          animation: state,
-          builder: (_, __) => HrScreen(state: state),
+        home: Scaffold(
+          body: AnimatedBuilder(
+            animation: state,
+            builder: (_, __) => HrScreen(state: state),
+          ),
         ),
       ));
       await _frame(tester);
@@ -496,7 +527,7 @@ void main() {
 
   group('السيناريو 6 — مسير الرواتب الكامل بمعاينة وقسائم وسجل', () {
     AppState _twoEmployeesWithAdvance() {
-      final state = AppState();
+      final state = _stateWithRegister();
       final a = _seedEmployee(state, name: 'أحمد الأول');
       _seedEmployee(state, name: 'باسل الثاني', salaryMinor: 1000000);
       state.hrService.giveAdvance(
@@ -634,9 +665,11 @@ void main() {
         at: DateTime.utc(2026, 3, 31, 10),
       );
       await tester.pumpWidget(MaterialApp(
-        home: AnimatedBuilder(
-          animation: state,
-          builder: (_, __) => HrScreen(state: state),
+        home: Scaffold(
+          body: AnimatedBuilder(
+            animation: state,
+            builder: (_, __) => HrScreen(state: state),
+          ),
         ),
       ));
       await _frame(tester);
@@ -669,9 +702,11 @@ void main() {
       _phoneView(tester);
       final state = _twoEmployeesWithAdvance();
       await tester.pumpWidget(MaterialApp(
-        home: AnimatedBuilder(
-          animation: state,
-          builder: (_, __) => HrScreen(state: state),
+        home: Scaffold(
+          body: AnimatedBuilder(
+            animation: state,
+            builder: (_, __) => HrScreen(state: state),
+          ),
         ),
       ));
       await _frame(tester);
@@ -690,7 +725,7 @@ void main() {
 
   group('السيناريو 7 — منع تعطيل موظف عليه سلفة متبقية', () {
     test('التعطيل يُرفض بالمبلغ المتبقي ثم ينجح بعد لا سلفة', () {
-      final state = AppState();
+      final state = _stateWithRegister();
       final emp = _seedEmployee(state, name: 'كريم المؤقت');
       state.hrService.giveAdvance(
         session: state.session,
@@ -744,9 +779,11 @@ void main() {
         at: _utc(2026, 3, 2),
       );
       await tester.pumpWidget(MaterialApp(
-        home: AnimatedBuilder(
-          animation: state,
-          builder: (_, __) => HrScreen(state: state),
+        home: Scaffold(
+          body: AnimatedBuilder(
+            animation: state,
+            builder: (_, __) => HrScreen(state: state),
+          ),
         ),
       ));
       await _frame(tester);
@@ -787,9 +824,11 @@ void main() {
       final state = await _readyState(tester);
       state.switchRole(Role.cashier);
       await tester.pumpWidget(MaterialApp(
-        home: AnimatedBuilder(
-          animation: state,
-          builder: (_, __) => HrScreen(state: state),
+        home: Scaffold(
+          body: AnimatedBuilder(
+            animation: state,
+            builder: (_, __) => HrScreen(state: state),
+          ),
         ),
       ));
       await _frame(tester);
@@ -902,9 +941,11 @@ void main() {
         at: DateTime.now().toUtc(),
       );
       await tester.pumpWidget(MaterialApp(
-        home: AnimatedBuilder(
-          animation: state,
-          builder: (_, __) => HrScreen(state: state),
+        home: Scaffold(
+          body: AnimatedBuilder(
+            animation: state,
+            builder: (_, __) => HrScreen(state: state),
+          ),
         ),
       ));
       await _frame(tester);

@@ -24,6 +24,7 @@ import 'package:governance/governance.dart';
 import 'package:hesab_app/app_state.dart';
 import 'package:hesab_app/diagnostics.dart';
 import 'package:hesab_app/main.dart';
+import 'package:hesab_app/version.dart';
 import 'package:hesab_app/widgets/app_ui.dart' show snackIsOk;
 
 /// مقاس الهاتف المرجعي — كل اختبارات هذه البوابة عليه حصراً.
@@ -202,13 +203,13 @@ void main() {
       await _frame(tester);
 
       // مخفي افتراضياً على اللوحة.
-      expect(find.textContaining('البناء 69'), findsNothing);
+      expect(find.textContaining('البناء $kAppBuild'), findsNothing);
       expect(find.textContaining('صناديق:'), findsNothing);
 
       // فتح الإعدادات — المفتاح مغلق افتراضياً والشريط باقٍ مخفياً.
       state.selectSection(AppSection.settings);
       await _frame(tester);
-      expect(find.textContaining('البناء 69'), findsNothing);
+      expect(find.textContaining('البناء $kAppBuild'), findsNothing);
 
       // تفعيل «تشخيص متقدم» — البطاقة أسفل القائمة فنُمرّ إليها أولاً،
       // والنقر على مفتاح Switch داخلها يجعل الشريط يظهر فوراً.
@@ -223,7 +224,7 @@ void main() {
         matching: find.byType(Switch),
       ));
       await _frame(tester);
-      expect(find.textContaining('البناء 69'), findsOneWidget,
+      expect(find.textContaining('البناء $kAppBuild'), findsOneWidget,
           reason: 'الشريط يظهر من مفتاح الإعدادات حصراً');
 
       // القراءة الحية للجلسة: تبديل الدور يحدّث الشريط فوراً بلا دور قديم
@@ -247,7 +248,7 @@ void main() {
         matching: find.byType(Switch),
       ));
       await _frame(tester);
-      expect(find.textContaining('البناء 69'), findsNothing);
+      expect(find.textContaining('البناء $kAppBuild'), findsNothing);
       expect(tester.takeException(), isNull);
     });
 
@@ -264,13 +265,13 @@ void main() {
       );
       await tester.longPress(title);
       await _frame(tester);
-      expect(find.textContaining('البناء 69'), findsOneWidget);
+      expect(find.textContaining('البناء $kAppBuild'), findsOneWidget);
 
       // المؤقّت المؤقت: بعد ثماني ثوانٍ يختفي الشريط وحده — فلا يبقى
       // ظاهراً بالخطأ بعد ضغطة عارضة على العنوان.
       await tester.pump(const Duration(seconds: 8));
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.textContaining('البناء 69'), findsNothing,
+      expect(find.textContaining('البناء $kAppBuild'), findsNothing,
           reason: 'العرض بالضغط المطول مؤقت ويختفي تلقائياً');
       expect(tester.takeException(), isNull);
     });
