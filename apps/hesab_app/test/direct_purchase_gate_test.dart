@@ -73,7 +73,10 @@ Future<void> _openDirectPurchaseTab(WidgetTester tester) async {
   final tab = find.text('الشراء المباشر');
   await tester.ensureVisible(tab);
   await tester.tap(tab);
-  await _frame(tester);
+  // انتقال TabBarView يلف الصفحة بـ IgnorePointer حتى نهاية الحركة —
+  // الضخ هنا يتجاوز مدة الانتقال كاملة قبل أي نقرة على محتوى التبويب.
+  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pump(const Duration(milliseconds: 350));
 }
 
 void main() {
