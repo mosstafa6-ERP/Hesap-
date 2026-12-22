@@ -367,6 +367,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                       border: const OutlineInputBorder(),
                       suffixIcon: IconButton(
                         icon: const Icon(Icons.send),
+                        tooltip: 'إرسال السؤال للوكيل',
                         onPressed: () => _send(_inputCtrl.text),
                       ),
                     ),

@@ -345,14 +345,17 @@ void _showInvoiceComposer(BuildContext context, AppState state) {
                         style: TextStyle(color: Colors.red, fontSize: 12),
                       ),
                     const SizedBox(height: 10),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
+                    // Wrap بدل Row: عند الضيق التام على 360 يلتف زر
+                    // الإنشاء لسطر ثانٍ بدل أي RenderFlex overflow —
+                    // والمحاذاة للنهاية تبقى كما هي عند اتساع المساحة.
+                    Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: 8,
                       children: [
                         TextButton(
                           onPressed: () => Navigator.of(ctx).pop(),
                           child: const Text('إلغاء'),
                         ),
-                        const SizedBox(width: 8),
                         FilledButton.icon(
                           key: const ValueKey('create-invoice'),
                           onPressed: () {
