@@ -155,30 +155,26 @@ flutter {
     source = "../.."
 }
 
-// 6.8.0+73 — تشخيص + سد احتياطي جازم: طباعة تبعيات classpath الترجمة
-// بعد إكمال إعداد كل المشاريع، وعند غياب المكونين عن :app (فقدان مسار
-// debugApi-afterEvaluate في AGP 9.3.1 + Kotlin 2.4.20) يُربط :app
-// ب الوحدتين المضمّنتين في settings عبر plugin-loader مباشرة — فيعود
-// embedding إلى :app عبر api-transitivity من المكونين نفسهما، بلا أي
-// لمس لملفات المنصة ولا حاجة لصلاحية workflow.
+// ── 6.8.0+73: ربط صريح ب وحدتَي المكونتين المضمّنتين في settings ──
+// plugin-loader يضمّهما قبل أي تقييم (بوابة المكونات في settings.gradle.kts
+// تولّد ملف الحل المحلي بمسارات مطلقة)، ومع ذلك فقد مسار debugApi-
+// afterEvaluate القياسي وصل التبعيات إلى :app على AGP 9.3.1 + Kotlin
+// 2.4.20 (تشخيص 142-143: debugCompileClasspath صفر حتى بعد السد
+// المتأخر) — فالربط هنا قياسي مباشر قبل أي لقطة، ويعود embedding
+// إلى :app عبر api-transitivity من المكونين نفسهما (بوابة
+// addEmbeddingDependencyToPlugin مثبتة في تشغيل 141).
+dependencies {
+    implementation(project(":mobile_scanner"))
+    implementation(project(":permission_handler_android"))
+}
+
+// تشخيص 6.8.0+73: طباعة تبعيات classpath الترجمة بعد إكمال الإعداد —
+// توثيق حي في السجل لسلامة السلسلة (embedding + المكونان).
 gradle.projectsEvaluated {
     val cp = project.configurations.findByName("debugCompileClasspath")
-    val deps: List<String> = cp?.dependencies?.map { "${it.group}:${it.name}" } ?: emptyList()
-    println("بوابة المكونات: debugCompileClasspath(${deps.size}): ${deps.take(8)}")
-    val hasScanner = deps.any { it.endsWith(":mobile_scanner") }
-    val hasPermission = deps.any { it.endsWith(":permission_handler_android") }
-    if (!hasScanner || !hasPermission) {
-        println("بوابة المكونات: سد احتياطي — ربط :app بالوحدتين المضمّنتين مباشرة")
-        val debugImpl = project.configurations.getByName("debugImplementation")
-        val projScanner = project.rootProject.findProject(":mobile_scanner")
-        val projPermission = project.rootProject.findProject(":permission_handler_android")
-        if (projScanner != null) {
-            debugImpl.dependencies.add(project.dependencies.project(mapOf("path" to ":mobile_scanner")))
-        }
-        if (projPermission != null) {
-            debugImpl.dependencies.add(project.dependencies.project(mapOf("path" to ":permission_handler_android")))
-        }
-        val cp2 = project.configurations.findByName("debugCompileClasspath")
-        println("بوابة المكونات: بعد السد (${cp2?.dependencies?.size ?: -1})")
+    val deps: List<String> = cp?.dependencies?.map { "${it.group ?: "-"}:${it.name}" } ?: emptyList()
+    println("بوابة المكونات: debugCompileClasspath(${deps.size})")
+    if (deps.isNotEmpty()) {
+        deps.take(10).forEach { println("   DEP $it") }
     }
 }
