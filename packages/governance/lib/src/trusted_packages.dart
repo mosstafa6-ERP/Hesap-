@@ -20,6 +20,9 @@ class TrustedPackages {
     'meta',
     'collection',
     'path',
+    // موافقة مالك 2026-12-22 — الحزمتان الوحيدتان الجديدتان المعتمدتان:
+    'mobile_scanner', // ماسح باركود الكاميرا في نقطة البيع (6.8.0+73)
+    'permission_handler', // خدمة الأذونات الموحدة (كاميرا/إشعارات/ملفات)
   };
 
   TrustedPackages._();

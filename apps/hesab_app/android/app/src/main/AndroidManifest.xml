@@ -1,4 +1,21 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- الأذونات الصريحة (6.8.0+73) — لا طلب جماعي وقت التشغيل: كل إذن
+         يُطلب من خدمة الأذونات الموحدة عند الحاجة الفعلية له فقط.
+         CAMERA: مسح باركود نقطة البيع بالكاميرا.
+         POST_NOTIFICATIONS: تنبيهات المخزون والمستحقات (أندرويد 13+).
+         READ_MEDIA_IMAGES: اختيار شعار/ملف نسخة احتياطية (أندرويد 13+).
+         READ_EXTERNAL_STORAGE: الأندرويد الأقدم من 13 فقط. -->
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32"/>
+    <!-- الكاميرا خاصية اختيارية: التطبيق يُثبَّت ويعمل على أجهزة بلا كاميرا
+         (الإدخال اليدوي هو المسار البديل دائماً). -->
+    <uses-feature
+        android:name="android.hardware.camera.any"
+        android:required="false"/>
     <application
         android:label="حساب+"
         android:name="${applicationName}"

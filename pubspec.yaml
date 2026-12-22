@@ -4,7 +4,7 @@ description: >-
   والنواة الوظيفية (hisab_core) وتطبيق hesab_app في حزمة واحدة تُبنى وتُفحص
   عبر خط CI الجذري (pub get → analyze → test → build apk).
 publish_to: none
-version: 6.7.0+72
+version: 6.8.0+73
 environment:
   sdk: '>=3.3.0 <4.0.0'
 dependencies:
@@ -16,6 +16,10 @@ dependencies:
     path: packages/hisab_core
   hesab_app:
     path: apps/hesab_app
+  # موافقة مالك 2026-12-22: الحزمتان الوحيدتان المعتمدتان الجديدتان —
+  # يُعادان هنا لأن حزمة البناء الجذرية تختبر واجهات التطبيق مباشرة.
+  mobile_scanner: 7.5.1
+  permission_handler: 13.0.2
 dev_dependencies:
   flutter_test:
     sdk: flutter
