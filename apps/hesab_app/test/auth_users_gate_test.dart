@@ -176,7 +176,7 @@ void main() {
       expect(find.byKey(ValueKey('login-user-card-$_ownerId')), findsOneWidget);
       expect(find.textContaining(_ownerName), findsWidgets);
 
-      await _loginViaUi(tester, state,
+      await _loginViaUi(tester,
           username: _ownerId, secret: _ownerPassword);
 
       expect(state.authPhase, AuthUiPhase.shell);
@@ -211,7 +211,7 @@ void main() {
       await tester.pumpWidget(HesabApp(appState: state));
       await _frame(tester);
 
-      await _loginViaUi(tester, state, username: _ownerId, secret: 'wrongpass');
+      await _loginViaUi(tester, username: _ownerId, secret: 'wrongpass');
 
       // لا جلسة والبقاء في شاشة الدخول برسالة عربية:
       expect(state.authPhase, AuthUiPhase.login);
@@ -254,7 +254,7 @@ void main() {
       await tester.pumpWidget(HesabApp(appState: state));
       await _frame(tester);
 
-      await _loginViaUi(tester, state,
+      await _loginViaUi(tester,
           username: _cashierId, secret: _cashierPin);
 
       expect(state.authPhase, AuthUiPhase.shell);
@@ -506,12 +506,12 @@ void main() {
     test('كلمة مرور المدير/المحاسب: 6 أحرف على الأقل', () {
       expect(
         () => PasswordPolicy.validateCredential(
-            role: Role.manager, password: 'password123'),
+            role: Role.manager, secret: 'password123'),
         returnsNormally,
       );
       expect(
         () => PasswordPolicy.validateCredential(
-            role: Role.accountant, password: 'abc12'),
+            role: Role.accountant, secret: 'abc12'),
         throwsArgumentError,
       );
     });
