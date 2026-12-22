@@ -11,6 +11,9 @@ import 'package:flutter/foundation.dart';
 import 'package:governance/governance.dart';
 import 'package:hisab_core/hisab_core.dart';
 
+import 'core/auth/login_guard.dart';
+import 'core/auth/session_store.dart';
+
 /// المهلة القصوى لكل خطوة إقلاع — 6 ثوانٍ حرفياً كما يتطلب عقد الإقلاع:
 /// أي خطوة (فتح المخزن/الجلسة/البذر) تتجاوزها تُرمى [TimeoutException]
 /// فتنتقل الواجهة فوراً إلى شاشة الخطأ الحمراء بأزرارها بدل أي تجمّد.
@@ -77,6 +80,13 @@ enum AppSection {
       };
 }
 
+/// مرحلة واجهة المصادقة — ماذا تظهر الشاشة قبل الوصول إلى اللوحة (7.0.0+74).
+///
+/// • [ownerSetup]: جدول المستخدمين فارغ — مسار «إنشاء حساب المالك».
+/// • [login]: مستخدمون موجودون وبلا جلسة صالحة — شاشة الدخول.
+/// • [shell]: جلسة حقيقية نشطة — اللوحة كاملة.
+enum AuthUiPhase { ownerSetup, login, shell }
+
 /// حالة التطبيق الواحدة — تُستمع إليها كل الشاشات.
 ///
 /// دورة الحياة صريحة حصراً: المنشئ يربط الخدمات فقط ولا يرمي أبداً،
@@ -87,6 +97,24 @@ enum AppSection {
 /// (3) `ready` → اللوحة كاملة (وقاعدة فارغة تُعرض برسالة توضيحية).
 class AppState extends ChangeNotifier {
   final InMemoryDb db = InMemoryDb();
+
+  /// خدمة الدخول الحقيقية — فوق جدول users في قاعدة البيانات نفسها
+  /// (AuditLog المشترك: كل عملية مستخدم تُسجل بسلسلة الهاش ذاتها).
+  late final AuthService auth =
+      AuthService(audit: db.audit, usersTable: db.users);
+
+  /// مخزن القيم الآمن للجلسة — ذاكرة حصراً داخل إطار الاختبار.
+  final SecureKv secureKv;
+
+  /// حارس محاولات الدخول — عدّ وقفل أُسّي على نفس الجهاز.
+  late final LoginAttemptGuard loginGuard =
+      LoginAttemptGuard(persistence: secureKv);
+
+  /// بوابة المصادقة الحقيقية (7.0.0+74): تُفعَّل من نقاط الإقلاع الحقيقية
+  /// حصراً (HesabBootstrapApp) فتفتح شاشة الدخول/إنشاء المالك؛ وكل
+  /// مسارات الاختبار القديمة تبقى بلا بوابة (سلوكها الموثق حرفياً —
+  /// جلسة مدير محلية افتراضية) بينما للبوابة الجديدة اختباراتها الإلزامية.
+  final bool authGateEnabled;
 
   late final CashRegisterService cash;
   late final InventoryService inventory;
@@ -270,8 +298,12 @@ class AppState extends ChangeNotifier {
     this.startWithoutSession = false,
     this.safeMode = false,
     this.bootStepDelayForTest,
-  }) {
-    if (!startWithoutSession) {
+    this.authGateEnabled = false,
+    SecureKv? secureKvForTest,
+  }) : secureKv = secureKvForTest ?? defaultSecureKv() {
+    // المسار المؤهّل (البوابة الجديدة): لا جلسة افتراضية «مالك-النظام»
+    // إطلاقاً — الجلسة تأتي من شاشة الدخول أو إنشاء المالك حصراً.
+    if (!startWithoutSession && !authGateEnabled) {
       _session = UserSession(
         userId: 'مالك-النظام',
         role: initialRole,
@@ -356,15 +388,21 @@ class AppState extends ChangeNotifier {
         });
 
         await _bootStep('session', () async {
-          // ضمان الجلسة: غيابها لا يخفي اللوحة — جلسة مدير افتراضية محلية.
-          if (_session == null) {
+          if (authGateEnabled) {
+            // المسار المؤهّل: استعادة الجلسة المحفوظة إن وُجدت ومستخدمها
+            // نشط — وإلا تبقى الجلسة فارغة وتفتح بوابة الدخول/إنشاء المالك.
+            await restoreSavedSession();
+          } else if (_session == null) {
             firstRunSessionCreated = true;
             ensureSession();
           }
         });
 
         await _bootStep('seed', () async {
-          _seedFirstRun();
+          // المسار المؤهّل: البذرة بعد وجود جلسة حقيقية حصراً — بلا جلسة
+          // لا تُكتب صفوف تدقيق «مالك-النظام» إطلاقاً، والبذرة تؤجَّل
+          // إلى لحظة إنشاء المالك أو الدخول (idempotent حرفياً).
+          if (!authGateEnabled || _session != null) _seedFirstRun();
         });
 
         bootStep = 'اكتمل التهيئة';
@@ -430,6 +468,19 @@ class AppState extends ChangeNotifier {
   }
 
   void selectSection(AppSection section) {
+    // بوابة RBAC في الانتقال نفسه (المسار المؤهّل): قسم محجوب عن الدور
+    // لا يُفتح — سطر تدقيق رفض صريح بمعرف المستخدم الحقيقي ولا انتقال.
+    if (authGateEnabled && !canSee(section)) {
+      db.audit.append(
+        actor: session.userId,
+        action: 'section-denied',
+        docType: 'section',
+        docRef: section.name,
+        payload: {'role': session.role.name},
+      );
+      notifyListeners();
+      return;
+    }
     selectedSection = section;
     notifyListeners();
   }
@@ -442,6 +493,243 @@ class AppState extends ChangeNotifier {
     );
     notifyListeners();
   }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // المستخدمون والجلسة الحقيقية — 7.0.0+74 (دخول/مستخدمون داخل الجهاز)
+  // ═══════════════════════════════════════════════════════════════════════
+
+  /// مرحلة واجهة المصادقة الحالية — نقطة التوجيه الوحيدة لجذر الهيكل:
+  /// جدول users فارغ → إنشاء المالك؛ بلا جلسة صالحة → الدخول؛ وإلا اللوحة.
+  /// (بدون البوابة المؤهَّلة تعود [AuthUiPhase.shell] دائماً — سلوك المسارات
+  /// القديمة الموثق حرفياً.)
+  AuthUiPhase get authPhase {
+    if (!authGateEnabled) return AuthUiPhase.shell;
+    if (db.users.isEmpty) return AuthUiPhase.ownerSetup;
+    final s = _session;
+    if (s == null) return AuthUiPhase.login;
+    final row = db.users[s.userId];
+    if (row == null || row.deleted || !row.isActive) {
+      // جلسة مستخدم لم يعد نشطاً — الوصول إلى الدخول حصراً.
+      return AuthUiPhase.login;
+    }
+    return AuthUiPhase.shell;
+  }
+
+  /// استعادة الجلسة المحفوظة من التخزين الآمن — خطوة إقلاع للمسار المؤهَّل:
+  /// مستخدم موجود ونشط ⇒ جلسة كاملة؛ غير موجود أو معطل ⇒ مسح الجلسة
+  /// المحفوظة حصراً فتفتح شاشة الدخول (المعطل لا يعود بحفظ قديم أبداً).
+  Future<void> restoreSavedSession() async {
+    await loginGuard.restore();
+    final saved = await SessionStore.loadUserId(secureKv);
+    if (saved == null) return;
+    final row = db.users[saved];
+    if (row == null || row.deleted || !row.isActive) {
+      await SessionStore.clear(secureKv);
+      return;
+    }
+    _session = UserSession(
+      userId: row.userId,
+      role: row.role,
+      branchId: row.branchId,
+    );
+  }
+
+  /// إنشاء حساب المالك — أول تشغيل حصراً (جدول users فارغ): ينشئ المستخدم
+  /// بدور مدير وفرع 1 عبر [AuthService.bootstrapAdmin] داخل معاملة ذرّية،
+  /// ثم يعيّن الجلسة ويشغّل البذرة المؤجلة (onboarding الموجود) ويحفظ
+  /// الجلسة في التخزين الآمن.
+  Future<({bool ok, String message})> createOwnerAccount({
+    required String displayName,
+    required String username,
+    required String password,
+    String? pin,
+  }) async {
+    final result = runOp('owner-create', () {
+      if (db.users.isNotEmpty) {
+        throw StateError(
+            'يوجد مستخدمون بالفعل — إنشاء المالك لمرة واحدة حصراً');
+      }
+      PasswordPolicy.validateCredential(role: Role.manager, password: password);
+      final trimmedPin = (pin ?? '').trim();
+      if (trimmedPin.isNotEmpty) PasswordPolicy.validatePin(trimmedPin);
+      final trimmedId = username.trim();
+      auth.bootstrapAdmin(
+        userId: trimmedId,
+        displayName: displayName.trim(),
+        password: password,
+        branchId: 1,
+        pin: trimmedPin.isEmpty ? null : trimmedPin,
+      );
+      return 'أُنشئ حساب المالك «${displayName.trim()}»';
+    });
+    if (!result.ok) return result;
+    firstRunSessionCreated = true;
+    _session = UserSession(
+      userId: username.trim(),
+      role: Role.manager,
+      branchId: 1,
+    );
+    // البذرة المؤجلة — الجلسة حقيقية الآن فلا صف تدقيق «مالك-النظام».
+    _seedFirstRun();
+    await loginGuard.reset();
+    await SessionStore.saveUserId(secureKv, username.trim());
+    notifyListeners();
+    return result;
+  }
+
+  /// تسجيل الدخول ببيانات حقيقية — عبر [AuthService.login] مع العدّ
+  /// والقفل الأُسّي عند 5 أخطاء متتالية على نفس الجهاز: النجاح يصفّر
+  /// العدّ ويحفظ الجلسة في التخزين الآمن، والفشل يسجل سطر تدقيق
+  /// login-failed (من الخدمة) ويزيد العدّ برسالة عربية واضحة.
+  Future<({bool ok, String message})> loginWithCredentials({
+    required String username,
+    required String secret,
+  }) async {
+    await loginGuard.restore();
+    if (loginGuard.isLocked) {
+      final seconds = loginGuard.remainingLockSeconds;
+      return (
+        ok: false,
+        message:
+            'المحاولات كثيرة — الدخول مقفل مؤقتاً، أعد المحاولة بعد $seconds ثانية',
+      );
+    }
+    try {
+      final session = auth.login(userId: username.trim(), password: secret);
+      _session = session;
+      await loginGuard.reset();
+      // البذرة الآمنة فوق متجر قديم — idempotent فلا تكرار أبداً.
+      _seedFirstRun();
+      await SessionStore.saveUserId(secureKv, session.userId);
+      notifyListeners();
+      return (
+        ok: true,
+        message: 'تم الدخول — مرحباً ${displayNameFor(session.userId) ?? session.userId}',
+      );
+    } on AuthFailedException catch (e) {
+      await loginGuard.recordFailure();
+      final remaining = loginGuard.remainingBeforeLock;
+      final note = loginGuard.isLocked
+          ? ' — الدخول مقفل مؤقتاً الآن'
+          : (remaining <= 2 && remaining > 0
+              ? ' — باقي $remaining محاولات قبل القفل المؤقت'
+              : '');
+      return (ok: false, message: '${e.reason}$note');
+    }
+  }
+
+  /// تسجيل الخروج — يمسح الجلسة المحفوظة ويعيد شاشة الدخول (وهو نفسه
+  /// «تبديل المستخدم»: الخروج ثم اختيار مستخدم آخر من شاشة الدخول).
+  Future<void> logout() async {
+    _session = null;
+    selectedSection = AppSection.dashboard;
+    await SessionStore.clear(secureKv);
+    notifyListeners();
+  }
+
+  /// إضافة موظف بدور محدد — المدير حصراً (Rbac.check manageUsers من
+  /// الخدمة) داخل معاملة ذرّية، مع سياسة الدخول حسب الدور.
+  ({bool ok, String message}) registerEmployee({
+    required String displayName,
+    required String username,
+    required Role role,
+    required String secret,
+    String? pin,
+    int branchId = 1,
+  }) {
+    return runOp('user-register', () {
+      PasswordPolicy.validateCredential(role: role, password: secret);
+      final trimmedPin = (pin ?? '').trim();
+      if (trimmedPin.isNotEmpty) PasswordPolicy.validatePin(trimmedPin);
+      auth.registerUser(
+        actor: session,
+        userId: username.trim(),
+        displayName: displayName.trim(),
+        role: role,
+        password: secret,
+        branchId: branchId,
+        pin: trimmedPin.isEmpty ? null : trimmedPin,
+      );
+      return 'أُضيف الموظف «${displayName.trim()}» — ${role.ar}';
+    });
+  }
+
+  /// تعطيل/تفعيل مستخدم (حذف منطقي حصراً) — المدير حصراً؛ رسالة رفض
+  /// آخر مدير النشط تعود من الخدمة برسالة عربية عبر [runOp].
+  ({bool ok, String message}) setUserActive({
+    required String username,
+    required bool active,
+  }) {
+    return runOp(active ? 'user-enable' : 'user-disable', () {
+      auth.setUserActive(actor: session, userId: username, active: active);
+      return active
+          ? 'أُعيد تفعيل المستخدم «$username»'
+          : 'عُطّل المستخدم «$username» — لن يدخل بعدها';
+    });
+  }
+
+  /// تعديل ملف مستخدم (الاسم/الدور/الفرع) — المدير حصراً.
+  ({bool ok, String message}) updateUserProfile({
+    required String username,
+    String? displayName,
+    Role? role,
+    int? branchId,
+  }) {
+    return runOp('user-update', () {
+      auth.updateUser(
+        actor: session,
+        userId: username,
+        displayName: displayName,
+        role: role,
+        branchId: branchId,
+      );
+      return 'حُدّث المستخدم «$username»';
+    });
+  }
+
+  /// إعادة تعيين بيانات الدخول (كلمة مرور و/أو PIN) — المدير حصراً
+  /// وسياسة الدخول تُطبَّق حسب دور المستخدم الهدف.
+  ({bool ok, String message}) resetUserCredential({
+    required String username,
+    String? newPassword,
+    String? newPin,
+  }) {
+    return runOp('user-reset-credential', () {
+      final target = db.users[username];
+      if (target == null) {
+        throw StateError('المستخدم غير موجود ($username)');
+      }
+      final trimmedPin = (newPin ?? '').trim();
+      if (newPassword != null && newPassword.isNotEmpty) {
+        PasswordPolicy.validateCredential(
+            role: target.role, password: newPassword);
+      }
+      if (trimmedPin.isNotEmpty) PasswordPolicy.validatePin(trimmedPin);
+      auth.resetCredential(
+        actor: session,
+        userId: username,
+        newPassword: newPassword,
+        newPin: trimmedPin.isEmpty ? null : trimmedPin,
+      );
+      return 'حُدّثت بيانات الدخول للمستخدم «$username»';
+    });
+  }
+
+  /// كل المستخدمين — النشطون أولاً ثم بحسب المعرّف (للإدارة وشاشة الدخول).
+  List<UserAccount> get usersList {
+    final list = db.users.values.toList()
+      ..sort((a, b) {
+        if (a.isActive != b.isActive) return a.isActive ? -1 : 1;
+        return a.userId.compareTo(b.userId);
+      });
+    return List.unmodifiable(list);
+  }
+
+  /// اسم المستخدم المعروض بمعرفه — null إن لم يوجد.
+  String? displayNameFor(String userId) => db.users[userId]?.displayName;
+
+  /// هل الجلسة الحالية تملك إدارة المستخدمين؟ — المدير حصراً.
+  bool get canManageUsers => Rbac.has(session, Permission.manageUsers);
 
   /// تنفيذ عملية داخل معاملة ذرّية — الفشل يعود رسالة دون أي أثر.
   ///
@@ -501,7 +789,7 @@ class AppState extends ChangeNotifier {
   }
 
   /// رسالة عربية قصيرة مفهومة لرفض صلاحية — بلا اسم الاستثناء ولا اسم
-  /// الصلاحية الإنجليزي ولا أي مصطلح تقني:
+  /// الصلاحية الإنجليزي ولا أي مصطلح تقني على الشاشة:
   /// • صلاحية المدير حصراً → «هذا الإجراء متاح للمدير فقط».
   /// • غير ذلك → «ليست لديك صلاحية لهذا الإجراء».
   static String _permissionMessageAr(PermissionDeniedException e) {
@@ -726,10 +1014,11 @@ class AppState extends ChangeNotifier {
         Role.manager => true,
         Role.accountant => true,
         Role.cashier => switch (section) {
+            // سطح الكاشير الحقيقي: الرئيسية + نقطة البيع + الفواتير حصراً —
+            // لا إعدادات ولا حوكمة ولا موارد بشرية ولا تقارير مالية.
             AppSection.dashboard ||
             AppSection.pos ||
-            AppSection.invoices ||
-            AppSection.settings => true,
+            AppSection.invoices => true,
             _ => false,
           },
         Role.warehouseKeeper => switch (section) {
