@@ -108,7 +108,7 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
               child: MobileScanner(
                 controller: _controller,
                 onDetect: _onDetect,
-                errorBuilder: (ctx, error, child) => const SizedBox.expand(),
+                errorBuilder: (ctx, error) => const SizedBox.expand(),
               ),
             ),
             // منطقة المسح المربعة — إطار أبيض وسط الشاشة.
