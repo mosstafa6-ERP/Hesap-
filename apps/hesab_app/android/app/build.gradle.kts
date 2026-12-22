@@ -154,3 +154,17 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+// 6.8.0+73 — تشخيص مؤقت: طباعة تبعيات classpath الترجمة للتطبيق بعد
+// الإعداد الكامل لكل المشاريع، لكشف موقع فقدان embedding للـ :app.
+gradle.projectsEvaluated {
+    val cp = project.configurations.findByName("debugCompileClasspath")
+    if (cp != null) {
+        println("بوابة المكونات: debugCompileClasspath(${cp.dependencies.size}):")
+        cp.dependencies.forEach { dep ->
+            println("   DEP ${dep.group}:${dep.name}:${dep.version ?: '-'}")
+        }
+    } else {
+        println("بوابة المكونات: لا debugCompileClasspath!")
+    }
+}
