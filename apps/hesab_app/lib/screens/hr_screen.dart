@@ -17,6 +17,8 @@
 ///    أسماء صلاحيات، وSnackBar أخضر للنجاح وأحمر للرفض بلا معلّق.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:governance/governance.dart';
@@ -1608,6 +1610,11 @@ class _AdvanceSheetState extends State<_AdvanceSheet> {
   String _plan = 'full'; // full | installments
   int _months = 3;
 
+  /// نافذة التنفيذ (7.3.0+77): «صرف السلفة» معطل بصرياً وفعلياً 150
+  /// مللي ثانية أثناء التنفيذ — SemanticsFlag.isEnabled=false نمط
+  /// «تنفيذ البيع» حرفاً بحرف، بلا نقرة مزدوجة ولا سلفة مكررة.
+  bool _busy = false;
+
   @override
   void dispose() {
     _amountCtrl.dispose();
@@ -1616,6 +1623,19 @@ class _AdvanceSheetState extends State<_AdvanceSheet> {
   }
 
   void _submit() {
+    if (_busy) return;
+    setState(() => _busy = true);
+    // نافذة 150 مللي ثانية يرسم فيها الزر معطلاً فعلاً ثم تُصرف السلفة
+    // مرة واحدة — بلا أي تغيير على مسار التنفيذ نفسه.
+    unawaited(Future<void>.delayed(const Duration(milliseconds: 150))
+        .then((_) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      _submitNow();
+    }));
+  }
+
+  void _submitNow() {
     if (_amountCtrl.text.trim().isEmpty) {
       widget.onDone('أدخل قيمة السلفة — المبلغ إلزامي', false);
       return;
@@ -1732,7 +1752,7 @@ class _AdvanceSheetState extends State<_AdvanceSheet> {
         const SizedBox(height: 10),
         FilledButton.icon(
           key: const ValueKey('hr-adv-submit'),
-          onPressed: _registerId == null ? null : _submit,
+          onPressed: (_busy || _registerId == null) ? null : _submit,
           icon: const Icon(Icons.payments, size: 18),
           label: const Text('صرف السلفة'),
         ),
@@ -1765,6 +1785,12 @@ class _PayrollSheetState extends State<_PayrollSheet> {
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month, 1);
   String? _registerId;
 
+  /// نافذة التنفيذ (7.3.0+77): تُرفع لحظة الضغط على «اعتماد وتشغيل المسير»
+  /// وتظل 150 مللي ثانية قابلة للقياس فالزر معطل بصرياً وفعلياً
+  /// (onPressed = null ⇒ SemanticsFlag.isEnabled=false) — لا نقرة مزدوجة
+  /// ولا تكرار مسيور، نمط «تنفيذ البيع» في نقطة البيع حرفاً بحرف.
+  bool _busy = false;
+
   String get _period =>
       '${_month.year}-${_month.month.toString().padLeft(2, '0')}';
 
@@ -1791,6 +1817,19 @@ class _PayrollSheetState extends State<_PayrollSheet> {
   }
 
   void _runBatch() {
+    if (_busy) return;
+    setState(() => _busy = true);
+    // نافذة 150 مللي ثانية يرسم فيها الزر معطلاً فعلاً ثم يُنفّذ المسير
+    // مرة واحدة — بلا أي تغيير على مسار التنفيذ نفسه.
+    unawaited(Future<void>.delayed(const Duration(milliseconds: 150))
+        .then((_) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      _runBatchNow();
+    }));
+  }
+
+  void _runBatchNow() {
     final alreadyPaid =
         widget.state.hrService.alreadyPaidEmployees(_month);
     if (alreadyPaid.isNotEmpty) {
@@ -2003,7 +2042,10 @@ class _PayrollSheetState extends State<_PayrollSheet> {
         FilledButton.icon(
           key: const ValueKey('hr-payroll-run'),
           onPressed:
-              (rows.isEmpty || alreadyPaid.isNotEmpty || _registerId == null)
+              (_busy ||
+                      rows.isEmpty ||
+                      alreadyPaid.isNotEmpty ||
+                      _registerId == null)
                   ? null
                   : _runBatch,
           icon: const Icon(Icons.play_circle, size: 18),

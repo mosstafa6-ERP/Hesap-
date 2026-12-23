@@ -1070,6 +1070,8 @@ class _PosScreenState extends State<PosScreen> {
                       onSelect: (i) => setState(() => _selectedLine = i),
                       onRemove: _removeLine,
                       onStartSelling: _showManualEntrySheet,
+                      unitCostMinorOf: (id) =>
+                          widget.state.db.items[id]?.costMinor,
                     ),
                     const SizedBox(height: 12),
                     // لوحة الأرقام — كمية/سعر/خصم للسطر المحدد.
@@ -1323,13 +1325,27 @@ class _CartView extends StatelessWidget {
   /// فلا سلة فارغة صامتة أبداً (7.2.0+76).
   final VoidCallback? onStartSelling;
 
+  /// لقطة تكلفة الوحدة الحية للصنف (7.3.0+77) — تُستخدم لكشف الهامش
+  /// السالب لحظة الإدخال في نقطة البيع (S4 من معايير القبول). null يعني
+  /// الصنف مجهول التكلفة فلا شارة.
+  final int? Function(String itemId)? unitCostMinorOf;
+
   const _CartView({
     required this.cart,
     required this.selectedLine,
     required this.onSelect,
     required this.onRemove,
     this.onStartSelling,
+    this.unitCostMinorOf,
   });
+
+  /// هل سطر السلة على هامش سالب؟ السعر المُقيَّد أدنى من تكلفة الوحدة
+  /// الحية — للأصناف بالوحدة حصراً (بالوزن السعر لغرام فلا مقارنة).
+  bool _isNegativeMargin(_CartLine line) {
+    if (line.byWeight || line.unitPriceMinor <= 0) return false;
+    final cost = unitCostMinorOf?.call(line.itemId);
+    return cost != null && cost > line.unitPriceMinor;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1388,11 +1404,42 @@ class _CartView extends StatelessWidget {
                     children: [
                       Expanded(
                         flex: 3,
-                        child: Text(
-                          '${cart[i].itemId} — ${cart[i].name}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12),
+                        // اسم الصنف + شارة الهامش السالب لحظة الإدخال —
+                        // السعر المُقيَّد أدنى من تكلفة اللقطة الحية،
+                        // بأيقونة نصية لا لون فقط (قاعدة الإتاحة).
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${cart[i].itemId} — ${cart[i].name}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            if (_isNegativeMargin(cart[i]))
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Container(
+                                  key: ValueKey(
+                                      'pos-margin-${cart[i].itemId}'),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 6, vertical: 1),
+                                  decoration: BoxDecoration(
+                                    color: Colors.red.shade100,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: const Text(
+                                    '⚠ هامش سالب',
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      color: Color(0xFF7F1D1D),
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                       Expanded(

@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:hisab_core/hisab_core.dart';
 
 import '../app_state.dart';
+import '../widgets/app_confirm_dialog.dart';
 import '../widgets/app_empty_state.dart';
 import '../widgets/app_ui.dart';
 import '../widgets/document_details_sheet.dart';
@@ -49,8 +50,22 @@ void _showSettleDialog(BuildContext context, AppState state, SalesInvoiceState i
               ),
               title: Text('${r.name} (${r.currencyCode})'),
               subtitle: Text('الرصيد: ${MoneyInput.format(r.balanceMinor)}'),
-              onTap: () {
+              onTap: () async {
                 Navigator.of(ctx).pop();
+                // السداد حرَج (7.3.0+77): حوار التأكيد الموحد قبل أي
+                // كتابة — الإلغاء لا يحرك صندوقاً ولا قيداً (نفس مصدر
+                // التأكيد الوحيد AppConfirmDialog بلا ازدواج).
+                final ok = await AppConfirmDialog.show(
+                  context,
+                  title: 'تأكيد تحصيل الفاتورة ${inv.id}',
+                  message: 'سيُحصَّل المتبقي ${MoneyInput.format(inv.remainingMinor)} '
+                      '${inv.currencyCode} من الصندوق «${r.name}». بقيد متوازن.',
+                  details: 'الأثر: دخول نقدي إلى ${r.name} + إغلاق ذمة '
+                      'العميل بقيد متوازن + سطر في سجل التدقيق.',
+                  confirmLabel: 'تأكيد التحصيل',
+                  danger: true,
+                );
+                if (!ok || !context.mounted) return;
                 final result = state.runOp('settle-credit-invoice', () {
                   final paid = state.sales.paySalesInvoice(
                     session: state.session,

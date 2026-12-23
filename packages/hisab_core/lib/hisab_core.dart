@@ -26,6 +26,7 @@ export 'src/in_memory_db.dart';
 export 'src/item_profitability.dart';
 export 'src/inventory_movement.dart';
 export 'src/inventory_service.dart';
+export 'src/insights.dart';
 export 'src/loyalty.dart';
 export 'src/o2c_exceptions.dart';
 export 'src/product_advanced.dart';

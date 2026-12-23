@@ -1,3 +1,4 @@
+import java.security.MessageDigest
 import java.util.zip.ZipFile
 
 plugins {
@@ -109,6 +110,39 @@ tasks.register("verifyDeliverableReleaseApk") {
         }
         println("بوابة الـ APK: الحزمة المرفوعة release AOT حقيقية — ${sizeMb}MB بلا kernel_blob وبالخط العربي المرفوق")
         println("lib=${entries.filter { it.startsWith("lib/") && it.endsWith(".so") }}")
+
+        // ── 7.3.0+77: تجميع مجلد التسليم الكامل بجانب الحزمة المتحقق بايتياً ──
+        // بناءً: app-release.apk (المتحقق بايتياً) + SHA256.txt (بصمة الحزمة)
+        // + تعليمات التثبيت العربية + تقرير الدخان اليدوي من مجلد delivery
+        // في المستودع. أي ملف توثيق مفقود يرمي GradleException — فلا تسليم
+        // ناقص إطلاقاً (fail-closed نمط البوابة نفسها).
+        val deliveryDir = File(apk.parentFile.parentFile, "delivery")
+        deliveryDir.deleteRecursively()
+        deliveryDir.mkdirs()
+        val officialApk = File(deliveryDir, "app-release.apk")
+        apk.copyTo(officialApk, overwrite = true)
+        val md = MessageDigest.getInstance("SHA-256")
+        apk.inputStream().use { input ->
+            val buf = ByteArray(1 shl 16)
+            var read = input.read(buf)
+            while (read > 0) {
+                md.update(buf, 0, read)
+                read = input.read(buf)
+            }
+        }
+        val sha256 = md.digest().joinToString("") { "%02x".format(it) }
+        File(deliveryDir, "SHA256.txt").writeText("$sha256  app-release.apk\n")
+        val repoDelivery = File(rootDir.parentFile.parentFile.parentFile, "delivery")
+        val docs = listOf("INSTALL-README-ar.md", "SMOKE-TEST-REPORT-2026-12-22.md")
+        for (name in docs) {
+            val srcDoc = File(repoDelivery, name)
+            if (!srcDoc.isFile) {
+                throw GradleException("فشل البوابة: ملف التسليم $name مفقود من مجلد delivery في المستودع")
+            }
+            srcDoc.copyTo(File(deliveryDir, name), overwrite = true)
+        }
+        println("بوابة التسليم: مجلد delivery كامل عند ${deliveryDir.path} — "
+            + "app-release.apk + SHA256.txt (${sha256.take(12)}…) + ${docs.size} ملفات توثيق")
     }
 }
 

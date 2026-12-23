@@ -18,6 +18,7 @@ import 'package:governance/governance.dart';
 import 'package:hisab_core/hisab_core.dart';
 
 import '../app_state.dart';
+import 'app_confirm_dialog.dart';
 import 'app_ui.dart';
 import 'document_timeline.dart';
 
@@ -610,8 +611,21 @@ class _DocDetailsBody extends StatelessWidget {
                 ),
                 title: Text('${r.name} (${r.currencyCode})'),
                 subtitle: Text('الرصيد: ${MoneyInput.format(r.balanceMinor)}'),
-                onTap: () {
+                onTap: () async {
                   Navigator.of(ctx).pop();
+                  // السداد حرَج (7.3.0+77): حوار التأكيد الموحد قبل أي
+                  // كتابة — الإلغاء لا يحرك صندوقاً ولا قيداً.
+                  final ok = await AppConfirmDialog.show(
+                    context,
+                    title: 'تأكيد السداد من الصندوق',
+                    message: 'سيُسجَّل السداد من الصندوق «${r.name} '
+                        '(${r.currencyCode})» بقيد متوازن.',
+                    details: 'الأثر: خروج نقدي من ${r.name} + إغلاق الذمة '
+                        'بقيد متوازن + سطر في سجل التدقيق.',
+                    confirmLabel: 'تأكيد السداد',
+                    danger: true,
+                  );
+                  if (!ok || !context.mounted) return;
                   final result = confirm(r.id);
                   showSnack(context, result.message, ok: result.ok);
                 },

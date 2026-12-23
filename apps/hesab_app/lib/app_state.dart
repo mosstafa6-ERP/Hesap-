@@ -383,7 +383,10 @@ class AppState extends ChangeNotifier {
     }
     cash = CashRegisterService(db);
     inventory = InventoryService(db);
-    sales = SalesService(db, inventory, cash);
+    // مُقفِل الفترات يُنشأ أولاً (7.3.0+77) — البيع يشاركه الآن مع بقية
+    // الخدمات: بيع أو تحصيل على فترة مقفلة يرفض PeriodClosedException.
+    periods = PeriodLockingService();
+    sales = SalesService(db, inventory, cash, periods: periods);
     purchases = PurchasesService(db, inventory, cash);
     transfers = WarehouseTransferService(db, inventory);
     agent = AiAgentService(db, cash);
@@ -391,7 +394,6 @@ class AppState extends ChangeNotifier {
     productsAdvanced = ProductAdvancedService(db, products);
     customersService = CustomerService(db);
     customerSupplierService = CustomerSupplierService(db);
-    periods = PeriodLockingService();
     // الشراء المباشر (6.6.0) — يشارك مُقفِل الفترات نفسه مع بقية الخدمات.
     directPurchase = DirectPurchaseService(db, inventory, cash, periods: periods);
     hrService = HrService(db, cash, periods: periods);

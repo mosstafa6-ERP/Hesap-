@@ -99,12 +99,23 @@ class SalesInvoiceState {
 }
 
 /// خدمة المبيعات — كل دالة تُستدعى داخل [InMemoryDb.run] (ذرّية).
+///
+/// 7.3.0+77 (قرار مالك موثق في معايير القبول): البيع أصبح مرتبطاً بمُقفِل
+/// الفترات عبر [PeriodLockingService.assertEditable] — أي بيع أو تحصيل
+/// على فترة مقفلة يرفض بـ[PeriodClosedException] بدل fail-open السابق،
+/// والمُقفِل الافتراضي مستقل حين تُبنى الخدمة بلا مشاركة (اختبارات النواة).
 class SalesService {
   final InMemoryDb db;
   final InventoryService inventory;
   final CashRegisterService cash;
 
-  SalesService(this.db, this.inventory, this.cash);
+  /// مُقفِل الفترات المشترك — يُمرر من AppState ليتقاسم إقفال الفترات
+  /// مع بقية الخدمات (المرتجعات والشراء المباشر والمسيورات والإقفال).
+  final PeriodLockingService periods;
+
+  SalesService(this.db, this.inventory, this.cash,
+      {PeriodLockingService? periods})
+      : periods = periods ?? PeriodLockingService();
 
   /// بيع نقدي عبر صندوق: يصرف المخزون بلقطة التكلفة (د4)، يودع الصندوق،
   /// يسجل فاتورة بحقول العملة وسعر الصرف، ويقفل قيداً متوازناً.
@@ -125,6 +136,7 @@ class SalesService {
     required DateTime at,
   }) {
     Rbac.check(session, Permission.sell);
+    periods.assertEditable(at);
     if (items.isEmpty) {
       throw ArgumentError('فاتورة بلا أسطر مرفوضة');
     }
@@ -347,6 +359,7 @@ class SalesService {
     required DateTime at,
   }) {
     Rbac.check(session, Permission.sell);
+    periods.assertEditable(at);
     if (items.isEmpty) {
       throw ArgumentError('فاتورة بلا أسطر مرفوضة');
     }
@@ -491,6 +504,7 @@ class SalesService {
     int? rateToRegisterCurrencyMicro,
   }) {
     Rbac.check(session, Permission.settlePayment);
+    periods.assertEditable(at);
     final invoice = db.salesInvoices[invoiceId];
     if (invoice == null) {
       throw StateError('فاتورة غير موجودة ($invoiceId)');

@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:governance/governance.dart';
 
 import '../app_state.dart';
+import '../widgets/app_confirm_dialog.dart';
 import '../widgets/app_empty_state.dart';
 import '../widgets/app_ui.dart';
 import '../widgets/document_details_sheet.dart';
@@ -93,15 +94,28 @@ class _AccountsScreenState extends State<AccountsScreen> {
     }
   }
 
-  // ── إقفال الفترة بقيد متوازن ──
+  // ── إقفال الفترة بقيد متوازن — تأكيد صريح قبل الكتابة (7.3.0+77) ──
 
-  void _closePeriod() {
+  Future<void> _closePeriod() async {
     final key = _periodKey();
     if (key == null) {
       showSnack(context, 'أدخل مفتاح الفترة بصيغة YYYY-MM مثل 2026-12',
           ok: false);
       return;
     }
+    // العملية حرَجة: حوار التأكيد الموحد أولاً — الإلغاء لا يكتب شيئاً.
+    final ok = await AppConfirmDialog.show(
+      context,
+      title: 'إقفال الفترة $key',
+      message: 'سيُرحَّل قيد إقفال متوازن يصفّي إيرادات ومصروفات الفترة '
+          '$key، وتُمنع أي كتابة مستقبلية عليها.',
+      details: 'الأثر: قيد إقفال واحد متوازن + قفل الفترة. إعادة الفتح '
+          'تبقى متاحة للمدير من التبويب نفسه.',
+      confirmLabel: 'إقفال الفترة',
+      danger: true,
+    );
+    if (!ok) return;
+    if (!mounted) return;
     _run('period-close', () {
       final run = widget.state.close.closePeriod(
         session: widget.state.session,

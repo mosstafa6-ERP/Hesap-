@@ -8,10 +8,10 @@ library;
 const String kAppName = 'حـساب+';
 
 /// رقم الإصدار الظاهر للمستخدم (طابق pubspec).
-const String kAppVersion = '7.2.0';
+const String kAppVersion = '7.3.0';
 
 /// رقم البناء (طابق +build في pubspec).
-const int kAppBuild = 76;
+const int kAppBuild = 77;
 
 /// سطر التعريف المختصر — للشريط الجانبي.
 const String kAppVersionLine = 'واجهة 2026 — الإصدار $kAppVersion';
