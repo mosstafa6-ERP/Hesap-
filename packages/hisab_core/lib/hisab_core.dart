@@ -17,6 +17,8 @@ export 'src/customer.dart';
 export 'src/direct_purchase.dart';
 export 'src/customer_service.dart';
 export 'src/customer_supplier_advanced.dart';
+export 'src/document_reversal.dart';
+export 'src/document_tracking.dart';
 export 'src/financial_close.dart';
 export 'src/fixed_assets.dart';
 export 'src/hr.dart';

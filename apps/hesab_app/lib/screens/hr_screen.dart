@@ -24,6 +24,7 @@ import 'package:hisab_core/hisab_core.dart';
 
 import '../app_state.dart';
 import '../widgets/app_ui.dart';
+import '../widgets/document_timeline.dart';
 
 /// تسمية العملة للعرض — ل.س لليرة و$ للدولار والرمز نفسه لغيرهما.
 String currencyLabelAr(String code) => switch (code.toUpperCase()) {
@@ -2137,11 +2138,25 @@ class _PayrollBatchDetailSheet extends StatelessWidget {
                 style: const TextStyle(
                     fontSize: 14, fontWeight: FontWeight.bold),
               ),
-              subtitle: Text(
-                'الصافي ${formatMinorGrouped(r.cashPaidMinor)} • '
-                'سلفة مخصومة ${formatMinorGrouped(r.advanceDeductionMinor)}',
-                style: const TextStyle(fontSize: 12),
-              ),
+              // تفاصيل الموظف في المسير (7.1.0): الصافي + قسط السلفة
+              // المستقطع + الحضور/الغياب + رابط قسيمة الراتب بالنقر.
+              subtitle: Builder(builder: (ctx) {
+                final period = r.period;
+                final month = period.length == 7
+                    ? DateTime(int.parse(period.substring(0, 4)),
+                        int.parse(period.substring(5, 7)), 1)
+                    : DateTime.now();
+                final summary = state.hrService.monthlyAttendanceSummary(
+                    r.employeeId, month);
+                return Text(
+                  'الصافي ${formatMinorGrouped(r.netMinor)} • نقدي مصروف '
+                  '${formatMinorGrouped(r.cashPaidMinor)} • قسط السلفة '
+                  'المستقطع ${formatMinorGrouped(r.advanceDeductionMinor)} • '
+                  'حضور ${summary.presentDays} يوم / غياب '
+                  '${summary.absentDays} يوم',
+                  style: const TextStyle(fontSize: 12),
+                );
+              }),
               trailing: const Icon(Icons.receipt_long, size: 20),
             ),
           ),
@@ -2604,7 +2619,7 @@ class _ProfileSheet extends StatelessWidget {
       _ => 'دوام كامل',
     };
     return DefaultTabController(
-      length: 5,
+      length: 6,
       child: SizedBox(
         height: 420,
         child: Column(
@@ -2618,11 +2633,28 @@ class _ProfileSheet extends StatelessWidget {
                 Tab(text: 'الإجازات'),
                 Tab(text: 'السلف'),
                 Tab(text: 'الرواتب'),
+                // بطاقة التتبع الموحدة (7.1.0): سجل الإجراءات كاملاً
+                // (تعيين، تعديل راتب، حضور، إجازة، سلفة، مسير، تعطيل).
+                Tab(text: 'السجل'),
               ],
             ),
             Expanded(
               child: TabBarView(
                 children: [
+                  // ── بطاقة سجل الإجراءات (التايملاين الموحد 7.1.0) ──
+                  SingleChildScrollView(
+                    padding: const EdgeInsets.all(8),
+                    child: Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: DocumentTimeline(
+                          key: ValueKey('hr-timeline-${employee.id}'),
+                          events: state.tracking.employeeEvents(employee.id),
+                          title: 'سجل الإجراءات — ${employee.name}',
+                        ),
+                      ),
+                    ),
+                  ),
                   // ── نظرة عامة ──
                   ListView(
                     children: [

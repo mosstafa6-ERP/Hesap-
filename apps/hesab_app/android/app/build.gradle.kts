@@ -62,14 +62,21 @@ tasks.register("produceDeliverableReleaseApk") {
             ?: throw GradleException("فشل البوابة: لا حزمة release AOT أُنتجت من البناء")
         val dst = File(src.parentFile, "app-debug.apk")
         src.copyTo(dst, overwrite = true)
-        println("بوابة الإنتاج: الحزمة ${src.name} (${src.length() / 1024 / 1024}MB) أصبحت ملف الرفع الرسمي app-debug.apk")
+        // 7.1.0+75: الحزمة الرسمية app-release.apk — نفس محتوى release AOT
+        // المُتحقَّق بايتياً، والنسخة القديمة app-debug.apk تبقى للتوافق
+        // مع خط CI القائم إن لم يتغير اسم الرفع.
+        val official = File(src.parentFile, "app-release.apk")
+        src.copyTo(official, overwrite = true)
+        println("بوابة الإنتاج: الحزمة ${src.name} (${src.length() / 1024 / 1024}MB) أصبحت ملفَي الرفع الرسمي app-release.apk وapp-debug.apk")
     }
 }
 
 tasks.register("verifyDeliverableReleaseApk") {
     dependsOn("produceDeliverableReleaseApk")
     doLast {
-        val apk = findApk("app-debug.apk")
+        // الحزمة الرسمية app-release.apk أولاً — والقديمة احتياطاً للتوافق.
+        val apk = listOf("app-release.apk", "app-debug.apk")
+            .firstNotNullOfOrNull { findApk(it) }
             ?: throw GradleException("فشل البوابة: ملف الرفع الرسمي غير موجود")
         // 1) أول بايتات الملف توقيع ZIP صالح — الملف سليم البنية
         val head = apk.inputStream().use { s -> s.readNBytes(2) }

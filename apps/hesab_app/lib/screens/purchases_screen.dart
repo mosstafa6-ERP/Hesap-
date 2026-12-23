@@ -8,6 +8,7 @@ import 'package:hisab_core/hisab_core.dart';
 
 import '../app_state.dart';
 import '../widgets/app_ui.dart';
+import '../widgets/document_details_sheet.dart';
 
 class PurchasesScreen extends StatefulWidget {
   final AppState state;
@@ -327,7 +328,11 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
           ),
         for (final po in orders)
           Card(
-            child: Padding(
+            child: InkWell(
+              // النقر يفتح تفاصيل المستند الموحدة (7.1.0): الرأس، المستندات
+              // المرتبطة، القيود، دورة P2P المرئية، والتايملاين.
+              onTap: () => openDocDetails(context, widget.state, po.id),
+              child: Padding(
               padding: const EdgeInsets.all(12),
               child: Column(
                 children: [
@@ -379,11 +384,11 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                 ],
               ),
             ),
+            ),
           ),
       ],
     );
   }
-
   /// تبويب الشراء المباشر (6.6.0) — الكاشير محجوب ببطاقة حارسة عربية،
   /// والمصرّح لهم يسجلون الفاتورة من نافذة منبثقة ويشاهدون سجلها هنا
   /// مع زر سداد للفواتير الآجلة غير المسددة.
@@ -608,6 +613,8 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
               leading: const Icon(Icons.move_to_inbox),
               title: Text('${g.id}'),
               subtitle: Text('أمر الشراء: ${g.poId}'),
+              // النقر يفتح تفاصيل المستند الموحدة (7.1.0) بأبها أمر الشراء.
+              onTap: () => openDocDetails(context, widget.state, g.id),
             ),
           ),
       ],
@@ -637,6 +644,8 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
               subtitle: Text(
                 'أمر: ${si.poId} • الحالة: ${si.status == SupplierInvoiceStatus.paid ? "مسددة" : "غير مسددة"} • ${_matchLabel(si)}',
               ),
+              // النقر يفتح تفاصيل المستند الموحدة (7.1.0) بأبوَيها.
+              onTap: () => openDocDetails(context, widget.state, si.id),
               trailing: si.status == SupplierInvoiceStatus.paid
                   ? const Icon(Icons.check_circle, color: Colors.green)
                   : ElevatedButton(
@@ -686,6 +695,8 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
               title: Text(
                 '${si.id} — متبقي ${MoneyInput.format(si.totalMinor)} ${si.currencyCode}',
               ),
+              // النقر يفتح تفاصيل المستند الموحدة (7.1.0).
+              onTap: () => openDocDetails(context, widget.state, si.id),
               trailing: ElevatedButton(
                 key: ValueKey('pay-tab-${si.id}'),
                 onPressed: () => _showPaySheet(si),

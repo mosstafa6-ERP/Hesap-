@@ -8,6 +8,7 @@ import 'package:governance/governance.dart';
 
 import '../app_state.dart';
 import '../widgets/app_ui.dart';
+import '../widgets/document_details_sheet.dart';
 
 class AccountsScreen extends StatefulWidget {
   final AppState state;
@@ -157,6 +158,15 @@ class _AccountsScreenState extends State<AccountsScreen> {
                 style: const TextStyle(fontSize: 11),
               ),
             ),
+          const SizedBox(height: 8),
+          // زر «المستند الأصلي» — القفز من القيد إلى مستند صاحبه (7.1.0):
+          // يفتح تفاصيل المستند الموحدة بصاحب القيد (فاتورة/سند/صندوق).
+          OutlinedButton.icon(
+            key: const ValueKey('original-doc-btn'),
+            onPressed: () => openDocDetails(context, widget.state, e.docId),
+            icon: const Icon(Icons.description_outlined, size: 16),
+            label: const Text('المستند الأصلي'),
+          ),
           const SizedBox(height: 8),
           Align(
             alignment: AlignmentDirectional.centerEnd,

@@ -14,6 +14,7 @@ import 'package:hisab_core/hisab_core.dart';
 
 import '../app_state.dart';
 import '../widgets/app_ui.dart';
+import '../widgets/document_details_sheet.dart';
 
 /// نافذة تحصيل فاتورة آجلة — اختيار صندوق التحصيل وتنفيذ السداد.
 ///
@@ -499,7 +500,23 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                               'العميل: ${i.customerId ?? "بيع نقدي"} • '
                               '${i.status == SalesInvoiceStatus.paid ? "مسددة كاملة" : "آجلة — متبقي ${MoneyInput.format(i.remainingMinor)}"}',
                             ),
-                            onTap: () => _openInvoiceDetails(i),
+                            onTap: () =>
+                                // النقر يفتح تفاصيل المستند الموحدة (7.1.0):
+                                // الرأس بالحالة، المرتبط، القيود، التايملاين،
+                                // وأزرار الإجراءات — وتفاصيل البنود القديمة
+                                // تبقى متاحة من زرها داخل التفاصيل نفسها.
+                                openDocDetails(
+                              context,
+                              widget.state,
+                              i.id,
+                              extraActions: [
+                                AppAction(
+                                  'تفاصيل البنود',
+                                  icon: Icons.receipt_long,
+                                  onTap: () => _openInvoiceDetails(i),
+                                ),
+                              ],
+                            ),
                             trailing: i.status == SalesInvoiceStatus.credit
                                 ? FilledButton.icon(
                                     key: ValueKey('settle-${i.id}'),

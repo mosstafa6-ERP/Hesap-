@@ -12,6 +12,7 @@ import 'batches.dart';
 import 'cash_register.dart';
 import 'customer.dart';
 import 'direct_purchase.dart';
+import 'document_reversal.dart';
 import 'fixed_assets.dart';
 import 'financial_close.dart';
 import 'hr.dart';
@@ -298,6 +299,12 @@ class InMemoryDb {
   /// سجل المسيورات الكاملة للشهر — قائمة المسيورات السابقة للعرض.
   final List<PayrollBatchState> payrollBatches = [];
 
+  // ── جدول العكسات — واجهة 7.1.0 (عكس المستند بدل التعديل — القاعدة 8) ──
+  /// المستندات العكسية: reversalDocId → كيان [ReversalDocState] مرتبط
+  /// بالأصل (reversalOf). إلحاقي حصراً — لا حذف ولا تعديل على صفوفه،
+  /// والأصل يبقى في جدوله معلّماً معكوساً بوجود هذا الصف.
+  final Map<String, ReversalDocState> reversalDocs = {};
+
   // ── جداول الأصول الثابتة والمصروفات — بطاقة T16 ──
   /// جدول الأصول الثابتة: assetId → كيان (حذف منطقي).
   final Map<String, FixedAssetState> fixedAssets = {};
@@ -414,6 +421,7 @@ class InMemoryDb {
     final absencesSnap = List<AbsenceRecord>.of(absences);
     final payrollSnap = Map<String, PayrollResult>.of(payrollRuns);
     final payrollBatchesSnap = List<PayrollBatchState>.of(payrollBatches);
+    final reversalDocsSnap = Map<String, ReversalDocState>.of(reversalDocs);
     final fixedAssetsSnap = Map<String, FixedAssetState>.of(fixedAssets);
     final depreciationSnap = Map<String, DepreciationRecord>.of(depreciationRuns);
     final costCentersSnap = Map<String, CostCenterState>.of(costCenters);
@@ -521,6 +529,9 @@ class InMemoryDb {
       payrollBatches
         ..clear()
         ..addAll(payrollBatchesSnap);
+      reversalDocs
+        ..clear()
+        ..addAll(reversalDocsSnap);
       fixedAssets
         ..clear()
         ..addAll(fixedAssetsSnap);

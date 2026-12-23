@@ -132,6 +132,12 @@ class AppState extends ChangeNotifier {
   late final ExpenseService expensesService;
   late final PeriodLockingService periods;
   late final SaleReturnService returnsService;
+
+  /// خدمة العكس — واجهة 7.1.0: عكس المستند المرحّل بدل تعديله.
+  late final ReversalService reversals;
+
+  /// خدمة التتبع الموحد — تايملاين المستندات ودورة P2P وسجل الموظف.
+  late final DocumentTrackingService tracking;
   late final AiAgentAdvancedService agentAdvanced;
   late final AdvancedReportsService reportsAdvanced;
   late final SaasService saas;
@@ -327,6 +333,9 @@ class AppState extends ChangeNotifier {
     assetsService = FixedAssetsService(db, cash);
     expensesService = ExpenseService(db, cash);
     returnsService = SaleReturnService(db, periods, inventory);
+    // العكس والتتبع الموحد (7.1.0) — فوق النواة نفسها بلا أي مسار خارجي.
+    reversals = ReversalService(db, inventory, cash);
+    tracking = DocumentTrackingService(db);
     agentAdvanced = AiAgentAdvancedService(db, cash);
     reportsAdvanced = AdvancedReportsService(db);
     saas = SaasService(db, cash);
