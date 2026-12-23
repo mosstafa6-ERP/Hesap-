@@ -14,7 +14,9 @@ import '../app_state.dart';
 import '../core/permissions/permission_service.dart';
 import '../diagnostics.dart' show kDiagnosticsVisible;
 import '../screens/user_admin.dart';
+import '../widgets/app_empty_state.dart';
 import '../widgets/app_ui.dart';
+import '../widgets/skeleton.dart';
 
 class GovernanceScreen extends StatelessWidget {
   final AppState state;
@@ -335,8 +337,12 @@ class GovernanceScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (rows.isEmpty)
-                        const Text('لا صفوف مطابقة.',
-                            style: TextStyle(fontSize: 11)),
+                        AppEmptyState(
+                          icon: Icons.search_off,
+                          title: 'لا صفوف مطابقة',
+                          subtitle: 'لا صفوف تدقيق تُطابق هذا البحث — جرّب '
+                              'كلمة أخرى أو امسح الحقل.',
+                        ),
                       for (final row in rows)
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 2),
@@ -424,8 +430,15 @@ class GovernanceScreen extends StatelessWidget {
     final chainOk = state.db.audit.verify();
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+      // Pull-to-refresh الموحد + هياكل عظمية أثناء التحديث الحي
+      // (7.2.0+76) — القائمة كما هي حرفياً.
+      child: SkeletonOverlay(
+        refreshing: state.refreshing,
+        child: RefreshIndicator(
+          onRefresh: () => state.refresh(),
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
         children: [
           Text('الحوكمة والنسخ',
               style: Theme.of(context).textTheme.headlineSmall),
@@ -533,7 +546,9 @@ class GovernanceScreen extends StatelessWidget {
                 : const SizedBox.shrink(),
           ),
         ],
-      ),
+        ),
+        ),
+        ),
     );
   }
 }

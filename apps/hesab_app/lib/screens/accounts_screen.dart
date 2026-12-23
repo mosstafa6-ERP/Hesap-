@@ -7,8 +7,10 @@ import 'package:flutter/material.dart';
 import 'package:governance/governance.dart';
 
 import '../app_state.dart';
+import '../widgets/app_empty_state.dart';
 import '../widgets/app_ui.dart';
 import '../widgets/document_details_sheet.dart';
+import '../widgets/skeleton.dart';
 
 class AccountsScreen extends StatefulWidget {
   final AppState state;
@@ -256,12 +258,19 @@ class _AccountsScreenState extends State<AccountsScreen> {
                   ],
                 ),
                 Expanded(
-                  child: TabBarView(
-                    children: [
-                      _buildEntriesTab(entries),
-                      _buildPeriodTab(),
-                      _buildTrialBalanceTab(),
-                    ],
+                  // Pull-to-refresh الموحد + هياكل عظمية أثناء التحديث.
+                  child: SkeletonOverlay(
+                    refreshing: widget.state.refreshing,
+                    child: RefreshIndicator(
+                      onRefresh: () => widget.state.refresh(),
+                      child: TabBarView(
+                        children: [
+                          _buildEntriesTab(entries),
+                          _buildPeriodTab(),
+                          _buildTrialBalanceTab(),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -276,26 +285,14 @@ class _AccountsScreenState extends State<AccountsScreen> {
   /// الحالة) والنقر يفتح نافذة بنود القيد.
   Widget _buildEntriesTab(List<JournalEntry> entries) {
     return entries.isEmpty
-        ? SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              children: [
-                const Icon(Icons.receipt_long_outlined, size: 40),
-                const SizedBox(height: 8),
-                const Text('لا قيود بعد',
-                    style: TextStyle(fontWeight: FontWeight.bold)),
-                const SizedBox(height: 4),
-                Text(
-                  'كل عملية بيع أو شراء أو سند تُنشئ قيدها المزدوج تلقائياً هنا.',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ],
-            ),
+        ? AppEmptyState(
+            icon: Icons.receipt_long_outlined,
+            title: 'لا قيود بعد',
+            subtitle: 'كل عملية بيع أو شراء أو سند تُنشئ قيدها المزدوج تلقائياً هنا.',
           )
         : ListView.builder(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+            physics: const AlwaysScrollableScrollPhysics(),
             itemCount: entries.length,
             itemBuilder: (context, index) {
               final e = entries[index];
@@ -399,6 +396,7 @@ class _AccountsScreenState extends State<AccountsScreen> {
     final totalDebit = tb.totalDebitMinor;
     final totalCredit = tb.totalCreditMinor;
     return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
       children: [
         Card(
@@ -419,11 +417,10 @@ class _AccountsScreenState extends State<AccountsScreen> {
           ),
         ),
         if (accounts.isEmpty)
-          const Card(
-            child: Padding(
-              padding: EdgeInsets.all(16),
-              child: Text('لا حسابات بعد — أول عملية مالية تبني الميزان.'),
-            ),
+          AppEmptyState(
+            icon: Icons.account_balance_outlined,
+            title: 'لا حسابات بعد',
+            subtitle: 'أول عملية مالية تبني الميزان.',
           ),
         for (final account in accounts)
           Card(

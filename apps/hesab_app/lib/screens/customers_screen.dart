@@ -10,7 +10,9 @@ import 'package:flutter/material.dart';
 import 'package:hisab_core/hisab_core.dart';
 
 import '../app_state.dart';
+import '../widgets/app_empty_state.dart';
 import '../widgets/app_ui.dart';
+import '../widgets/skeleton.dart';
 
 /// أسماء عربية لشرائح أعمار الذمم.
 const Map<AgingBucket, String> kAgingBucketAr = {
@@ -786,30 +788,24 @@ class _CustomersScreenState extends State<CustomersScreen> {
               ),
             ),
             const SizedBox(height: 6),
+            // Pull-to-refresh الموحد + هياكل عظمية أثناء التحديث الحي
+            // (7.2.0+76) — القائمة نفسها كما هي حرفياً.
             Expanded(
-              child: filtered.isEmpty
-                  ? SingleChildScrollView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        children: [
-                          const Icon(Icons.groups_outlined, size: 40),
-                          const SizedBox(height: 8),
-                          const Text('لا عملاء مسجلين بعد',
-                              style: TextStyle(fontWeight: FontWeight.bold)),
-                          const SizedBox(height: 4),
-                          Text(
-                            'أضف عملاءك لتشتري آجلاً وتُطابق كشوفهم وأعمار '
-                            'ديونهم وتجمع نقاط ولائهم.',
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                    )
-                  : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 84),
-                      itemCount: filtered.length,
+              child: SkeletonOverlay(
+                refreshing: widget.state.refreshing,
+                child: RefreshIndicator(
+                  onRefresh: () => widget.state.refresh(),
+                  child: filtered.isEmpty
+                      ? AppEmptyState(
+                          icon: Icons.groups_outlined,
+                          title: 'لا عملاء مسجلين بعد',
+                          subtitle: 'أضف عملاءك لتشتري آجلاً وتُطابق كشوفهم '
+                              'وأعمار ديونهم وتجمع نقاط ولائهم.',
+                        )
+                      : ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(12, 4, 12, 84),
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          itemCount: filtered.length,
                       itemBuilder: (context, index) {
                         final c = filtered[index];
                         final outstanding =
@@ -861,6 +857,8 @@ class _CustomersScreenState extends State<CustomersScreen> {
                         );
                       },
                     ),
+                ),
+              ),
             ),
           ],
         ),

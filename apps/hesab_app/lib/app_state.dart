@@ -19,6 +19,10 @@ import 'core/auth/session_store.dart';
 /// فتنتقل الواجهة فوراً إلى شاشة الخطأ الحمراء بأزرارها بدل أي تجمّد.
 const Duration kBootStepTimeout = Duration(seconds: 6);
 
+/// مفتاح تفضيل الوضع الليلي في التخزين الآمن — قيمة نصية واحدة
+/// ('system' | 'light' | 'dark') تُحفظ محلياً وتُستعاد في كل إقلاع.
+const String kThemeModePrefKey = 'hesab.themeMode';
+
 /// أقسام القائمة الجانبية الديناميكية — تتوسع بكل شاشة جديدة.
 ///
 /// ترتيب القيم التاريخية (dashboard…aiAgent) ثابت حرفياً — الأقسام الجديدة
@@ -211,6 +215,67 @@ class AppState extends ChangeNotifier {
   void dismissFirstRunCard() {
     firstRunCardDismissed = true;
     notifyListeners();
+  }
+
+  // ── التحديث الحي (7.2.0+76): Pull-to-refresh والهياكل العظمية ──
+
+  /// التحديث الحي جارٍ الآن — تعرضه الشاشات Skeletons بدل فراغ صامت أو
+  /// مؤشر دوّار بلا سياق، ويُرفع من [refresh] حصراً.
+  bool refreshing = false;
+
+  /// ختم كل دورة تحديث — عدّاد تصاعدي يثبت في الاختبارات أن السحب
+  /// أطلق تحديداً فعلاً (يُستدعى initialize أو refresh كما تطلب البوابة).
+  int refreshStamp = 0;
+
+  /// تحديث البيانات الحي — المصدر الوحيد لعلم [refreshing].
+  ///
+  /// البيانات حية في الذاكرة فلا إعادة فتح قاعدة — الدورة ترفع العلم،
+  /// وتنهض إطاراً مرئياً (300 مللي ثانية قابلة للقياس) فترى الشاشة
+  /// الهياكل العظمية فعلاً لا وميضاً صامتاً، ثم تنخفض وتعلم الواجهة.
+  /// آمنة للاستدعاء المتكرر: دورة جارية تُتخطى بلا تداخل أبداً.
+  Future<void> refresh() async {
+    if (refreshing || !ready) return;
+    refreshing = true;
+    refreshStamp++;
+    notifyListeners();
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    refreshing = false;
+    notifyListeners();
+  }
+
+  // ── الوضع الليلي (7.2.0+76): تفضيل الثيم المحفوظ محلياً ──
+
+  /// تفضيل الوضع الليلي — نصي حصراً ('system' | 'light' | 'dark') كي
+  /// تبقى هذه الحزمة فوق foundation وحدها بلا أي استيراد Material،
+  /// والتحويل إلى [ThemeMode] يجري في main.dart المصدر الوحيد للثيم.
+  String themeModePref = 'system';
+
+  /// تحميل تفضيل الثيم المحفوظ من التخزين الآمن — يُستدعى بعد الإقلاع
+  /// من الهيكل الجذري بلا أي لمس لخطوات الإقلاع نفسها (لا خطوة جديدة
+  /// ولا تغيير ترتيبها)، وأي فشل يعيد التفضيل الافتراضي «حسب النظام»
+  /// بصمت فلا يعلق الإقلاع أبداً.
+  Future<void> loadThemeModePref() async {
+    try {
+      final saved = await secureKv.read(kThemeModePrefKey);
+      if (saved == 'light' || saved == 'dark' || saved == 'system') {
+        themeModePref = saved!;
+        notifyListeners();
+      }
+    } catch (_) {
+      // لا تخزين آمن متاح (منصات الاختبار) — الافتراضي «حسب النظام» باقٍ.
+    }
+  }
+
+  /// ضبط تفضيل الوضع الليلي وحفظه محلياً — من بطاقة الإعدادات حصراً.
+  Future<void> setThemeModePref(String value) async {
+    if (value != 'system' && value != 'light' && value != 'dark') return;
+    themeModePref = value;
+    notifyListeners();
+    try {
+      await secureKv.write(kThemeModePrefKey, value);
+    } catch (_) {
+      // حفظ التفضيل لا يفشل العملية — التفضيل الحي باقٍ في الذاكرة.
+    }
   }
 
   /// لحظة بدء الإقلاع — يحسب منها سطر التشخيص «وقت الانتظار» على الشاشة.

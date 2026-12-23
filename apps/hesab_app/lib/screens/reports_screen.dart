@@ -9,6 +9,7 @@ import 'package:hisab_core/hisab_core.dart';
 
 import '../app_state.dart';
 import '../widgets/app_ui.dart';
+import '../widgets/skeleton.dart';
 
 class ReportsScreen extends StatelessWidget {
   final AppState state;
@@ -504,9 +505,13 @@ class ReportsScreen extends StatelessWidget {
     }
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(12),
-        child: Column(
+      // Pull-to-refresh الموحد — السحب يعيد تحميل الملخصات الحية.
+      child: RefreshIndicator(
+        onRefresh: () => state.refresh(),
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(12),
+          child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text('التقارير', style: Theme.of(context).textTheme.headlineSmall),
@@ -517,48 +522,56 @@ class ReportsScreen extends StatelessWidget {
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 12),
-            _reportCard(
-              context,
-              'مبيعات اليوم (ل.س)',
-              MoneyInput.format(kpis.salesMinor),
-              Icons.trending_up,
-              const Color(0xFF2563EB),
-            ),
-            _reportCard(
-              context,
-              'أرباح اليوم (ل.س)',
-              MoneyInput.format(kpis.profitMinor),
-              Icons.savings,
-              const Color(0xFF059669),
-            ),
-            _reportCard(
-              context,
-              'قيمة المخزون بالكلفة (ل.س)',
-              MoneyInput.format(stockValueMinor),
-              Icons.inventory_2,
-              const Color(0xFFCA8A04),
-            ),
-            _reportCard(
-              context,
-              'إجمالي أوامر الشراء (ل.س)',
-              MoneyInput.format(purchasesMinor),
-              Icons.local_shipping,
-              const Color(0xFF7C3AED),
-            ),
-            _reportCard(
-              context,
-              'آجل غير محصّل (ل.س)',
-              MoneyInput.format(creditOutstanding),
-              Icons.schedule,
-              const Color(0xFFDC2626),
-            ),
-            _reportCard(
-              context,
-              'أصناف تحت حد الطلب',
-              '${kpis.lowStockCount}',
-              Icons.warning_amber,
-              const Color(0xFFEA580C),
-            ),
+            // أثناء التحديث الحي: هياكل عظمية مكان الملخصات فلا فراغ
+            // صامت ولا قفزة عند عودة القيم (7.2.0+76).
+            if (state.refreshing) ...[
+              const SkeletonCard(lines: 2),
+              const SkeletonCard(lines: 2),
+              const SkeletonCard(lines: 2),
+            ] else ...[
+              _reportCard(
+                context,
+                'مبيعات اليوم (ل.س)',
+                MoneyInput.format(kpis.salesMinor),
+                Icons.trending_up,
+                const Color(0xFF2563EB),
+              ),
+              _reportCard(
+                context,
+                'أرباح اليوم (ل.س)',
+                MoneyInput.format(kpis.profitMinor),
+                Icons.savings,
+                const Color(0xFF059669),
+              ),
+              _reportCard(
+                context,
+                'قيمة المخزون بالكلفة (ل.س)',
+                MoneyInput.format(stockValueMinor),
+                Icons.inventory_2,
+                const Color(0xFFCA8A04),
+              ),
+              _reportCard(
+                context,
+                'إجمالي أوامر الشراء (ل.س)',
+                MoneyInput.format(purchasesMinor),
+                Icons.local_shipping,
+                const Color(0xFF7C3AED),
+              ),
+              _reportCard(
+                context,
+                'آجل غير محصّل (ل.س)',
+                MoneyInput.format(creditOutstanding),
+                Icons.schedule,
+                const Color(0xFFDC2626),
+              ),
+              _reportCard(
+                context,
+                'أصناف تحت حد الطلب',
+                '${kpis.lowStockCount}',
+                Icons.warning_amber,
+                const Color(0xFFEA580C),
+              ),
+            ],
             const SizedBox(height: 12),
             // الأقسام قابلة للتوسيع — بطاقات مطوية افتراضياً فلا كل
             // الأزرار دفعة واحدة، والضغط يفتح قسمه حصراً. تسميات تجارية
@@ -649,6 +662,7 @@ class ReportsScreen extends StatelessWidget {
               ],
             ),
           ],
+        ),
         ),
       ),
     );

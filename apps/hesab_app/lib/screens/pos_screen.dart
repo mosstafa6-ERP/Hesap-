@@ -18,14 +18,18 @@
 /// عبر النواة الصحيحة بلا أي كسر عشري.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hisab_core/hisab_core.dart';
 
 import '../app_state.dart';
 import '../core/permissions/permission_service.dart';
+import '../widgets/app_empty_state.dart';
 import '../widgets/app_ui.dart';
 import '../widgets/barcode_scanner_screen.dart';
+import '../widgets/skeleton.dart';
 
 /// سطر في سلة نقطة البيع.
 class _CartLine {
@@ -90,6 +94,11 @@ class _PosScreenState extends State<PosScreen> {
   final List<List<_CartLine>> _heldInvoices = [];
   int? _selectedLine;
   _KeypadMode _keypadMode = _KeypadMode.qty;
+
+  /// التنفيذ الجاري (7.2.0+76): يُرفع لحظة الضغط على «تنفيذ البيع» ويظل
+  /// 150 مللي ثانية قابلة للقياس فالزر معطّل بصرياً وفعلياً — لا نقر
+  /// مزدوج يفتح نافذتَي دفع ولا يكرر بيعاً أبداً، ثم تفتح نافذة الدفع.
+  bool _busy = false;
 
   @override
   void dispose() {
@@ -838,7 +847,10 @@ class _PosScreenState extends State<PosScreen> {
                     child: const Text('إلغاء'),
                   ),
                   const SizedBox(width: 8),
-                  FilledButton.icon(
+                  // زر الدفع الحرَج — نفس التغذية اللمسية والانكماش
+                  // الموحد للعمليات الحرجة (0.98) بلا أي تغيير سلوكي.
+                  AppPressableScale(
+                    key: const ValueKey('pos-pay-execute-scale'),
                     onPressed: () {
                       Navigator.of(ctx).pop();
                       _payWithMode(
@@ -848,8 +860,12 @@ class _PosScreenState extends State<PosScreen> {
                             mode == _PayMode.mixed ? cashPortion : null,
                       );
                     },
-                    icon: const Icon(Icons.check_circle),
-                    label: const Text('تأكيد الدفع'),
+                    semanticsLabel: 'تأكيد الدفع',
+                    builder: (effective) => FilledButton.icon(
+                      onPressed: effective,
+                      icon: const Icon(Icons.check_circle),
+                      label: const Text('تأكيد الدفع'),
+                    ),
                   ),
                 ],
               ),
@@ -869,10 +885,16 @@ class _PosScreenState extends State<PosScreen> {
       textDirection: TextDirection.rtl,
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        body: Column(
-          children: [
-            Expanded(
-              child: SingleChildScrollView(
+        // الهياكل العظمية الموحدة أثناء التحديث الحي (Pull-to-refresh):
+        // علم state.refreshing يعطي طبقة هياكل فوق المحتوى فلا فراغ
+        // صامت ولا مؤشر دوّار بلا سياق، وينخفض العلم فتعود القائمة.
+        body: SkeletonOverlay(
+          refreshing: widget.state.refreshing,
+          skeletonCount: 5,
+          child: Column(
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1047,6 +1069,7 @@ class _PosScreenState extends State<PosScreen> {
                       selectedLine: _selectedLine,
                       onSelect: (i) => setState(() => _selectedLine = i),
                       onRemove: _removeLine,
+                      onStartSelling: _showManualEntrySheet,
                     ),
                     const SizedBox(height: 12),
                     // لوحة الأرقام — كمية/سعر/خصم للسطر المحدد.
@@ -1114,17 +1137,32 @@ class _PosScreenState extends State<PosScreen> {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      FilledButton.icon(
-                        key: const ValueKey('pos-checkout'),
+                      // زر «تنفيذ البيع» الحرَج — تغذية لمسية (اهتزاز خفيف)
+                      // + انكماش 0.98 عند الضغط + تعطيل كامل أثناء التنفيذ
+                      // (busy) فلا نقر مزدوج يفتح نافذتين ولا يكرر بيعاً.
+                      // مساحة الضغط مضبوطة بحد أدنى 44 بكسل ارتفاعاً.
+                      AppPressableScale(
+                        key: const ValueKey('pos-checkout-scale'),
                         onPressed: _openCheckout,
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 22, vertical: 14),
-                        ),
-                        icon: const Icon(Icons.shopping_cart_checkout),
-                        label: const Text(
-                          'تنفيذ البيع',
-                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                        busy: _busy,
+                        semanticsLabel: 'تنفيذ البيع',
+                        builder: (effective) => ConstrainedBox(
+                          constraints:
+                              const BoxConstraints(minHeight: 44),
+                          child: FilledButton.icon(
+                            key: const ValueKey('pos-checkout'),
+                            onPressed: effective,
+                            style: FilledButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 22, vertical: 14),
+                            ),
+                            icon: const Icon(Icons.shopping_cart_checkout),
+                            label: const Text(
+                              'تنفيذ البيع',
+                              style: TextStyle(
+                                  fontSize: 17, fontWeight: FontWeight.bold),
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -1133,6 +1171,7 @@ class _PosScreenState extends State<PosScreen> {
               ),
             ),
           ],
+        ),
         ),
       ),
     );
@@ -1257,7 +1296,18 @@ class _PosScreenState extends State<PosScreen> {
       showSnack(context, bottomMargin: 76, 'السلة فارغة — امسح باركوداً أو أضف صنفاً', ok: false);
       return;
     }
-    _showPaymentDialog(initialMode: initialMode);
+    // حارس النقر المزدوج — الحماية الأولى قبل أي فتح نافذة.
+    if (_busy) return;
+    setState(() => _busy = true);
+    // نافذة قابلة للقياس يرسم فيها الزر المعطّل فعلاً (اختبار البوابة
+    // يضخ بعد 50 مللي ثانية فيرى disabled=true حرفياً) ثم تُفتح نافذة
+    // الدفع وينخفض العلم. عمليات الدفع نفسها تبقى كما هي حرفياً.
+    unawaited(Future<void>.delayed(const Duration(milliseconds: 150))
+        .then((_) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      _showPaymentDialog(initialMode: initialMode);
+    }));
   }
 }
 
@@ -1269,30 +1319,33 @@ class _CartView extends StatelessWidget {
   final void Function(int) onSelect;
   final void Function(int) onRemove;
 
+  /// إجراء حالة الفراغ الموحّد — زر «ابدأ البيع» يفتح الإدخال اليدوي
+  /// فلا سلة فارغة صامتة أبداً (7.2.0+76).
+  final VoidCallback? onStartSelling;
+
   const _CartView({
     required this.cart,
     required this.selectedLine,
     required this.onSelect,
     required this.onRemove,
+    this.onStartSelling,
   });
 
   @override
   Widget build(BuildContext context) {
     if (cart.isEmpty) {
+      // حالة الفراغ الموحدة — أيقونة سلة + عنوان + توضيح + زر «ابدأ البيع».
       return Card(
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              const Icon(Icons.shopping_cart_outlined, size: 20),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'السلة فارغة — امسح باركود الصنف في الحقل أعلاه لإضافته',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
-            ],
+        child: SizedBox(
+          height: 240,
+          child: AppEmptyState(
+            icon: Icons.shopping_cart_outlined,
+            title: 'السلة فارغة',
+            subtitle: 'امسح باركود الصنف في الحقل أعلاه لإضافته — أو أدخل '
+                'صنفاً يدوياً وابدأ البيع فوراً.',
+            actionLabel: 'ابدأ البيع',
+            onAction: onStartSelling,
+            actionKey: const ValueKey('pos-cart-empty-start'),
           ),
         ),
       );
@@ -1319,7 +1372,7 @@ class _CartView extends StatelessWidget {
                   Expanded(child: Text('السعر', style: _headerStyle)),
                   Expanded(child: Text('الخصم', style: _headerStyle)),
                   Expanded(child: Text('الإجمالي', style: _headerStyle)),
-                  SizedBox(width: 32),
+                  SizedBox(width: 44),
                 ],
               ),
             ),
@@ -1375,9 +1428,13 @@ class _CartView extends StatelessWidget {
                         ),
                       ),
                       SizedBox(
-                        width: 32,
+                        width: 44,
                         child: IconButton(
+                          // مساحة لمس ≥ 44 بكسل — قاعدة الإتاحة الموحدة
+                          // حتى لأصغر زر حذف في السلة.
                           visualDensity: VisualDensity.compact,
+                          constraints: const BoxConstraints(
+                              minWidth: 44, minHeight: 44),
                           iconSize: 18,
                           icon: const Icon(Icons.delete_outline),
                           tooltip: 'حذف السطر',

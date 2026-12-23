@@ -11,7 +11,9 @@ import 'package:flutter/services.dart';
 import 'package:hisab_core/hisab_core.dart';
 
 import '../app_state.dart';
+import '../widgets/app_empty_state.dart';
 import '../widgets/app_ui.dart';
+import '../widgets/skeleton.dart';
 import '../widgets/barcode_label.dart';
 
 class ItemsScreen extends StatefulWidget {
@@ -789,30 +791,22 @@ class _ItemsScreenState extends State<ItemsScreen> {
               ),
             ),
             const SizedBox(height: 6),
+            // Pull-to-refresh الموحد + هياكل عظمية أثناء التحديث الحي
+            // (7.2.0+76) — القائمة والجدول كما هما حرفياً.
             Expanded(
-              child: filtered.isEmpty
-                  ? SingleChildScrollView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        children: [
-                          const Icon(Icons.inventory_2_outlined, size: 40),
-                          const SizedBox(height: 8),
-                          const Text(
-                            'لا أصناف مطابقة',
-                            style: TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'استخدم زر «إضافة صنف» العائم لتعريف أول صنف '
-                            'بأسعاره الثلاثة وحد الأدنى، أو عدّل البحث والفلترة.',
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                    )
-                  : isWide
+              child: SkeletonOverlay(
+                refreshing: widget.state.refreshing,
+                child: RefreshIndicator(
+                  onRefresh: () => widget.state.refresh(),
+                  child: filtered.isEmpty
+                      ? AppEmptyState(
+                          icon: Icons.inventory_2_outlined,
+                          title: 'لا أصناف مطابقة',
+                          subtitle: 'استخدم زر «إضافة صنف» العائم لتعريف أول '
+                              'صنف بأسعاره الثلاثة وحد الأدنى، أو عدّل البحث '
+                              'والفلترة.',
+                        )
+                      : isWide
                       // العريض: جدول كثيف قابل للتمرير الأفقي — عشرة أعمدة.
                       ? SingleChildScrollView(
                           padding: const EdgeInsets.all(12),
@@ -922,6 +916,7 @@ class _ItemsScreenState extends State<ItemsScreen> {
                       // الهاتف: بطاقات أصناف مضغوطة — لا تمرير أفقي إطلاقاً.
                       : ListView.builder(
                           padding: const EdgeInsets.fromLTRB(12, 4, 12, 84),
+                          physics: const AlwaysScrollableScrollPhysics(),
                           itemCount: filtered.length,
                           itemBuilder: (context, index) {
                             final item = filtered[index];
@@ -1006,6 +1001,8 @@ class _ItemsScreenState extends State<ItemsScreen> {
                             );
                           },
                         ),
+                ),
+              ),
             ),
           ],
         ),

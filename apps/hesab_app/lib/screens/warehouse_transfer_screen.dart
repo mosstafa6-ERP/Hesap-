@@ -5,6 +5,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../widgets/skeleton.dart';
 
 class WarehouseTransferScreen extends StatefulWidget {
   final AppState state;
@@ -102,9 +103,15 @@ class _WarehouseTransferScreenState extends State<WarehouseTransferScreen> {
     final transfers = widget.state.transfers;
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
+      // Pull-to-refresh الموحد + هياكل عظمية أثناء التحديث الحي.
+      child: RefreshIndicator(
+        onRefresh: () => widget.state.refresh(),
+        child: SkeletonOverlay(
+          refreshing: widget.state.refreshing,
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(24),
+            child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text('التحويلات والباركود', style: Theme.of(context).textTheme.headlineSmall),
@@ -186,6 +193,8 @@ class _WarehouseTransferScreenState extends State<WarehouseTransferScreen> {
                   ),
                 ),
           ],
+        ),
+        ),
         ),
       ),
     );

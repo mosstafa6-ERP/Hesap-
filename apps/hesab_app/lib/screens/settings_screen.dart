@@ -734,6 +734,69 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
               ),
             ),
+            // بطاقة الوضع الليلي (7.2.0+76): فاتح / ليلي / حسب النظام —
+            // التفضيل يُحفظ محلياً عبر التخزين الآمن ويُطبق حياً فوراً
+            // (HesabApp يعيد بناء الثيم من إشعار الحالة حصراً).
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.dark_mode_outlined),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            'مظهر التطبيق',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'حسب النظام هو الافتراضي — والاختيار يُحفظ محلياً '
+                      'ويبقى بعد إغلاق التطبيق.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 4),
+                    Semantics(
+                      label: 'اختيار مظهر التطبيق — فاتح أو ليلي أو حسب النظام',
+                      child: SegmentedButton<String>(
+                        key: const ValueKey('settings-theme-segments'),
+                        segments: const [
+                          ButtonSegment(
+                            value: 'light',
+                            icon: Icon(Icons.light_mode_outlined, size: 18),
+                            label: Text('فاتح'),
+                          ),
+                          ButtonSegment(
+                            value: 'dark',
+                            icon: Icon(Icons.dark_mode, size: 18),
+                            label: Text('ليلي'),
+                          ),
+                          ButtonSegment(
+                            value: 'system',
+                            icon: Icon(Icons.settings_suggest_outlined,
+                                size: 18),
+                            label: Text('حسب النظام'),
+                          ),
+                        ],
+                        selected: {state.themeModePref},
+                        onSelectionChanged: (selection) {
+                          final value = selection.first;
+                          // تحديث الحالة حصراً عبر خدمتها الموحدة —
+                          // لا علم موازٍ ولا تكرار منطق حفظ.
+                          state.setThemeModePref(value);
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
             Card(
               child: const ListTile(
                 leading: Icon(Icons.store),

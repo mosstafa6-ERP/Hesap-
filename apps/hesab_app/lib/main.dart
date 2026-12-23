@@ -39,7 +39,7 @@ import 'screens/suppliers_screen.dart';
 import 'screens/warehouse_transfer_screen.dart';
 import 'version.dart';
 import 'widgets/app_sidebar.dart';
-import 'widgets/app_ui.dart' show showSnack;
+import 'widgets/app_ui.dart' show AppSectionTransition, showSnack;
 
 /// نقطة كسر الهاتف/السطح المكتب — تحت العتبة: Drawer؛ فوقها: شريط ثابت.
 const double kNarrowBreakpoint = 700;
@@ -55,31 +55,60 @@ void main() {
   runApp(const HesabBootstrapApp());
 }
 
+/// ثيم الوضع الفاتح الرسمي — بذرة أزرق 2026 وخط عربي مرفوق. هذا هو
+/// الثيم الوحيد التاريخي باقٍ حرفياً كما كان.
+ThemeData buildHesabLightTheme() {
+  return ThemeData(
+    colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2563EB)),
+    useMaterial3: true,
+    fontFamily: 'Roboto',
+    // علاج الجمد 6.1.1+57: الرموز العربية تُحلّ من الخط العربي المرفق
+    // داخل الـ APK حصراً (NotoSansArabic في FontManifest) — لا عدّ
+    // خطوط نظامية إطلاقاً على مسار عرض النص، فلا تعليق تخطيط عربي
+    // على أجهزة تفشل في عدّ الخطوط البديلة النظامية.
+    fontFamilyFallback: const ['NotoSansArabic'],
+  );
+}
+
+/// ثيم الوضع الليلي الرسمي (7.2.0+76) — نفس البذرة على إضاءة داكنة:
+/// كل الألوان مشتقة من الثيم فتبقى الشارات والمؤشرات (الهامش السالب،
+/// نفاد المخزون) واضحة في الحالتين، والخط العربي المرفق نفسه فلا
+/// عدّ خطوط نظامية إطلاقاً.
+ThemeData buildHesabDarkTheme() {
+  return ThemeData(
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: const Color(0xFF2563EB),
+      brightness: Brightness.dark,
+    ),
+    useMaterial3: true,
+    fontFamily: 'Roboto',
+    fontFamilyFallback: const ['NotoSansArabic'],
+  );
+}
+
+/// تحويل نص التفضيل المحفوظ إلى [ThemeMode] — المصدر الوحيد للتحويل.
+ThemeMode hesabThemeModeFromPref(String pref) => switch (pref) {
+      'light' => ThemeMode.light,
+      'dark' => ThemeMode.dark,
+      _ => ThemeMode.system, // الافتراضي: حسب النظام كما طُلب في 7.2.0+76.
+    };
+
 /// MaterialApp الموحّد للتطبيق كله — لغته العربية الصريحة واتجاهه RTL
-/// وبوابة الخطأ القاتل [FatalErrorGate] داخله.
-///
-/// محليات Flutter الرسمية (`flutter_localizations`) مركّبة بمDelegate
-/// الرسمية واللغة العربية الأولى في supportedLocales، فتتحمل واجهات
-/// Material الاتجاه RTL والتوطين العربي من الإطار الأول (تحميل
-/// GlobalMaterialLocalizations متزامن SynchronousFuture — لا إطار
-/// وسيط فارغ إطلاقاً).
-MaterialApp buildHesabMaterialApp(Widget home) {
+/// وبوابة الخطأ القاتل [FatalErrorGate] داخله، ووضعاه الليلي حسب
+/// [themeMode] (الافتراضي: حسب النظام).
+MaterialApp buildHesabMaterialApp(
+  Widget home, {
+  ThemeMode themeMode = ThemeMode.system,
+}) {
   return MaterialApp(
     title: 'حـساب+ | واجهة 2026',
     debugShowCheckedModeBanner: false,
     locale: const Locale('ar'),
     supportedLocales: const [Locale('ar'), Locale('en')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2563EB)),
-      useMaterial3: true,
-      fontFamily: 'Roboto',
-      // علاج الجمد 6.1.1+57: الرموز العربية تُحلّ من الخط العربي المرفق
-      // داخل الـ APK حصراً (NotoSansArabic في FontManifest) — لا عدّ
-      // خطوط نظامية إطلاقاً على مسار عرض النص، فلا تعليق تخطيط عربي
-      // على أجهزة تفشل في عدّ الخطوط البديلة النظامية.
-      fontFamilyFallback: const ['NotoSansArabic'],
-    ),
+    theme: buildHesabLightTheme(),
+    darkTheme: buildHesabDarkTheme(),
+    themeMode: themeMode,
     // بوابة الخطأ القاتل: أي استثناء غير ملتقط بعد الإقلاع يعرض شاشة
     // حمراء بنص الاستثناء وStackTrace بدل أي شاشة بيضاء/رمادية.
     builder: (context, child) => FatalErrorGate(child: child!),
@@ -87,15 +116,77 @@ MaterialApp buildHesabMaterialApp(Widget home) {
   );
 }
 
-class HesabApp extends StatelessWidget {
+/// التطبيق الموحّد — يملك الحالة عند عدم حقنها، ويصغي إلى تفضيل الوضع
+/// الليلي فيعيد بناء MaterialApp بوضعه الجديد حيّاً (7.2.0+76).
+class HesabApp extends StatefulWidget {
   /// حالة التطبيق المحقونة — للاختبارات؛ null يعني إنشاء حالة حقيقية.
   final AppState? appState;
 
   const HesabApp({super.key, this.appState});
 
   @override
+  State<HesabApp> createState() => _HesabAppState();
+}
+
+class _HesabAppState extends State<HesabApp> {
+  /// الحالة المملوكة داخلياً حين لم تُحقن حالة من الخارج.
+  AppState? _ownedState;
+
+  /// آخر تفضيل ثيم مرسوم — لنُعيد البناء حصراً عند تغيّره فعلاً.
+  String _lastThemePref = 'system';
+
+  AppState? get _effectiveState => widget.appState ?? _ownedState;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.appState == null) {
+      _ownedState = AppState();
+    }
+    _effectiveState?.addListener(_onStateChanged);
+    // تحميل التفضيل المحفوظ مرة واحدة عند التركيب — إشعاره يعيد البناء
+    // هنا حصراً فيُطبق الثيم المحفوظ من أول إطار مستقر.
+    final state = _effectiveState;
+    if (state != null) {
+      unawaited(state.loadThemeModePref());
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant HesabApp oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.appState, widget.appState)) {
+      oldWidget.appState?.removeListener(_onStateChanged);
+      _effectiveState?.addListener(_onStateChanged);
+      _lastThemePref = _effectiveState?.themeModePref ?? 'system';
+    }
+  }
+
+  void _onStateChanged() {
+    if (!mounted) return;
+    // إعادة البناء حصراً عند تغيّر تفضيل الثيم — إشعارات الحالة المالية
+    // لا تعيد بناء MaterialApp إطلاقاً (الشاشات تُبنى داخل RootShell).
+    final pref = _effectiveState?.themeModePref ?? 'system';
+    if (pref != _lastThemePref) {
+      _lastThemePref = pref;
+      setState(() {});
+    }
+  }
+
+  @override
+  void dispose() {
+    _effectiveState?.removeListener(_onStateChanged);
+    _ownedState?.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return buildHesabMaterialApp(RootShell(appState: appState));
+    final state = _effectiveState;
+    return buildHesabMaterialApp(
+      RootShell(appState: state),
+      themeMode: hesabThemeModeFromPref(state?.themeModePref ?? 'system'),
+    );
   }
 }
 
@@ -137,6 +228,11 @@ class _RootShellState extends State<RootShell> {
   /// عُرض حوار الإشعارات في هذا الإقلاع — مرة واحدة حصراً لا أكثر.
   bool _notificationsPromptScheduled = false;
 
+  /// هل أنشأ الهيكل الحالة بنفسه؟ الحالة المحقونة من الخارج (7.2.0+76:
+  /// من HesabApp أو الاختبارات) ملكية منشئها حصراً ولا يُخلّصها الهيكل —
+  /// فلا تخلص مزدوج أبداً.
+  bool _stateOwnedInternally = false;
+
   @override
   void initState() {
     super.initState();
@@ -145,7 +241,13 @@ class _RootShellState extends State<RootShell> {
     // (إطار الاختبار يمنع تغييره داخل الاختبارات — والاستبدال الكامل يجري
     // حصراً في نقاط الإقلاع الحقيقية installDiagnostics خارج نطاقات الاختبار).
     installErrorCapture();
-    state = widget.appState ?? AppState();
+    if (widget.appState != null) {
+      state = widget.appState!;
+      _stateOwnedInternally = false;
+    } else {
+      state = AppState();
+      _stateOwnedInternally = true;
+    }
     state.addListener(_refresh);
     // لا استدعاء initialize هنا إطلاقاً (6.0.7+55): التهيئة الوحيدة تجري في
     // [HesabBootstrapApp] الذي ينتظرها بالكامل قبل تركيب هذا الهيكل —
@@ -157,7 +259,10 @@ class _RootShellState extends State<RootShell> {
   @override
   void dispose() {
     state.removeListener(_refresh);
-    state.dispose();
+    // الحالة المملوكة داخلياً حصراً تُخلّص هنا؛ المحقونة ملكية منشئها.
+    if (_stateOwnedInternally) {
+      state.dispose();
+    }
     super.dispose();
   }
 
@@ -240,7 +345,15 @@ class _RootShellState extends State<RootShell> {
                   child: Column(
                     children: [
                       DiagnosticBar(state: state),
-                      Expanded(child: _bodyFor(state.selectedSection)),
+                      // انتقال دخول سلس (Fade+Slide لمرة واحدة) عند
+                      // تغيّر القسم — بلا أي مسار مُدفع فزر الرجوع القائم
+                      // القاعدة الذهبية لم يُمس إطلاقاً.
+                      Expanded(
+                        child: AppSectionTransition(
+                          sectionKey: ValueKey(state.selectedSection),
+                          child: _bodyFor(state.selectedSection),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -305,7 +418,14 @@ class _RootShellState extends State<RootShell> {
           body: Column(
             children: [
               DiagnosticBar(state: state),
-              Expanded(child: _bodyFor(section)),
+              // انتقال الدخول الموحد نفسه على الهاتف — مفتاح القسم
+              // يعيد الحركة مرة واحدة عند التنقل حصراً.
+              Expanded(
+                child: AppSectionTransition(
+                  sectionKey: ValueKey(section),
+                  child: _bodyFor(section),
+                ),
+              ),
             ],
           ),
           // شريط التنقل السفلي Material 3 — أهم أقسام العمل اليومي

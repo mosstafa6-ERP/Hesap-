@@ -20,7 +20,7 @@
 /// 1. **الإطار الأول ASCII حصراً:** البنية الحرفية نفسها التي أثبتت
 ///    رسمها على الجهاز (`Directionality` RTL + `MaterialApp` + `Scaffold`
 ///    أحمر + نص ثابت ASCII بلا أي رمز عربي ولا توطين ولا AppState) —
-///    أي لقطة شاشة تُظهر «HESAB+ BUILD 75» تحدد البناء المثبت فوراً.
+///    أي لقطة شاشة تُظهر «HESAB+ BUILD 76» تحدد البناء المثبت فوراً.
 /// 2. **شاشة الإقلاع الحية بعد تقديم الإطار الأول مباشرة:** تُركّب
 ///    المرحلة 2 (MaterialApp بالتوطين العربي والـ RTL وخط NotoSansArabic
 ///    المرفق) فور اكتمال أول إطار، وتعرض شاشة الإقلاع [BootProgressScreen]
@@ -43,7 +43,7 @@ import 'package:flutter/material.dart';
 
 import 'app_state.dart';
 import 'diagnostics.dart';
-import 'main.dart' show RootShell, buildHesabMaterialApp;
+import 'main.dart' show RootShell, buildHesabMaterialApp, hesabThemeModeFromPref;
 import 'version.dart';
 
 /// آخر خطأ قاتل غير ملتقط — يشغّل [FatalErrorGate] بعد وجود الشجرة.
@@ -59,7 +59,7 @@ void reportFatalError(Object error, StackTrace stack) {
 }
 
 /// نص الإطار الأول ASCII — ثابت للاختبارات (بوابة منع الرموز العربية).
-const String kAsciiBootTitle = 'HESAB+ BUILD 75';
+const String kAsciiBootTitle = 'HESAB+ BUILD 76';
 
 /// خط الإقلاع ASCII الثانوي.
 const String kAsciiBootStatus = 'BOOT PATH OK — LOADING';
@@ -87,6 +87,11 @@ class _HesabBootstrapAppState extends State<HesabBootstrapApp> {
 
   /// الحالة التي بُنيت خلال الإقلاع — تُمرّر إلى RootShell عند النجاح.
   AppState? _state;
+
+  /// آخر تفضيل وضع ليلي مرسوم — لنُعيد بناء MaterialApp حصراً عند
+  /// تغيّره فعلاً (7.2.0+76: تطبيق الوضع الليلي الحي من نقطة الإقلاع
+  /// الحقيقية نفسها بلا أي مسار موازٍ).
+  String _themePrefCache = 'system';
 
   /// اكتمل الإقلاع بنجاح — الشاشة الرئيسية [RootShell].
   bool _booted = false;
@@ -117,6 +122,17 @@ class _HesabBootstrapAppState extends State<HesabBootstrapApp> {
       setState(() => _firstFramePresented = true);
       unawaited(_runBootSteps());
     });
+  }
+
+  /// استماع الإقلاع لحالة التطبيق — يعيد البناء حصراً عند تغيّر تفضيل
+  /// الوضع الليلي فعلاً، فتتغير واجهة MaterialApp الحية فوراً من
+  /// الإعدادات بلا أي مسار موازٍ ولا إشعارات مالية تعيد بناء الثيم.
+  void _onBootStateThemeChanged() {
+    if (!mounted || _state == null) return;
+    final pref = _state!.themeModePref;
+    if (pref != _themePrefCache) {
+      setState(() => _themePrefCache = pref);
+    }
   }
 
   /// تسجيل خطأ قاتل عبر المسار الصحيح لكل مرحلة:
@@ -159,6 +175,10 @@ class _HesabBootstrapAppState extends State<HesabBootstrapApp> {
       // الدخول تفتح حصراً. المنشئ يربط الخدمات فقط ولا يرمي أبداً،
       // والالتقاط هنا ضمانة إن تغيّر ذلك مستقبلاً.
       _state = widget.appState ?? AppState(authGateEnabled: true);
+      // استماع بثيم الإقلاع: تغيّر تفضيل الوضع الليلي يعيد بناء MaterialApp
+      // من هنا حصراً — إشعارات الحالة المالية لا تلمس هذه الواجهة.
+      _state!.addListener(_onBootStateThemeChanged);
+      unawaited(_state!.loadThemeModePref());
     } catch (error, stack) {
       _reportFatal(error, stack);
       return;
@@ -267,7 +287,11 @@ class _HesabBootstrapAppState extends State<HesabBootstrapApp> {
         // المرحلة 2: MaterialApp الموحّد (توطين عربي وRTL وخط عربي مرفق)
         // — يُركّب فور تقديم الإطار الأول، وشاشته تتغير حيّاً مع خطوات
         // الإقلاع.
-        return buildHesabMaterialApp(_stage2Home);
+        return buildHesabMaterialApp(
+          _stage2Home,
+          themeMode: hesabThemeModeFromPref(
+              _state?.themeModePref ?? _themePrefCache),
+        );
       },
     );
   }

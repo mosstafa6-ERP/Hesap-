@@ -25,7 +25,10 @@ import 'package:hisab_core/hisab_core.dart';
 
 import '../app_state.dart';
 import '../diagnostics.dart' show kDiagnosticsVisible;
+import '../widgets/app_empty_state.dart';
+import '../widgets/app_error_state.dart';
 import '../widgets/app_ui.dart';
+import '../widgets/skeleton.dart';
 
 /// ألوان بطاقات الأقسام — هوية بصرية ثابتة لكل إدارة.
 const List<Color> kSectionColors = [
@@ -132,7 +135,15 @@ class DashboardScreen extends StatelessWidget {
         // الزر العائم حسب الدور: مدير → قائمة الإجراءات السريعة، كاشير →
         // بيع سريع مباشر، محاسب → قيد/تقرير سريع، أمين مخزن → استلام سريع.
         floatingActionButton: _fabFor(context, role),
-        body: SingleChildScrollView(
+        // Pull-to-refresh الموحد — السحب للأسفل يستدعي state.refresh()
+        // فترفع علم التحديث فتظهر الهياكل العظمية ثم تعود البيانات.
+        body: RefreshIndicator(
+          onRefresh: () => state.refresh(),
+          child: SkeletonOverlay(
+            refreshing: state.refreshing,
+            skeletonCount: 4,
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
           // الهامش السفلي 132 يضمن أن آخر عنصر في التمرير يمرّ فوق نطاق
           // الزر العائم كاملاً (الزر الممتد + هامشه) — فلا تراكب مع بطاقة
           // صندوق الليرة ولا أي بطاقة أخرى مهما طال المحتوى.
@@ -221,29 +232,11 @@ class DashboardScreen extends StatelessWidget {
               // أرصدة الصناديق الحية — للمدير حصراً (الصناديق إدارته).
               if (role == Role.manager) ...[
                 if (state.registers.isEmpty)
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        children: [
-                          const Icon(Icons.account_balance_wallet_outlined,
-                              size: 40),
-                          const SizedBox(height: 8),
-                          const Text(
-                            'لا توجد صناديق نقدية بعد',
-                            style: TextStyle(
-                                fontWeight: FontWeight.bold, fontSize: 16),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'افتح شاشة «الصناديق والعملات» وأضف صندوقاً '
-                            'لتظهر أرصدته هنا.',
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                    ),
+                  AppEmptyState(
+                    icon: Icons.account_balance_wallet_outlined,
+                    title: 'لا توجد صناديق نقدية بعد',
+                    subtitle: 'افتح شاشة «الصناديق والعملات» وأضف صندوقاً '
+                        'لتظهر أرصدته هنا.',
                   )
                 else
                   _RegistersGrid(registers: state.registers),
@@ -259,7 +252,9 @@ class DashboardScreen extends StatelessWidget {
               ),
             ],
           ),
-        ),
+          ),
+            ),
+          ),
       ),
     );
   }
@@ -736,7 +731,11 @@ class _KpiCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    // AnimatedContainer: انتقال لوني ناعم عند تحديث القيم — الانتقال
+    // 350 مللي ثانية قياسي Material، والبنية نفسها كما كانت حرفياً.
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeOutCubic,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
       decoration: BoxDecoration(
         color: color.withOpacity(0.08),
@@ -809,12 +808,11 @@ class _AlertsCard extends StatelessWidget {
       builder: (ctx) {
         final alerts = state.activeAlerts;
         if (alerts.isEmpty) {
-          return const Padding(
-            padding: EdgeInsets.all(16),
-            child: Text(
-              'كل المؤشرات سليمة — لا تنبيهات حالياً',
-              style: TextStyle(color: Color(0xFF059669)),
-            ),
+          return AppEmptyState(
+            icon: Icons.verified_outlined,
+            title: 'لا تنبيهات حالياً',
+            subtitle: 'كل المؤشرات سليمة — لا نفاد مخزون ولا صلاحيات '
+                'منتهية ولا ذمم متأخرة.',
           );
         }
         return Column(
@@ -872,10 +870,11 @@ class _AlertsCard extends StatelessWidget {
             _AgentBadgesRow(state: state),
             const SizedBox(height: 8),
             if (alerts.isEmpty)
-              Text(
-                'كل شيء سليم — لا نفاد مخزون ولا صلاحيات منتهية ولا ذمم '
-                'متأخرة ولا مشاكل سيولة.',
-                style: Theme.of(context).textTheme.bodySmall,
+              AppEmptyState(
+                icon: Icons.verified_outlined,
+                title: 'كل شيء سليم',
+                subtitle: 'لا نفاد مخزون ولا صلاحيات منتهية ولا ذمم '
+                    'متأخرة ولا مشاكل سيولة.',
               )
             else ...[
               ...List.generate(top.length, (i) => _AlertRow(alert: top[i])),
@@ -1459,9 +1458,10 @@ class _RecentInvoicesCard extends StatelessWidget {
               ),
             )),
         if (invoices.isEmpty)
-          Text(
-            'لا فواتير بعد — ابدأ من نقطة البيع.',
-            style: Theme.of(context).textTheme.bodySmall,
+          AppEmptyState(
+            icon: Icons.receipt_long,
+            title: 'لا فواتير بعد',
+            subtitle: 'ابدأ من نقطة البيع.',
           ),
       ],
     );
@@ -1536,7 +1536,7 @@ class _BootDiagnosticsLine extends StatelessWidget {
   }
 }
 
-/// حالة التحميل داخل اللوحة — مؤشر دوّار + الخطوة المنتظَرة بالعربية.
+/// حالة التحميل داخل اللوحة — هياكل عظمية + الخطوة المنتظَرة بالعربية.
 class _DashboardLoadingView extends StatelessWidget {
   final AppState state;
 
@@ -1544,13 +1544,25 @@ class _DashboardLoadingView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 7.2.0+76: الهياكل العظمية بدل المؤشر الدوّار — نفس شكل بطاقات
+    // اللوحة تقريباً فلا قفزة بصرية عند وصول البيانات، وسطر الخطوة
+    // الحي يبقى ظاهراً فلا بقاء في مسار غير مرئي أبداً.
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const CircularProgressIndicator(),
+            SizedBox(
+              width: 340,
+              child: Column(
+                children: [
+                  SkeletonCard(lines: 3),
+                  SkeletonCard(lines: 2),
+                  SkeletonCard(lines: 3),
+                ],
+              ),
+            ),
             const SizedBox(height: 16),
             const Text('جارٍ تهيئة لوحة القيادة…'),
             const SizedBox(height: 6),
@@ -1575,40 +1587,12 @@ class _DashboardErrorView extends StatelessWidget {
   Widget build(BuildContext context) {
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Icon(Icons.error_outline, size: 56, color: Colors.red),
-              const SizedBox(height: 16),
-              const Text(
-                'تعذّر تهيئة لوحة القيادة',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'حدث خطأ أثناء تجهيز البيانات: ${state.bootError}',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              Text(
-                'الخطوة عند الفشل: ${state.bootStep}',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              const SizedBox(height: 20),
-              FilledButton.icon(
-                onPressed: () => state.retryBoot(),
-                icon: const Icon(Icons.refresh),
-                label: const Text('إعادة المحاولة'),
-              ),
-            ],
-          ),
-        ),
+      child: AppErrorState(
+        message: 'تعذّر تهيئة لوحة القيادة',
+        details: 'حدث خطأ أثناء تجهيز البيانات: ${state.bootError}'
+            '\nالخطوة عند الفشل: ${state.bootStep}',
+        onRetry: () => state.retryBoot(),
+        retryKey: const ValueKey('dashboard-retry-boot'),
       ),
     );
   }

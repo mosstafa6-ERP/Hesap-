@@ -7,8 +7,10 @@ import 'package:governance/governance.dart';
 import 'package:hisab_core/hisab_core.dart';
 
 import '../app_state.dart';
+import '../widgets/app_empty_state.dart';
 import '../widgets/app_ui.dart';
 import '../widgets/document_details_sheet.dart';
+import '../widgets/skeleton.dart';
 
 class PurchasesScreen extends StatefulWidget {
   final AppState state;
@@ -294,14 +296,22 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                   ],
                 ),
                 Expanded(
-                  child: TabBarView(
-                    children: [
-                      _buildOrdersTab(),
-                      _buildDirectPurchaseTab(),
-                      _buildReceiptsTab(),
-                      _buildSupplierInvoicesTab(),
-                      _buildPaymentsTab(),
-                    ],
+                  // Pull-to-refresh الموحد (يلتقط تجاوز تمرير كل تبويب)
+                  // + هياكل عظمية أثناء التحديث الحي (7.2.0+76).
+                  child: SkeletonOverlay(
+                    refreshing: widget.state.refreshing,
+                    child: RefreshIndicator(
+                      onRefresh: () => widget.state.refresh(),
+                      child: TabBarView(
+                        children: [
+                          _buildOrdersTab(),
+                          _buildDirectPurchaseTab(),
+                          _buildReceiptsTab(),
+                          _buildSupplierInvoicesTab(),
+                          _buildPaymentsTab(),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -317,14 +327,14 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
   Widget _buildOrdersTab() {
     final orders = widget.state.purchaseOrders;
     return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 84),
       children: [
         if (orders.isEmpty)
-          const Card(
-            child: Padding(
-              padding: EdgeInsets.all(16),
-              child: Text('لا أوامر شراء بعد — استخدم زر «أمر شراء جديد» العائم.'),
-            ),
+          AppEmptyState(
+            icon: Icons.local_shipping,
+            title: 'لا أوامر شراء بعد',
+            subtitle: 'استخدم زر «أمر شراء جديد» العائم.',
           ),
         for (final po in orders)
           Card(
@@ -429,6 +439,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
     }
     final invoices = widget.state.directPurchaseInvoices;
     return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 84),
       children: [
         Card(
@@ -456,12 +467,10 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
         ),
         const SizedBox(height: 8),
         if (invoices.isEmpty)
-          const Card(
-            child: Padding(
-              padding: EdgeInsets.all(16),
-              child: Text(
-                  'لا فواتير شراء مباشر بعد — استخدم الزر أعلاه لتسجيل أول فاتورة.'),
-            ),
+          AppEmptyState(
+            icon: Icons.bolt,
+            title: 'لا فواتير شراء مباشر بعد',
+            subtitle: 'استخدم الزر أعلاه لتسجيل أول فاتورة.',
           ),
         for (final dp in invoices)
           Card(
@@ -598,14 +607,14 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
   Widget _buildReceiptsTab() {
     final receipts = widget.state.goodsReceipts;
     return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 84),
       children: [
         if (receipts.isEmpty)
-          const Card(
-            child: Padding(
-              padding: EdgeInsets.all(16),
-              child: Text('لا سندات استلام بعد — الاستلام يُنشأ بعد اعتماد أمر شراء.'),
-            ),
+          AppEmptyState(
+            icon: Icons.move_to_inbox,
+            title: 'لا سندات استلام بعد',
+            subtitle: 'الاستلام يُنشأ بعد اعتماد أمر شراء.',
           ),
         for (final g in receipts)
           Card(
@@ -625,14 +634,14 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
   Widget _buildSupplierInvoicesTab() {
     final invoices = widget.state.supplierInvoices;
     return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 84),
       children: [
         if (invoices.isEmpty)
-          const Card(
-            child: Padding(
-              padding: EdgeInsets.all(16),
-              child: Text('لا فواتير موردون بعد — الفوترة تُنشأ بعد الاستلام.'),
-            ),
+          AppEmptyState(
+            icon: Icons.request_quote,
+            title: 'لا فواتير موردون بعد',
+            subtitle: 'الفوترة تُنشأ بعد الاستلام.',
           ),
         for (final si in invoices)
           Card(
@@ -667,6 +676,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
         .where((si) => si.status != SupplierInvoiceStatus.paid)
         .toList();
     return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 84),
       children: [
         Card(
@@ -682,11 +692,10 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
         ),
         const SizedBox(height: 8),
         if (invoices.isEmpty)
-          const Card(
-            child: Padding(
-              padding: EdgeInsets.all(16),
-              child: Text('لا فواتير غير مسددة — كل الذمم الدائنة مسددة.'),
-            ),
+          AppEmptyState(
+            icon: Icons.payments,
+            title: 'لا فواتير غير مسددة',
+            subtitle: 'كل الذمم الدائنة مسددة.',
           ),
         for (final si in invoices)
           Card(

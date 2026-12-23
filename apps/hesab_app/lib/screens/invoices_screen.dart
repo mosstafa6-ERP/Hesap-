@@ -13,8 +13,10 @@ import 'package:flutter/material.dart';
 import 'package:hisab_core/hisab_core.dart';
 
 import '../app_state.dart';
+import '../widgets/app_empty_state.dart';
 import '../widgets/app_ui.dart';
 import '../widgets/document_details_sheet.dart';
+import '../widgets/skeleton.dart';
 
 /// نافذة تحصيل فاتورة آجلة — اختيار صندوق التحصيل وتنفيذ السداد.
 ///
@@ -448,40 +450,29 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
               ),
             ),
             const SizedBox(height: 6),
+            // Pull-to-refresh الموحد + هياكل عظمية أثناء التحديث الحي —
+            // والقائمة نفسها كما هي حرفياً بلا أي تغيير سلوكي.
             Expanded(
-              child: filtered.isEmpty
-                  ? SingleChildScrollView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        children: [
-                          const Icon(Icons.receipt_outlined, size: 40),
-                          const SizedBox(height: 8),
-                          const Text('لا فواتير بعد',
-                              style: TextStyle(fontWeight: FontWeight.bold)),
-                          const SizedBox(height: 4),
-                          const Text(
-                            'كل بيع من نقطة البيع يولّد فاتورة مرقّمة هنا — '
-                            'أو أنشئ فاتورة يدوياً من زر «إضافة فاتورة».',
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 8),
-                          // زر الإنشاء أيضاً في الحالة الفارغة — الأمر متاح
-                          // من أول لحظة ولا ينتظر وجود فاتورة سابقة.
-                          FilledButton.icon(
-                            key: const ValueKey('add-invoice-empty'),
-                            onPressed: () =>
-                                _showInvoiceComposer(context, widget.state),
-                            icon: const Icon(Icons.add, size: 18),
-                            label: const Text('إضافة فاتورة'),
-                          ),
-                        ],
-                      ),
-                    )
-                  // قائمة الفواتير — النقر يفتح تفاصيل الفاتورة في نافذة.
-                  : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
-                      itemCount: filtered.length,
+              child: SkeletonOverlay(
+                refreshing: widget.state.refreshing,
+                child: RefreshIndicator(
+                  onRefresh: () => widget.state.refresh(),
+                  child: filtered.isEmpty
+                      ? AppEmptyState(
+                          icon: Icons.receipt_outlined,
+                          title: 'لا فواتير بعد',
+                          subtitle: 'كل بيع من نقطة البيع يولّد فاتورة '
+                              'مرقّمة هنا — أو أنشئ فاتورة يدوياً من الزر.',
+                          actionLabel: 'إضافة فاتورة',
+                          onAction: () =>
+                              _showInvoiceComposer(context, widget.state),
+                          actionKey: const ValueKey('add-invoice-empty'),
+                        )
+                      // قائمة الفواتير — النقر يفتح تفاصيل الفاتورة في نافذة.
+                      : ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          itemCount: filtered.length,
                       itemBuilder: (context, index) {
                         final i = filtered[index];
                         return Card(
@@ -530,6 +521,8 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                         );
                       },
                     ),
+                ),
+              ),
             ),
           ],
         ),

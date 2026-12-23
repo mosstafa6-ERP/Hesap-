@@ -23,8 +23,10 @@ import 'package:governance/governance.dart';
 import 'package:hisab_core/hisab_core.dart';
 
 import '../app_state.dart';
+import '../widgets/app_empty_state.dart';
 import '../widgets/app_ui.dart';
 import '../widgets/document_timeline.dart';
+import '../widgets/skeleton.dart';
 
 /// تسمية العملة للعرض — ل.س لليرة و$ للدولار والرمز نفسه لغيرهما.
 String currencyLabelAr(String code) => switch (code.toUpperCase()) {
@@ -360,9 +362,16 @@ class _HrScreenState extends State<HrScreen> {
 
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(12),
-        child: Column(
+      // Pull-to-refresh الموحد + هياكل عظمية أثناء التحديث الحي —
+      // قائمة الموظفين الحية تُعاد بالسحب فتظهر الهياكل ثم تعود.
+      child: RefreshIndicator(
+        onRefresh: () => _state.refresh(),
+        child: SkeletonOverlay(
+          refreshing: _state.refreshing,
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(12),
+            child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text('الموارد البشرية',
@@ -456,36 +465,22 @@ class _HrScreenState extends State<HrScreen> {
             ),
             const SizedBox(height: 8),
             if (employees.isEmpty)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    children: [
-                      const Icon(Icons.badge_outlined, size: 40),
-                      const SizedBox(height: 8),
-                      Text(
-                        _query.isEmpty && _statusFilter == 'all'
-                            ? 'لا موظفين مسجلين بعد'
-                            : 'لا نتائج مطابقة للبحث أو الفلترة',
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        _query.isEmpty && _statusFilter == 'all'
-                            ? 'سجّل موظفيك لتفعيل الحضور والإجازات والسلف '
-                                'ومسيور الرواتب الشهرية.'
-                            : 'جرّب كلمة بحث أخرى أو أعد ضبط الفلاتر.',
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
+              AppEmptyState(
+                icon: Icons.badge_outlined,
+                title: _query.isEmpty && _statusFilter == 'all'
+                    ? 'لا موظفين مسجلين بعد'
+                    : 'لا نتائج مطابقة للبحث أو الفلترة',
+                subtitle: _query.isEmpty && _statusFilter == 'all'
+                    ? 'سجّل موظفيك لتفعيل الحضور والإجازات والسلف '
+                        'ومسيور الرواتب الشهرية.'
+                    : 'جرّب كلمة بحث أخرى أو أعد ضبط الفلاتر.',
               )
             else
               ...employees.map(_buildEmployeeCard),
             const SizedBox(height: 12),
           ],
+        ),
+        ),
         ),
       ),
     );
@@ -1910,7 +1905,7 @@ class _PayrollSheetState extends State<_PayrollSheet> {
             ),
             child: Text(
               'رصيد الصندوق لا يكفي: المتاح '
-              '${formatMinorGrouped(register!.balanceMinor)} والمطلوب '
+              '${formatMinorGrouped(register.balanceMinor)} والمطلوب '
               '${formatMinorGrouped(totals.cash)} — زد الرصيد أو اختر صندوقاً آخر.',
               style: TextStyle(fontSize: 12, color: Colors.red.shade900),
             ),

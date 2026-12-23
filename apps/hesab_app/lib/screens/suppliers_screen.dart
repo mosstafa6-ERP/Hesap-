@@ -10,7 +10,9 @@ import 'package:flutter/material.dart';
 import 'package:hisab_core/hisab_core.dart';
 
 import '../app_state.dart';
+import '../widgets/app_empty_state.dart';
 import '../widgets/app_ui.dart';
+import '../widgets/skeleton.dart';
 
 class SuppliersScreen extends StatelessWidget {
   final AppState state;
@@ -161,8 +163,13 @@ class SuppliersScreen extends StatelessWidget {
       textDirection: TextDirection.rtl,
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        body: ListView(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
+        body: SkeletonOverlay(
+          refreshing: state.refreshing,
+          child: RefreshIndicator(
+            onRefresh: () => state.refresh(),
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
           children: [
             Text('الموردون', style: Theme.of(context).textTheme.headlineSmall),
             const SizedBox(height: 4),
@@ -184,25 +191,11 @@ class SuppliersScreen extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             if (supplierIds.isEmpty)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    children: [
-                      const Icon(Icons.business_outlined, size: 40),
-                      const SizedBox(height: 8),
-                      const Text('لا موردون بعد',
-                          style: TextStyle(fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 4),
-                      Text(
-                        'أنشئ أمر شراء من شاشة المشتريات وسيظهر المورد هنا '
-                        'بملفه وأرصدته وفواتيره.',
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
+              AppEmptyState(
+                icon: Icons.business_outlined,
+                title: 'لا موردون بعد',
+                subtitle: 'أنشئ أمر شراء من شاشة المشتريات وسيظهر المورد هنا '
+                    'بملفه وأرصدته وفواتيره.',
               ),
             for (final id in supplierIds)
               Card(
@@ -225,6 +218,8 @@ class SuppliersScreen extends StatelessWidget {
                 ),
               ),
           ],
+            ),
+          ),
         ),
       ),
     );

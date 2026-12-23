@@ -9,6 +9,8 @@ library;
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../widgets/app_empty_state.dart';
+import '../widgets/skeleton.dart';
 
 class FixedAssetsScreen extends StatefulWidget {
   final AppState state;
@@ -543,9 +545,15 @@ class _FixedAssetsScreenState extends State<FixedAssetsScreen> {
     }
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(12),
-        child: Column(
+      // Pull-to-refresh الموحد + هياكل عظمية أثناء التحديث الحي.
+      child: RefreshIndicator(
+        onRefresh: () => widget.state.refresh(),
+        child: SkeletonOverlay(
+          refreshing: widget.state.refreshing,
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(12),
+            child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text('الأصول الثابتة',
@@ -601,25 +609,11 @@ class _FixedAssetsScreenState extends State<FixedAssetsScreen> {
             const SizedBox(height: 8),
             if (_feedback.isNotEmpty) Text(_feedback, style: const TextStyle(fontSize: 12)),
             if (assets.isEmpty)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    children: [
-                      const Icon(Icons.home_work_outlined, size: 40),
-                      const SizedBox(height: 8),
-                      const Text('لا أصول ثابتة مسجلة بعد',
-                          style: TextStyle(fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 4),
-                      Text(
-                        'سجّل أثاث المحل ومعدات التبريد والموازين وسيارات '
-                        'التوصيل لتحسب إهلاكها الشهري تلقائياً.',
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
+              AppEmptyState(
+                icon: Icons.home_work_outlined,
+                title: 'لا أصول ثابتة مسجلة بعد',
+                subtitle: 'سجّل أثاث المحل ومعدات التبريد والموازين وسيارات '
+                    'التوصيل لتحسب إهلاكها الشهري تلقائياً.',
               )
             else
               ...assets.map(
@@ -635,6 +629,8 @@ class _FixedAssetsScreenState extends State<FixedAssetsScreen> {
                 ),
               ),
           ],
+        ),
+        ),
         ),
       ),
     );

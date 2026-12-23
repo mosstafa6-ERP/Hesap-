@@ -8,6 +8,7 @@ import 'package:hisab_core/hisab_core.dart';
 
 import '../app_state.dart';
 import '../widgets/app_ui.dart';
+import '../widgets/skeleton.dart';
 
 class CashRegistersScreen extends StatelessWidget {
   final AppState state;
@@ -358,9 +359,15 @@ class CashRegistersScreen extends StatelessWidget {
         .balancesByCurrency(baseCurrencyCode: 'SYP', branchId: 1);
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
+      // Pull-to-refresh الموحد + هياكل عظمية أثناء التحديث الحي.
+      child: RefreshIndicator(
+        onRefresh: () => state.refresh(),
+        child: SkeletonOverlay(
+          refreshing: state.refreshing,
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(16),
+            child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text('الصناديق والعملات', style: Theme.of(context).textTheme.headlineSmall),
@@ -531,6 +538,8 @@ class CashRegistersScreen extends StatelessWidget {
                   ),
                 ),
           ],
+        ),
+        ),
         ),
       ),
     );

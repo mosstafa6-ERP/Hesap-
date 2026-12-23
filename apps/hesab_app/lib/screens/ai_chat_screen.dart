@@ -15,6 +15,7 @@ import 'package:governance/governance.dart';
 
 import '../app_state.dart';
 import '../widgets/app_ui.dart';
+import '../widgets/skeleton.dart';
 
 class _ChatMessage {
   final String text;
@@ -287,34 +288,46 @@ class _AiChatScreenState extends State<AiChatScreen> {
             ),
           ),
           Expanded(
-            child: ListView.builder(
-              controller: _scrollCtrl,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              itemCount: _messages.length,
-              itemBuilder: (context, i) {
-                final m = _messages[i];
-                return Align(
-                  alignment: m.fromUser
-                      ? AlignmentDirectional.centerEnd
-                      : AlignmentDirectional.centerStart,
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(vertical: 4),
-                    padding: const EdgeInsets.all(12),
-                    constraints: const BoxConstraints(maxWidth: 560),
-                    decoration: BoxDecoration(
-                      color: m.fromUser
-                          ? const Color(0xFF2563EB)
-                          : Colors.grey.shade200,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
+            // Pull-to-refresh الموحد + هياكل عظمية أثناء التحديث الحي.
+            child: RefreshIndicator(
+              onRefresh: () => widget.state.refresh(),
+              child: SkeletonOverlay(
+                refreshing: widget.state.refreshing,
+                child: ListView.builder(
+                  controller: _scrollCtrl,
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  itemCount: _messages.length,
+                  itemBuilder: (context, i) {
+                    final m = _messages[i];
+                    return Align(
+                      alignment: m.fromUser
+                          ? AlignmentDirectional.centerEnd
+                          : AlignmentDirectional.centerStart,
+                      child: Container(
+                        margin: const EdgeInsets.symmetric(vertical: 4),
+                        padding: const EdgeInsets.all(12),
+                        constraints: const BoxConstraints(maxWidth: 560),
+                        decoration: BoxDecoration(
+                          // ألوان الثيم حصراً — فقاعة الوكيل تعمل في
+                          // الوضع الفاتح والليلي بالتباين الصحيح بلا
+                          // أي لون ثابت مكسور.
+                          color: m.fromUser
+                              ? const Color(0xFF2563EB)
+                              : Theme.of(context)
+                                  .colorScheme
+                                  .surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           m.text,
                           style: TextStyle(
-                            color:
-                                m.fromUser ? Colors.white : Colors.black87,
+                            color: m.fromUser
+                                ? Colors.white
+                                : Theme.of(context).colorScheme.onSurface,
                           ),
                         ),
                         for (final step in m.steps) ...[
@@ -352,6 +365,8 @@ class _AiChatScreenState extends State<AiChatScreen> {
                 );
               },
             ),
+            ),
+          ),
           ),
           const Divider(height: 1),
           Padding(
